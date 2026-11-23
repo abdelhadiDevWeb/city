@@ -3,9 +3,10 @@ import { Abonnement } from "../models/Abonnement";
 import { AbonnementUser } from "../models/AbonnementUser";
 import type { AdminDocument } from "../models/Admin";
 import { getResidenceDetails } from "./residence.service";
+import { trustedFilter } from "../utils/mongo";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these values are built server-side.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 
 async function currentPaidSubscription(idAdmin: string) {
   const now = new Date();

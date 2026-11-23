@@ -7,14 +7,21 @@ export type JwtUser = {
   roles: string[];
   idResidence?: string;
   idBatiment?: string;
+  // Set while the account still uses a password chosen by someone else (first login).
+  mustChangePassword?: boolean;
 };
 
 const ALGORITHM = "HS256";
 
-export function signAccessToken(accountId: string, roles: string[], idResidence?: string, idBatiment?: string): string {
+export function signAccessToken(
+  accountId: string,
+  roles: string[],
+  scope: { idResidence?: string; idBatiment?: string; mustChangePassword?: boolean } = {},
+): string {
   const payload: Record<string, unknown> = { roles };
-  if (idResidence) payload.idResidence = idResidence;
-  if (idBatiment) payload.idBatiment = idBatiment;
+  if (scope.idResidence) payload.idResidence = scope.idResidence;
+  if (scope.idBatiment) payload.idBatiment = scope.idBatiment;
+  if (scope.mustChangePassword) payload.pwd = true;
 
   return jwt.sign(payload, env.jwt.accessSecret, {
     algorithm: ALGORITHM,
@@ -40,7 +47,7 @@ export function verifyAccessToken(token: string): JwtUser {
   const idResidence = typeof payload.idResidence === "string" ? payload.idResidence : undefined;
   const idBatiment = typeof payload.idBatiment === "string" ? payload.idBatiment : undefined;
   const sub = typeof payload.sub === "string" ? payload.sub : String(payload.sub);
-  return { sub, roles, idResidence, idBatiment };
+  return { sub, roles, idResidence, idBatiment, mustChangePassword: payload.pwd === true };
 }
 
 export function generateOpaqueToken(bytes = 48): string {
@@ -49,4 +56,20 @@ export function generateOpaqueToken(bytes = 48): string {
 
 export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+// Human-friendly temporary password: no look-alike characters (0/O, 1/l/I), always mixed classes.
+export function generateTemporaryPassword(length = 10): string {
+  const lower = "abcdefghijkmnpqrstuvwxyz";
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const all = lower + upper + digits;
+  const pick = (set: string) => set[crypto.randomInt(set.length)]!;
+  const chars = [pick(lower), pick(upper), pick(digits)];
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+  }
+  return chars.join("");
 }

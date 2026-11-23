@@ -6,7 +6,8 @@ import { Residence } from "../models/Residence";
 import { AppError } from "../utils/AppError";
 import { isDuplicateKeyError } from "../utils/mongo";
 import { isLoginEmailTaken } from "./account.service";
-import { hashPassword } from "./auth.service";
+import { hashPassword, revokeAllSessions } from "./auth.service";
+import { generateTemporaryPassword } from "./token.service";
 
 export type CreateAdminInput = {
   prenom: string;
@@ -16,7 +17,8 @@ export type CreateAdminInput = {
   wilaya: string;
   daira: string;
   baladia: string;
-  password: string;
+  // Optional: a random one-time password is generated when left empty.
+  password?: string;
 } & ({ role: Extract<AdminRole, "admin">; idResidence: string } | { role: Extract<AdminRole, "sub_admin">; idBatiment: string });
 
 // Resolves where the new account is responsible, rejecting posts that are already taken.
@@ -56,6 +58,8 @@ export async function createAdminAccount(input: CreateAdminInput, actor?: { sub:
   const assignment = await resolveAssignment(input);
   if (await isLoginEmailTaken(input.email)) throw new AppError(409, "Cet email est déjà utilisé");
 
+  // The account owner must replace this password at first login: whoever created it knows it.
+  const temporaryPassword = input.password?.trim() || generateTemporaryPassword();
   try {
     const admin = await Admin.create({
       prenom: input.prenom,
@@ -67,9 +71,10 @@ export async function createAdminAccount(input: CreateAdminInput, actor?: { sub:
       baladia: input.baladia,
       role: input.role,
       ...assignment,
-      motDePasseHash: await hashPassword(input.password),
+      motDePasseHash: await hashPassword(temporaryPassword),
+      mustChangePassword: true,
     });
-    return admin.toJSON();
+    return { ...admin.toJSON(), temporaryPassword };
   } catch (err) {
     // Lost a race with a concurrent request: same email, or the post was just filled.
     if (isDuplicateKeyError(err)) throw new AppError(409, "Cet email est déjà utilisé ou ce poste vient d'être attribué");
@@ -114,9 +119,14 @@ export async function updateAdminAccount(
   if (input.wilaya !== undefined) admin.wilaya = input.wilaya;
   if (input.daira !== undefined) admin.daira = input.daira;
   if (input.baladia !== undefined) admin.baladia = input.baladia;
-  if (input.password) admin.motDePasseHash = await hashPassword(input.password);
+  // A password set by someone else is temporary: the owner replaces it at next login.
+  if (input.password) {
+    admin.motDePasseHash = await hashPassword(input.password);
+    admin.mustChangePassword = true;
+  }
 
   await admin.save();
+  if (input.password) await revokeAllSessions(id);
   return admin.toJSON();
 }
 
@@ -139,4 +149,27 @@ export async function deleteAdminAccount(id: string, actor?: { sub: string; role
     AbonnementUser.deleteMany({ idAdmin: admin._id }),
   ]);
   return { ok: true };
+}
+
+// Staff-side "forgot password": a new one-time password, all sessions signed out.
+// Super Admins reset anyone; an admin only the sub-admins of their residence.
+export async function resetAdminPassword(id: string, actor: { sub: string; roles: string[] }) {
+  const admin = await Admin.findById(id);
+  if (!admin) throw new AppError(404, "Compte admin introuvable");
+
+  if (!actor.roles.includes("super_admin")) {
+    const creator = await Admin.findById(actor.sub);
+    const sameResidence = !!creator?.idResidence && !!admin.idResidence && admin.idResidence.equals(creator.idResidence);
+    if (!sameResidence || admin.role !== "sub_admin") {
+      throw new AppError(403, "Vous ne pouvez réinitialiser que les sous-admins de votre résidence.");
+    }
+  }
+
+  const temporaryPassword = generateTemporaryPassword();
+  admin.motDePasseHash = await hashPassword(temporaryPassword);
+  admin.mustChangePassword = true;
+  await admin.save();
+  await Admin.updateOne({ _id: admin._id }, { $set: { tentativesEchouees: 0, verrouilleJusqua: null } });
+  await revokeAllSessions(id);
+  return { temporaryPassword };
 }

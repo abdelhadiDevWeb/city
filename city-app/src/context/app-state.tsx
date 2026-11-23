@@ -1,54 +1,85 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { AppNotification, ChatMessage, NotificationKind, Paiement, Post, Resident, Souscription } from '@/data/types';
-import { currentResident, posts as mockPosts, chatMessages as mockMessages, notifications as mockNotifications, paiements as mockPaiements, souscription as mockSouscription } from '@/data/mock';
-import { getAppSocket, getSocketUrl, loadSavedServerUrl, setSocketToken } from '@/utils/socket';
+import type { AppNotification, Author, ChatMessage, NotificationKind, Paiement, Post, Resident } from '@/data/types';
 import {
-  registerForPushNotificationsAsync,
-  syncPushTokenWithBackend,
-  removePushTokenFromBackend,
-} from '@/services/notifications';
+  api,
+  ApiError,
+  changePassword as apiChangePassword,
+  clearSession,
+  getAccessToken,
+  login as apiLogin,
+  logout as apiLogout,
+  resumeSession,
+  setSessionListeners,
+  type ServerAccount,
+} from '@/services/api';
+import { registerForPushNotificationsAsync, removePushTokenFromBackend, syncPushTokenWithBackend } from '@/services/notifications';
+import { getAppSocket, getSocketUrl, loadSavedServerUrl, setSocketToken } from '@/utils/socket';
 
-type ProfileUpdate = Pick<Resident, 'prenom' | 'nom' | 'email' | 'telephone'>;
+type ProfileUpdate = { email: string; telephone: string };
+
+export type Dues = { totalDu: number; totalPaye: number };
+
+export type Incident = {
+  id: string;
+  titre: string;
+  description: string;
+  lieu: string;
+  priorite: 'Haute' | 'Moyenne' | 'Basse';
+  statut: 'Nouveau' | 'En cours' | 'Résolu' | 'Planifié';
+  signaleLe: string;
+  clotureLe: string | null;
+  createdAt: string;
+};
+
+export type NewIncident = { titre: string; description?: string; lieu?: string; priorite?: Incident['priorite']; partiesCommunes?: boolean };
+
+// 'loading' while the saved session is being restored at launch.
+type AuthStatus = 'loading' | 'signedOut' | 'mustChangePassword' | 'signedIn';
 
 type AppState = {
+  authStatus: AuthStatus;
   signedIn: boolean;
   resident: Resident;
-  souscription: Souscription;
+  dues: Dues;
   paiements: Paiement[];
   posts: Post[];
   messages: ChatMessage[];
+  contacts: Author[];
+  incidents: Incident[];
   notifications: AppNotification[];
   unreadCount: number;
   activeBanner: AppNotification | null;
+  // True while a full refresh (pull-to-refresh) is running.
+  refreshing: boolean;
+  // Last network problem, shown as a discreet banner; cleared on the next success.
+  offlineMessage: string | null;
   dismissBanner: () => void;
+  refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
   updateProfile: (update: ProfileUpdate) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
-  publishPost: (
-    text: string,
-    options?: {
-      imageUrl?: string;
-      event?: { titre: string; date: string; lieu: string; imageUrl?: string };
-    }
-  ) => void;
-  deletePost: (postId: string) => void;
+  publishPost: (text: string, options?: { imageUrl?: string; event?: { titre: string; date: string; lieu: string } }) => Promise<void>;
+  deletePost: (postId: string) => Promise<void>;
   toggleLike: (postId: string) => void;
-  addComment: (postId: string, text: string) => void;
-  sendMessage: (text: string, channelId?: string, recipientId?: string) => void;
+  addComment: (postId: string, text: string) => Promise<void>;
+  sendMessage: (text: string, channelId?: 'batiment' | 'residence' | 'direct', recipientId?: string) => void;
+  loadConversation: (channel: 'batiment' | 'residence' | 'direct', withUser?: string) => Promise<void>;
+  reportIncident: (input: NewIncident) => Promise<void>;
   markRead: (id: string) => void;
   markAllRead: () => void;
 };
 
 const AppStateContext = createContext<AppState | null>(null);
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const READ_KEY = 'city.notifications.read';
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-const defaultResident: Resident = {
+const emptyResident: Resident = {
   id: '',
-  prenom: 'Résident',
+  prenom: '',
   nom: '',
   email: '',
   telephone: '',
@@ -56,41 +87,95 @@ const defaultResident: Resident = {
   idBatiment: null,
   idResidence: null,
   createdAt: new Date().toISOString(),
-  logement: {
-    residence: 'Ma Résidence',
-    localisation: '',
-    batiment: 'Bâtiment',
-    etage: 0,
-    appartement: '—',
-  },
 };
 
-const defaultSouscription: Souscription = {
-  id: 'sub-residence',
-  abonnement: {
-    id: 'plan-standard',
-    nom: 'Copropriété',
-    prix: 0,
-    duree: 12,
-    avantages: ['Accès aux annonces du syndic', 'Discussion générale des résidents', 'Historique des charges', 'Notifications en temps réel'],
-  },
-  debut: new Date().toISOString(),
-  fin: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-  statutPaiement: true,
+function toResident(acc: ServerAccount): Resident {
+  return {
+    id: acc.id,
+    prenom: acc.prenom ?? '',
+    nom: acc.nom ?? '',
+    email: acc.email,
+    telephone: acc.telephone ?? '',
+    idResidence: acc.idResidence ?? null,
+    idBatiment: acc.idBatiment ?? null,
+    idAppartement: acc.idAppartement ?? null,
+    createdAt: acc.createdAt ?? new Date().toISOString(),
+    logement: {
+      residence: acc.residence?.nom ?? '',
+      localisation: acc.residence?.localisation ?? '',
+      batiment: acc.batiment?.nom ?? '',
+      etage: acc.appartement?.etage ?? 0,
+      appartement: acc.appartement?.nom ?? '',
+    },
+  };
+}
+
+type ServerCharge = {
+  id: string;
+  libelle: string;
+  montant: number;
+  statut: 'paye' | 'impaye';
+  datePaiement: string | null;
+  modePaiement: string | null;
+  reference: string | null;
+  createdAt: string;
 };
+
+function toPaiement(c: ServerCharge): Paiement {
+  return {
+    id: c.id,
+    libelle: c.libelle,
+    categorie: 'charges',
+    montant: c.montant,
+    date: c.datePaiement ?? c.createdAt,
+    methode: c.modePaiement ?? (c.statut === 'paye' ? 'Espèces' : '—'),
+    reference: c.reference ?? '—',
+    statut: c.statut === 'paye' ? 'paye' : 'en_attente',
+  };
+}
+
+type ServerAnnonce = { id: string; titre: string; contenu?: string; detail?: string; date?: string; createdAt?: string; epinglee?: boolean };
+
+const SYNDIC: Author = { id: 'syndic', prenom: 'Syndic', nom: 'de la résidence', role: 'syndic', logement: 'Administration' };
+
+function annonceToPost(a: ServerAnnonce): Post {
+  return {
+    id: `ann-${a.id}`,
+    author: SYNDIC,
+    kind: 'annonce',
+    text: `${a.titre}\n\n${a.contenu ?? a.detail ?? ''}`.trim(),
+    createdAt: a.createdAt ?? new Date().toISOString(),
+    likes: 0,
+    liked: false,
+    comments: [],
+  };
+}
+
+function describe(err: unknown): string {
+  return err instanceof Error ? err.message : 'Une erreur est survenue.';
+}
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [signedIn, setSignedIn] = useState(false);
-  const [resident, setResident] = useState<Resident>(currentResident);
-  const [posts, setPosts] = useState<Post[]>(mockPosts);
-  const [messages, setMessages] = useState<ChatMessage[]>(mockMessages);
-  const [notifications, setNotifications] = useState<AppNotification[]>(mockNotifications);
-  const [paiements, setPaiements] = useState<Paiement[]>(mockPaiements);
-  const [souscription, setSouscription] = useState<Souscription>(mockSouscription);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
+  const [resident, setResident] = useState<Resident>(emptyResident);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [annoncePosts, setAnnoncePosts] = useState<Post[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [contacts, setContacts] = useState<Author[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const [paiements, setPaiements] = useState<Paiement[]>([]);
+  const [dues, setDues] = useState<Dues>({ totalDu: 0, totalPaye: 0 });
   const [activeBanner, setActiveBanner] = useState<AppNotification | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTokenRef = useRef<string | null>(null);
-  const accessTokenRef = useRef<string | null>(null);
+  const residentRef = useRef(resident);
+  useEffect(() => {
+    residentRef.current = resident;
+  }, [resident]);
 
   const dismissBanner = useCallback(() => {
     setActiveBanner(null);
@@ -100,369 +185,332 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    loadSavedServerUrl().catch(() => {});
+  const resetData = useCallback(() => {
+    setResident(emptyResident);
+    setPosts([]);
+    setAnnoncePosts([]);
+    setMessages([]);
+    setContacts([]);
+    setIncidents([]);
+    setNotifications([]);
+    setPaiements([]);
+    setDues({ totalDu: 0, totalPaye: 0 });
   }, []);
 
-  // Maintain residence room joining across socket connections & reconnects
-  useEffect(() => {
-    const socket = getAppSocket();
-    const joinRooms = () => {
-      if (resident.idResidence) {
-        socket.emit('join_residence', resident.idResidence);
-      }
-      const bId = resident.idBatiment || resident.logement?.batiment;
-      if (bId) {
-        socket.emit('join_batiment', bId);
-      }
-      const uId = resident.id || 'u-1';
-      if (uId) {
-        socket.emit('join_user', uId);
-      }
-      console.log('[AppState] Socket rooms joined:', { residence: resident.idResidence, batiment: bId, user: uId });
-    };
+  // ---- Data loading -------------------------------------------------------------------
 
-    if (socket.connected) {
-      joinRooms();
+  const loadAll = useCallback(async () => {
+    const results = await Promise.allSettled([
+      api<{ annonces: ServerAnnonce[]; alertes: ServerAnnonce[] }>('/annonces'),
+      api<{ posts: Post[] }>('/posts'),
+      api<{ totalDu: number; totalPaye: number; charges: ServerCharge[] }>('/me/charges'),
+      api<{ incidents: Incident[] }>('/me/incidents'),
+      api<{ contacts: Author[] }>('/chat/contacts'),
+      api<{ messages: ChatMessage[] }>('/chat/messages?channel=batiment'),
+    ]);
+    const [annonces, feed, charges, mine, people, chat] = results;
+
+    if (annonces.status === 'fulfilled') {
+      const { annonces: list, alertes } = annonces.value;
+      setAnnoncePosts(list.map(annonceToPost));
+      setNotifications([
+        ...alertes.map((a) => ({ id: `alert-${a.id}`, kind: 'alerte' as const, titre: a.titre, detail: a.detail ?? a.contenu ?? '', createdAt: a.createdAt ?? new Date().toISOString(), lu: false })),
+        ...list.map((a) => ({ id: `notif-${a.id}`, kind: 'annonce' as const, titre: a.titre, detail: a.contenu ?? '', createdAt: a.createdAt ?? new Date().toISOString(), lu: false })),
+      ].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
     }
-    socket.on('connect', joinRooms);
+    if (feed.status === 'fulfilled') setPosts(feed.value.posts);
+    if (charges.status === 'fulfilled') {
+      setPaiements(charges.value.charges.map(toPaiement));
+      setDues({ totalDu: charges.value.totalDu, totalPaye: charges.value.totalPaye });
+    }
+    if (mine.status === 'fulfilled') setIncidents(mine.value.incidents);
+    if (people.status === 'fulfilled') setContacts(people.value.contacts);
+    if (chat.status === 'fulfilled') {
+      setMessages((prev) => {
+        const others = prev.filter((m) => m.channelId !== 'batiment');
+        return [...others, ...chat.value.messages];
+      });
+    }
 
+    const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    setOfflineMessage(failure && failure.reason instanceof ApiError && failure.reason.status === 0 ? failure.reason.message : null);
+  }, []);
+
+  const connectRealtime = useCallback(() => {
+    const token = getAccessToken();
+    setSocketToken(token);
+    const socket = getAppSocket();
+    if (!socket.connected) socket.connect();
+  }, []);
+
+  const startPush = useCallback(() => {
+    void registerForPushNotificationsAsync().then((token) => {
+      const access = getAccessToken();
+      if (token && access) {
+        pushTokenRef.current = token;
+        void syncPushTokenWithBackend(getSocketUrl(), token, access);
+      }
+    });
+  }, []);
+
+  const enter = useCallback(
+    async (account: ServerAccount) => {
+      setResident(toResident(account));
+      if (account.mustChangePassword) {
+        setAuthStatus('mustChangePassword');
+        return;
+      }
+      setAuthStatus('signedIn');
+      connectRealtime();
+      startPush();
+      await loadAll();
+    },
+    [connectRealtime, loadAll, startPush],
+  );
+
+  // Launch: restore the saved server URL, the read markers and the saved session.
+  useEffect(() => {
+    let active = true;
+    setSessionListeners({
+      onLost: () => {
+        resetData();
+        setAuthStatus('signedOut');
+      },
+      // The socket always follows the current access token (refreshes included).
+      onAccessToken: (token) => setSocketToken(token),
+    });
+    (async () => {
+      await loadSavedServerUrl().catch(() => {});
+      try {
+        const saved = await AsyncStorage.getItem(READ_KEY);
+        if (saved && active) setReadIds(new Set(JSON.parse(saved) as string[]));
+      } catch {
+        // No read markers yet.
+      }
+      const account = await resumeSession().catch(() => null);
+      if (!active) return;
+      if (account) await enter(account);
+      else setAuthStatus('signedOut');
+    })();
     return () => {
-      socket.off('connect', joinRooms);
+      active = false;
     };
-  }, [resident.idResidence, resident.idBatiment, resident.logement?.batiment, resident.id]);
+  }, [enter, resetData]);
+
+  // ---- Real-time events ---------------------------------------------------------------
 
   useEffect(() => {
     const socket = getAppSocket();
 
-    const onNotification = (data: {
-      id?: string;
-      titre: string;
-      detail?: string;
-      contenu?: string;
-      isAlerte?: boolean;
-      kind?: NotificationKind;
-      idResidence?: string;
-    }) => {
-      console.log('[AppState] Received new_notification:', data);
-      const textDetail = data.detail || data.contenu || '';
-      const notifId = data.id || newId('notif');
-
-      const notifKind: NotificationKind = data.kind || (data.isAlerte ? 'alerte' : 'annonce');
-
-      const newNotif: AppNotification = {
-        id: notifId,
-        kind: notifKind,
+    const onNotification = (data: { id?: string; titre: string; detail?: string; contenu?: string; isAlerte?: boolean; kind?: NotificationKind }) => {
+      const id = data.id ? `rt-${data.id}-${Date.now()}` : newId('notif');
+      const notif: AppNotification = {
+        id,
+        kind: data.kind || (data.isAlerte ? 'alerte' : 'annonce'),
         titre: data.titre,
-        detail: textDetail,
+        detail: data.detail || data.contenu || '',
         lu: false,
         createdAt: new Date().toISOString(),
       };
-
-      setNotifications((prev) => {
-        if (data.id && prev.some((n) => n.id === data.id)) return prev;
-        return [newNotif, ...prev];
-      });
-
-      const newPost: Post = {
-        id: `ann-${notifId}`,
-        author: {
-          id: 'syndic',
-          prenom: 'Syndic',
-          nom: 'Administration',
-          role: 'syndic',
-          logement: 'Administration',
-        },
-        kind: 'annonce',
-        text: `${data.titre}\n\n${textDetail}`,
-        createdAt: new Date().toISOString(),
-        likes: 0,
-        liked: false,
-        comments: [],
-      };
-
-      setPosts((prev) => {
-        if (prev.some((p) => p.id === `ann-${notifId}`)) return prev;
-        return [newPost, ...prev];
-      });
-
-      setActiveBanner(newNotif);
-
+      setNotifications((prev) => [notif, ...prev]);
+      if (notif.kind === 'annonce' || notif.kind === 'alerte') {
+        setAnnoncePosts((prev) => [annonceToPost({ id: data.id ?? id, titre: data.titre, contenu: notif.detail, createdAt: notif.createdAt }), ...prev.filter((p) => p.id !== `ann-${data.id}`)]);
+      }
+      setActiveBanner(notif);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
-      bannerTimer.current = setTimeout(() => {
-        setActiveBanner(null);
-      }, 7000);
+      bannerTimer.current = setTimeout(() => setActiveBanner(null), 7000);
     };
 
-    const onChatMessage = (msg: ChatMessage) => {
-      if (msg) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === msg.id)) return prev;
-          return [...prev, msg];
-        });
-      }
+    // Server copy of a message: replaces the optimistic one sent from this device.
+    const onChatMessage = (msg: ChatMessage & { clientId?: string }) => {
+      if (!msg?.id) return;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        const withoutPending = msg.clientId ? prev.filter((m) => m.id !== msg.clientId) : prev;
+        return [...withoutPending, msg];
+      });
+    };
+
+    const onPostCreated = (post: Post) => {
+      setPosts((prev) => (prev.some((p) => p.id === post.id) ? prev : [post, ...prev]));
+    };
+    const onPostDeleted = ({ id }: { id: string }) => setPosts((prev) => prev.filter((p) => p.id !== id));
+    const onPostUpdated = (u: { id: string; likes?: number }) => {
+      if (u.likes === undefined) return;
+      setPosts((prev) => prev.map((p) => (p.id === u.id ? { ...p, likes: u.likes! } : p)));
     };
 
     socket.on('new_notification', onNotification);
     socket.on('new_chat_message', onChatMessage);
-
+    socket.on('post_created', onPostCreated);
+    socket.on('post_deleted', onPostDeleted);
+    socket.on('post_updated', onPostUpdated);
     return () => {
       socket.off('new_notification', onNotification);
       socket.off('new_chat_message', onChatMessage);
+      socket.off('post_created', onPostCreated);
+      socket.off('post_deleted', onPostDeleted);
+      socket.off('post_updated', onPostUpdated);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
     };
   }, []);
 
-  const meAuthor = {
-    id: resident.id || 'me',
-    prenom: resident.prenom,
-    nom: resident.nom,
-    role: 'resident' as const,
-    logement: resident.logement ? `${resident.logement.batiment} · Appt ${resident.logement.appartement}` : undefined,
-  };
+  // ---- Read markers (kept on the device) ----------------------------------------------
+
+  const persistRead = useCallback((ids: Set<string>) => {
+    void AsyncStorage.setItem(READ_KEY, JSON.stringify([...ids].slice(-500))).catch(() => {});
+  }, []);
+
+  const markRead = useCallback(
+    (id: string) => {
+      setReadIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev).add(id);
+        persistRead(next);
+        return next;
+      });
+    },
+    [persistRead],
+  );
+
+  const markAllRead = useCallback(() => {
+    setReadIds((prev) => {
+      const next = new Set(prev);
+      notifications.forEach((n) => next.add(n.id));
+      persistRead(next);
+      return next;
+    });
+  }, [notifications, persistRead]);
+
+  const notificationsWithRead = useMemo(() => notifications.map((n) => ({ ...n, lu: readIds.has(n.id) })), [notifications, readIds]);
+
+  // Syndic announcements first (pinned order from the server), then the residents' feed, newest first.
+  const feed = useMemo(
+    () => [...annoncePosts, ...posts].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [annoncePosts, posts],
+  );
+
+  // ---- Actions ------------------------------------------------------------------------
 
   const value: AppState = {
-    signedIn,
+    authStatus,
+    signedIn: authStatus === 'signedIn',
     resident,
-    souscription,
+    dues,
     paiements,
-    posts,
+    posts: feed,
     messages,
-    notifications,
-    unreadCount: notifications.filter((n) => !n.lu).length,
+    contacts,
+    incidents,
+    notifications: notificationsWithRead,
+    unreadCount: notificationsWithRead.filter((n) => !n.lu).length,
     activeBanner,
+    refreshing,
+    offlineMessage,
     dismissBanner,
 
-    async signIn(email, password) {
-      const baseUrl = getSocketUrl();
-      const url = `${baseUrl}/api/auth/login`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-      let res: Response;
+    async refresh() {
+      setRefreshing(true);
       try {
-        res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'accept': 'application/json',
-            'x-mobile-app': 'true',
-          },
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-          signal: controller.signal,
-        });
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          throw new Error(`Délai d'attente dépassé (10s). Impossible de joindre le serveur à ${baseUrl}.`);
-        }
-        throw new Error(`Impossible de contacter le serveur (${baseUrl}). Vérifiez votre connexion.`);
+        await loadAll();
       } finally {
-        clearTimeout(timeoutId);
-      }
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => null);
-        throw new Error(errData?.message || 'Identifiants incorrects.');
-      }
-
-      const data = await res.json();
-      const acc = data.account;
-      const accessToken = data.accessToken;
-
-      const loggedResident: Resident = {
-        id: acc.id,
-        prenom: acc.prenom || 'Résident',
-        nom: acc.nom || '',
-        email: acc.email,
-        telephone: acc.telephone || '',
-        idResidence: acc.idResidence || null,
-        idBatiment: acc.idBatiment || null,
-        idAppartement: acc.idAppartement || null,
-        createdAt: acc.createdAt || new Date().toISOString(),
-        logement: {
-          residence: acc.residence?.nom || 'Ma Résidence',
-          localisation: acc.residence?.localisation || '',
-          batiment: acc.batiment?.nom || 'Bâtiment',
-          etage: acc.appartement?.etage ?? 0,
-          appartement: acc.appartement?.nom || '',
-        },
-      };
-
-      setResident(loggedResident);
-      setSignedIn(true);
-      accessTokenRef.current = accessToken;
-
-      // Register device for mobile push notifications (Lock screen / Notification center)
-      void registerForPushNotificationsAsync().then((token) => {
-        if (token) {
-          pushTokenRef.current = token;
-          void syncPushTokenWithBackend(baseUrl, token, accessToken);
-        }
-      });
-
-      // Authenticate socket connection
-      setSocketToken(accessToken);
-      const socket = getAppSocket();
-      if (!socket.connected) {
-        socket.connect();
-      } else {
-        socket.emit('authenticate', accessToken);
-      }
-      if (acc.idResidence) {
-        socket.emit('join_residence', acc.idResidence);
-      }
-      const bId = acc.idBatiment || acc.batiment?.nom;
-      if (bId) {
-        socket.emit('join_batiment', bId);
-      }
-      if (acc.id) {
-        socket.emit('join_user', acc.id);
-      }
-
-      // Load real announcements from the server
-      try {
-        const annoncesRes = await fetch(`${getSocketUrl()}/api/annonces`, {
-          headers: {
-            'accept': 'application/json',
-            'authorization': `Bearer ${accessToken}`,
-            'x-mobile-app': 'true',
-          },
-        });
-        if (annoncesRes.ok) {
-          const annData = await annoncesRes.json();
-          const annoncesList = annData.annonces || [];
-          const alertesList = annData.alertes || [];
-
-          const realPosts: Post[] = annoncesList.map((ann: { _id?: string; id?: string; titre: string; contenu?: string; detail?: string; date?: string; createdAt?: string }) => ({
-            id: String(ann._id || ann.id),
-            author: {
-              id: 'syndic',
-              prenom: 'Syndic',
-              nom: 'Administration',
-              role: 'syndic',
-              logement: 'Administration',
-            },
-            kind: 'annonce',
-            text: `${ann.titre}\n\n${ann.contenu || ann.detail || ''}`,
-            createdAt: ann.date || ann.createdAt || new Date().toISOString(),
-            likes: 0,
-            liked: false,
-            comments: [],
-          }));
-          setPosts(realPosts);
-
-          const realNotifs: AppNotification[] = [
-            ...annoncesList.map((ann: { _id?: string; id?: string; titre: string; contenu?: string; detail?: string; date?: string; createdAt?: string }) => ({
-              id: `notif-${ann._id || ann.id}`,
-              kind: 'annonce' as const,
-              titre: ann.titre,
-              detail: ann.contenu || ann.detail || '',
-              createdAt: ann.date || ann.createdAt || new Date().toISOString(),
-              lu: false,
-            })),
-            ...alertesList.map((alt: { _id?: string; id?: string; titre: string; detail?: string; contenu?: string; date?: string; createdAt?: string }) => ({
-              id: `alert-${alt._id || alt.id}`,
-              kind: 'alerte' as const,
-              titre: alt.titre,
-              detail: alt.detail || alt.contenu || '',
-              createdAt: alt.date || alt.createdAt || new Date().toISOString(),
-              lu: false,
-            })),
-          ];
-          setNotifications(realNotifs);
-        }
-      } catch {
-        // Network fallback
+        setRefreshing(false);
       }
     },
 
-    signOut() {
-      const socket = getAppSocket();
-      if (resident.idResidence) {
-        socket.emit('leave_residence', resident.idResidence);
-      }
-      if (pushTokenRef.current && accessTokenRef.current) {
-        void removePushTokenFromBackend(getSocketUrl(), pushTokenRef.current, accessTokenRef.current);
+    async signIn(email, password) {
+      const account = await apiLogin(email, password);
+      await enter(account);
+    },
+
+    async signOut() {
+      if (pushTokenRef.current && getAccessToken()) {
+        await removePushTokenFromBackend(getSocketUrl(), pushTokenRef.current, getAccessToken()!).catch(() => {});
         pushTokenRef.current = null;
-        accessTokenRef.current = null;
       }
+      await apiLogout();
       setSocketToken(null);
-      setSignedIn(false);
-      setResident(defaultResident);
-      setPosts([]);
-      setMessages([]);
-      setNotifications([]);
-      setPaiements([]);
-      setSouscription(defaultSouscription);
+      getAppSocket().disconnect();
+      resetData();
+      setAuthStatus('signedOut');
     },
 
     async updateProfile(update) {
-      await wait(600);
-      setResident((r) => ({ ...r, ...update, email: update.email.trim().toLowerCase() }));
+      const { account } = await api<{ account: ServerAccount }>('/me', { method: 'PUT', body: { email: update.email.trim().toLowerCase(), telephone: update.telephone.trim() } });
+      setResident(toResident(account));
     },
 
-    async changePassword() {
-      await wait(600);
+    async changePassword(current, next) {
+      const account = await apiChangePassword(current, next);
+      // First-login change: now the app can open.
+      if (authStatus === 'mustChangePassword') await enter({ ...account, mustChangePassword: false });
+      else setResident(toResident(account));
     },
 
-    publishPost(text, options) {
-      const post: Post = {
-        id: newId('post'),
-        author: meAuthor,
-        kind: 'post',
-        text,
-        imageUrl: options?.imageUrl,
-        event: options?.event,
-        createdAt: new Date().toISOString(),
-        likes: 0,
-        liked: false,
-        comments: [],
-      };
-      setPosts((list) => [post, ...list]);
+    async publishPost(text, options) {
+      const { post } = await api<{ post: Post }>('/posts', { method: 'POST', body: { text, imageUrl: options?.imageUrl?.startsWith('http') ? options.imageUrl : undefined, event: options?.event } });
+      setPosts((prev) => [post, ...prev.filter((p) => p.id !== post.id)]);
     },
 
-    deletePost(postId) {
-      setPosts((list) => list.filter((p) => p.id !== postId));
+    async deletePost(postId) {
+      await api(`/posts/${encodeURIComponent(postId)}`, { method: 'DELETE' });
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
     },
 
     toggleLike(postId) {
-      setPosts((list) => list.map((p) => (p.id === postId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p)));
+      // Optimistic, rolled back if the server refuses.
+      const flip = (list: Post[]) => list.map((p) => (p.id === postId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p));
+      setPosts(flip);
+      api<{ liked: boolean; likes: number }>(`/posts/${encodeURIComponent(postId)}/like`, { method: 'POST' })
+        .then((r) => setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, liked: r.liked, likes: r.likes } : p))))
+        .catch(() => setPosts(flip));
     },
 
-    addComment(postId, text) {
-      const comment = { id: newId('c'), author: meAuthor, text, createdAt: new Date().toISOString() };
-      setPosts((list) => list.map((p) => (p.id === postId ? { ...p, comments: [...p.comments, comment] } : p)));
+    async addComment(postId, text) {
+      const { comment } = await api<{ comment: Post['comments'][number] }>(`/posts/${encodeURIComponent(postId)}/comments`, { method: 'POST', body: { text } });
+      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, comments: [...p.comments, comment] } : p)));
     },
 
     sendMessage(text, channelId = 'batiment', recipientId) {
-      const msg: ChatMessage = {
-        id: newId('m'),
-        author: meAuthor,
+      const me = residentRef.current;
+      const clientId = newId('pending');
+      const channel = recipientId ? 'direct' : channelId;
+      const optimistic: ChatMessage = {
+        id: clientId,
+        author: { id: me.id, prenom: me.prenom, nom: me.nom, role: 'resident', logement: me.logement ? `${me.logement.batiment} · Appt ${me.logement.appartement}` : undefined },
         text,
-        channelId,
+        channelId: channel,
         recipientId,
-        batimentId: resident.idBatiment || resident.logement?.batiment,
+        batimentId: me.idBatiment ?? undefined,
         createdAt: new Date().toISOString(),
+        pending: true,
       };
-      setMessages((list) => [...list, msg]);
-      const socket = getAppSocket();
-      if (recipientId) {
-        socket.emit('send_message', { recipientId, message: msg });
-      } else if (channelId === 'batiment' && (resident.idBatiment || resident.logement?.batiment)) {
-        socket.emit('send_message', { idBatiment: resident.idBatiment || resident.logement?.batiment, message: msg });
-      } else if (resident.idResidence) {
-        socket.emit('send_message', { idResidence: resident.idResidence, message: msg });
-      }
+      setMessages((list) => [...list, optimistic]);
+      getAppSocket()
+        .timeout(10000)
+        .emit('send_message', { channelId: channel, recipientId, text, clientId }, (err: Error | null, res?: { ok: boolean; message?: string }) => {
+          if (err || !res?.ok) {
+            setMessages((list) => list.map((m) => (m.id === clientId ? { ...m, pending: false, failed: res?.message ?? 'Non envoyé' } : m)));
+          }
+        });
     },
 
-    markRead(id) {
-      setNotifications((list) => list.map((n) => (n.id === id ? { ...n, lu: true } : n)));
+    async loadConversation(channel, withUser) {
+      const q = channel === 'direct' && withUser ? `channel=direct&with=${encodeURIComponent(withUser)}` : `channel=${channel}`;
+      const { messages: history } = await api<{ messages: ChatMessage[] }>(`/chat/messages?${q}`);
+      setMessages((prev) => {
+        const ids = new Set(history.map((m) => m.id));
+        return [...prev.filter((m) => !ids.has(m.id)), ...history].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      });
     },
 
-    markAllRead() {
-      setNotifications((list) => list.map((n) => ({ ...n, lu: true })));
+    async reportIncident(input) {
+      const { incident } = await api<{ incident: Incident }>('/me/incidents', { method: 'POST', body: input });
+      setIncidents((prev) => [incident, ...prev]);
     },
+
+    markRead,
+    markAllRead,
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
@@ -473,3 +521,5 @@ export function useAppState(): AppState {
   if (!ctx) throw new Error('useAppState must be used inside <AppStateProvider>');
   return ctx;
 }
+
+export { describe as describeError, clearSession };

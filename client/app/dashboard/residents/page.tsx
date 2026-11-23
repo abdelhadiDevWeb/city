@@ -8,6 +8,7 @@ import {
   createResident,
   deleteResident,
   etageLabel,
+  resetResidentPassword,
   getMonEspace,
   getResidence,
   listResidences,
@@ -67,6 +68,7 @@ export default function ResidentsPage() {
   const [editingResident, setEditingResident] = useState<Resident | null>(null);
   const [deletingResident, setDeletingResident] = useState<Resident | null>(null);
   const [createdCredentials, setCreatedCredentials] = useState<{ resident: Resident; password: string } | null>(null);
+  const [resettingResident, setResettingResident] = useState<Resident | null>(null);
   const [query, setQuery] = useState("");
   const [statutFilter, setStatutFilter] = useState<"all" | "paye" | "impaye">("all");
   const closeModal = useCallback(() => setAdding(false), []);
@@ -222,6 +224,15 @@ export default function ResidentsPage() {
             <Mail className="h-3.5 w-3.5" aria-hidden />
             {tText("Email")}
           </a>
+          <button
+            type="button"
+            title={tText("Réinitialiser le mot de passe")}
+            aria-label={`${tText("Réinitialiser le mot de passe")} ${fullName(r)}`}
+            onClick={() => setResettingResident(r)}
+            className={button("secondary", "sm")}
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+          </button>
           <ActionGroup
             editLabel="Modifier résident"
             deleteLabel="Supprimer résident"
@@ -384,7 +395,7 @@ export default function ResidentsPage() {
           onCreated={(r) => {
             setAdding(false);
             setVersion((v) => v + 1);
-            setCreatedCredentials({ resident: r, password: r.temporaryPassword || "City@2026" });
+            setCreatedCredentials({ resident: r, password: r.temporaryPassword ?? "" });
             notify(`${fullName(r)} ajouté comme propriétaire de l'appartement ${r.appartement?.nom ?? ""}.`);
           }}
         />
@@ -416,6 +427,25 @@ export default function ResidentsPage() {
               notify(`Résident « ${fullName(deletingResident)} » supprimé.`);
               setDeletingResident(null);
               setVersion((v) => v + 1);
+            } catch (err) {
+              notify(describeError(err).message);
+            }
+          }}
+        />
+      )}
+
+      {resettingResident && (
+        <ConfirmModal
+          title="Réinitialiser le mot de passe ?"
+          description={`${fullName(resettingResident)} sera déconnecté(e) de l'application. Un nouveau mot de passe à usage unique sera généré ; il devra le changer à sa prochaine connexion.`}
+          confirmLabel="Réinitialiser"
+          onCancel={() => setResettingResident(null)}
+          onConfirm={async () => {
+            const target = resettingResident;
+            setResettingResident(null);
+            try {
+              const password = await resetResidentPassword(target.id);
+              setCreatedCredentials({ resident: target, password });
             } catch (err) {
               notify(describeError(err).message);
             }
@@ -527,7 +557,9 @@ function ResidentModal({
   const { submitting, error, run } = useSubmit();
   const [batimentId, setBatimentId] = useState(batiments[0]?.id ?? "");
   const [etage, setEtage] = useState(0);
-  const [password, setPassword] = useState("City@2026");
+  // Empty = the server generates a one-time password, shown once after creation.
+  const [password, setPassword] = useState("");
+  const [nin, setNin] = useState("");
   const activeBatId = batimentId || batiments[0]?.id || "";
   const batiment = batiments.find((b) => b.id === activeBatId);
   const freeFlats = batiment?.appartements.filter((a) => !a.proprietaire) ?? [];
@@ -535,7 +567,6 @@ function ResidentModal({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const fallbackNin = `${Date.now()}${Math.floor(10000 + Math.random() * 90000)}`;
     void run(async () =>
       onCreated(
         await createResident({
@@ -543,11 +574,11 @@ function ResidentModal({
           nom: formText(form, "nom"),
           email: formText(form, "email").toLowerCase(),
           telephone: formText(form, "telephone"),
-          nin: fallbackNin,
+          nin: nin.trim() || undefined,
           idBatiment: activeBatId,
           etage,
           appartement: formText(form, "appartement"),
-          password: password || "City@2026",
+          password: password.trim() || undefined,
         }),
       ),
     );
@@ -620,14 +651,16 @@ function ResidentModal({
             <Field label="Email" name="email" type="email" required maxLength={254} autoComplete="off" />
             <Field label="Téléphone" name="telephone" type="tel" required pattern="\+?[0-9]{8,15}" title={tText("8 à 15 chiffres, + facultatif")} placeholder="0555123456" />
           </div>
+          <Field label="NIN (numéro d'identification nationale) — Optionnel" value={nin} onChange={(e) => setNin(e.target.value)} maxLength={30} autoComplete="off" />
         </fieldset>
 
         <fieldset className="space-y-4">
           <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Accès à l'application mobile")}</legend>
           <PasswordGeneratorInput
+            label="Mot de passe initial (optionnel)"
             value={password}
             onChange={setPassword}
-            hint="Ce mot de passe permettra au résident de se connecter sur l'application mobile. Il pourra le changer après sa première connexion."
+            hint="Laissez vide : un mot de passe à usage unique sera généré et affiché une seule fois. Le résident devra le changer à sa première connexion."
           />
         </fieldset>
 

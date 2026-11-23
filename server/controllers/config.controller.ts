@@ -1,96 +1,49 @@
-import { loadActiveAdmin } from "../services/auth.service";
+import type { Request, Response } from "express";
+import { audit } from "../services/audit.service";
 import * as configService from "../services/config.service";
-import { AppError, asyncHandler } from "../utils/AppError";
+import { assertResidenceWriter, staffScope } from "../services/scope.service";
+import { asyncHandler } from "../utils/AppError";
+
+// Residence settings: read by all of its staff, changed by its admin only.
 
 export const getConfig = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const data = await configService.getConfig(String(admin.idResidence));
-  res.status(200).json({ ok: true, ...data });
+  const scope = await staffScope(req);
+  res.status(200).json({ ok: true, ...(await configService.getConfig(scope.idResidence)) });
 });
 
-export const addChargeType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.addChargeType(String(admin.idResidence), req.body);
-  res.status(201).json({ ok: true, item });
-});
+type Writer = (idResidence: string, req: Request) => Promise<unknown>;
 
-export const toggleChargeType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.toggleChargeType(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true, item });
-});
+// Every write: resolve scope, require the admin, run, record it.
+function write(action: string, label: string, run: Writer, status = 200) {
+  return asyncHandler(async (req: Request, res: Response) => {
+    const scope = await staffScope(req);
+    assertResidenceWriter(scope);
+    const item = await run(scope.idResidence, req);
+    await audit(req, {
+      action: `config.${action}`,
+      targetType: "ConfigResidence",
+      targetId: (req.params.id as string | undefined) ?? undefined,
+      idResidence: scope.idResidence,
+      summary: label,
+      details: Object.keys(req.body ?? {}).length ? { changes: req.body } : undefined,
+    });
+    res.status(status).json({ ok: true, item });
+  });
+}
 
-export const updateChargeType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.updateChargeType(String(admin.idResidence), req.params.id as string, req.body);
-  res.status(200).json({ ok: true, item });
-});
+const id = (req: Request) => req.params.id as string;
 
-export const deleteChargeType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  await configService.deleteChargeType(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true });
-});
+export const addChargeType = write("charge.add", "Type de charge ajouté", (r, req) => configService.addChargeType(r, req.body), 201);
+export const toggleChargeType = write("charge.toggle", "Type de charge activé/désactivé", (r, req) => configService.toggleChargeType(r, id(req)));
+export const updateChargeType = write("charge.update", "Type de charge modifié", (r, req) => configService.updateChargeType(r, id(req), req.body));
+export const deleteChargeType = write("charge.delete", "Type de charge supprimé", (r, req) => configService.deleteChargeType(r, id(req)));
 
-// Incidents
-export const addIncidentType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.addIncidentType(String(admin.idResidence), req.body);
-  res.status(201).json({ ok: true, item });
-});
+export const addIncidentType = write("incident.add", "Type d'incident ajouté", (r, req) => configService.addIncidentType(r, req.body), 201);
+export const toggleIncidentType = write("incident.toggle", "Type d'incident activé/désactivé", (r, req) => configService.toggleIncidentType(r, id(req)));
+export const updateIncidentType = write("incident.update", "Type d'incident modifié", (r, req) => configService.updateIncidentType(r, id(req), req.body));
+export const deleteIncidentType = write("incident.delete", "Type d'incident supprimé", (r, req) => configService.deleteIncidentType(r, id(req)));
 
-export const toggleIncidentType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.toggleIncidentType(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true, item });
-});
-
-export const updateIncidentType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.updateIncidentType(String(admin.idResidence), req.params.id as string, req.body);
-  res.status(200).json({ ok: true, item });
-});
-
-export const deleteIncidentType = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  await configService.deleteIncidentType(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true });
-});
-
-// Paiements
-export const addPaymentMode = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.addPaymentMode(String(admin.idResidence), req.body);
-  res.status(201).json({ ok: true, item });
-});
-
-export const togglePaymentMode = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.togglePaymentMode(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true, item });
-});
-
-export const updatePaymentMode = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const item = await configService.updatePaymentMode(String(admin.idResidence), req.params.id as string, req.body);
-  res.status(200).json({ ok: true, item });
-});
-
-export const deletePaymentMode = asyncHandler(async (req, res) => {
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  await configService.deletePaymentMode(String(admin.idResidence), req.params.id as string);
-  res.status(200).json({ ok: true });
-});
+export const addPaymentMode = write("paiement.add", "Mode de paiement ajouté", (r, req) => configService.addPaymentMode(r, req.body), 201);
+export const togglePaymentMode = write("paiement.toggle", "Mode de paiement activé/désactivé", (r, req) => configService.togglePaymentMode(r, id(req)));
+export const updatePaymentMode = write("paiement.update", "Mode de paiement modifié", (r, req) => configService.updatePaymentMode(r, id(req), req.body));
+export const deletePaymentMode = write("paiement.delete", "Mode de paiement supprimé", (r, req) => configService.deletePaymentMode(r, id(req)));

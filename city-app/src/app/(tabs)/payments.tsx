@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
@@ -77,9 +77,9 @@ function PaymentRow({ paiement, expanded, onToggle, last }: { paiement: Paiement
             <Text style={[styles.detailValue, { color: theme.text }]}>{paiement.methode}</Text>
           </View>
           {paiement.statut === 'paye' ? (
-            <Button label="Télécharger le reçu" icon="download" variant="secondary" onPress={() => Alert.alert('Reçu', `Le reçu ${paiement.reference} sera disponible une fois le serveur connecté.`)} />
+            <Button label="Partager le reçu" icon="share" variant="secondary" onPress={() => shareReceipt(paiement)} />
           ) : (
-            <Button label={paiement.statut === 'echoue' ? 'Réessayer le paiement' : 'Payer maintenant'} icon="card" variant="brand" onPress={() => Alert.alert('Paiement', 'Le paiement en ligne sera disponible une fois le serveur connecté.')} />
+            <Button label="Comment payer ?" icon="card" variant="brand" onPress={showHowToPay} />
           )}
         </View>
       )}
@@ -90,7 +90,7 @@ function PaymentRow({ paiement, expanded, onToggle, last }: { paiement: Paiement
 export default function PaymentsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { paiements } = useAppState();
+  const { paiements, refresh, refreshing } = useAppState();
   const [filter, setFilter] = useState<Filter>('tous');
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -105,10 +105,13 @@ export default function PaymentsScreen() {
   const count = (s: PaiementStatut) => paiements.filter((p) => p.statut === s).length;
 
   return (
-    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.two }]}>
+    <ScrollView
+      style={{ backgroundColor: theme.background }}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.two }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.brand} colors={[theme.brand]} />}>
       <View>
         <Text style={[styles.title, { color: theme.text }]}>Paiements</Text>
-        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Historique de vos charges et abonnements</Text>
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Historique de vos charges de copropriété</Text>
       </View>
 
       <View style={styles.summary}>
@@ -153,7 +156,7 @@ export default function PaymentsScreen() {
             <Text style={[styles.dueAmount, { color: theme.text }]}>{formatDZD(nextDue.montant)}</Text>
           </View>
           <Pressable
-            onPress={() => Alert.alert('Paiement', 'Le paiement en ligne sera disponible une fois le serveur connecté.')}
+            onPress={showHowToPay}
             style={({ pressed }) => [styles.payButton, { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 }]}>
             <Text style={[styles.payLabel, { color: theme.onPrimary }]}>Payer</Text>
           </Pressable>
@@ -166,13 +169,14 @@ export default function PaymentsScreen() {
           <Chip label="Tous" count={paiements.length} active={filter === 'tous'} onPress={() => setFilter('tous')} />
           <Chip label="Payés" count={count('paye')} active={filter === 'paye'} onPress={() => setFilter('paye')} />
           <Chip label="En attente" count={count('en_attente')} active={filter === 'en_attente'} onPress={() => setFilter('en_attente')} />
-          <Chip label="Échoués" count={count('echoue')} active={filter === 'echoue'} onPress={() => setFilter('echoue')} />
         </ScrollView>
       </View>
 
       <Card style={styles.list}>
         {visible.length === 0 ? (
-          <Text style={[styles.empty, { color: theme.textSecondary }]}>Aucun paiement dans cette catégorie.</Text>
+          <Text style={[styles.empty, { color: theme.textSecondary }]}>
+            {paiements.length === 0 ? 'Aucune charge pour le moment. Les appels de charges du syndic apparaîtront ici.' : 'Aucun paiement dans cette catégorie.'}
+          </Text>
         ) : (
           visible.map((p, i) => (
             <PaymentRow key={p.id} paiement={p} expanded={expanded === p.id} onToggle={() => setExpanded((id) => (id === p.id ? null : p.id))} last={i === visible.length - 1} />
@@ -382,3 +386,24 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
   },
 });
+
+// Online payment needs a CIB / Edahabia gateway contract; until then residents pay the syndic,
+// who records it and the app updates.
+function showHowToPay() {
+  Alert.alert(
+    'Comment payer ?',
+    'Réglez vos charges auprès du syndic de votre résidence (espèces, carte CIB ou Edahabia, virement / CCP). Dès que le paiement est enregistré, il apparaît ici et votre solde est mis à jour.',
+  );
+}
+
+function shareReceipt(p: Paiement) {
+  const lines = [
+    'Reçu de paiement — City',
+    p.libelle,
+    `Montant : ${formatDZD(p.montant)}`,
+    `Date : ${formatDate(p.date)}`,
+    `Mode : ${p.methode}`,
+    `Référence : ${p.reference}`,
+  ];
+  Share.share({ message: lines.join('\n') }).catch(() => {});
+}

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Paperclip,
   FileSignature,
   FileSpreadsheet,
   FileText,
@@ -20,10 +21,14 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  ACCEPTED_FILES,
   createDocument,
   deleteDocument,
+  downloadDocumentFile,
   getDocuments,
   updateDocument,
+  uploadDocumentFile,
+  type AttachedFile,
   type Contrat,
   type DocumentResidence,
   type DocumentsData,
@@ -53,6 +58,7 @@ import {
   type Tone,
 } from "../ui";
 import { SkeletonGenericPage } from "../skeletons";
+import { ReadOnlyNotice, useCanManageResidence } from "../permissions";
 
 type TabId = "contrats" | "documents";
 
@@ -65,6 +71,7 @@ const CONTRAT_TONE: Record<Contrat["statut"], Tone> = {
 export default function DocumentsPage() {
   const { t, locale, isRTL, tText } = useI18n();
   const notify = useToast();
+  const canManage = useCanManageResidence();
   const [data, setData] = useState<DocumentsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -167,30 +174,47 @@ export default function DocumentsPage() {
     }
   }
 
-  function handleDownload(nom: string, details?: string) {
-    try {
-      const content = `RÉSIDENCE LES PALMIERS - ARCHIVES DU SYNDIC
-================================================
-Document : ${nom}
-Date d'édition : ${new Date().toLocaleString("fr-FR")}
-Statut : Certifié conforme aux registres de la copropriété
-${details ? `\nSpécifications :\n${details}\n` : ""}
-Ce fichier atteste de la validité légale et comptable du document archivé sous la gestion City.
-================================================
-`;
-      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = window.document.createElement("a");
-      link.href = url;
-      link.download = `${nom.toLowerCase().replace(/[^a-z0-9à-ÿ]/gi, "_")}.txt`;
-      window.document.body.appendChild(link);
-      link.click();
-      window.document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      notify(`Document « ${nom} » téléchargé.`);
-    } catch {
-      notify(`Téléchargement de « ${nom} » en cours...`);
+  async function handleDownload(id: string, nom: string, fichier: AttachedFile) {
+    if (!fichier) {
+      notify(canManage ? `Aucun fichier joint à « ${nom} ». Utilisez « Joindre » pour en ajouter un.` : `Aucun fichier joint à « ${nom} ».`);
+      return;
     }
+    try {
+      await downloadDocumentFile(id, fichier.nom);
+    } catch (err) {
+      notify(describeError(err).message);
+    }
+  }
+
+  async function handleAttach(id: string, nom: string, file: File) {
+    try {
+      await uploadDocumentFile(id, file);
+      notify(`Fichier joint à « ${nom} ».`);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      notify(describeError(err).message);
+    }
+  }
+
+  // Hidden file input behind a button; one per row.
+  function AttachButton({ id, nom, hasFile }: { id: string; nom: string; hasFile: boolean }) {
+    if (!canManage) return null;
+    return (
+      <label className={`${button("secondary", "sm")} cursor-pointer`} title={hasFile ? "Remplacer le fichier" : "Joindre un fichier (PDF, image, Word, Excel — 10 Mo max)"}>
+        <Paperclip className="h-3.5 w-3.5" aria-hidden />
+        {hasFile ? "Remplacer" : "Joindre"}
+        <input
+          type="file"
+          accept={ACCEPTED_FILES}
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void handleAttach(id, nom, file);
+          }}
+        />
+      </label>
+    );
   }
 
   const contratColumns: Column<Contrat>[] = [
@@ -217,11 +241,15 @@ Ce fichier atteste de la validité légale et comptable du document archivé sou
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => handleDownload(c.objet, `Prestataire: ${c.prestataire} | Montant annuel: ${c.montantAnnuel} DZD | Validité: ${c.debut} au ${c.fin}`)}
+            onClick={() => void handleDownload(c.id, c.objet, c.fichier)}
+            disabled={!c.fichier}
+            title={c.fichier ? `${c.fichier.nom}` : "Aucun fichier joint"}
             className={button("secondary", "sm")}
           >
+            <Download className="h-3.5 w-3.5" aria-hidden />
             Consulter
           </button>
+          <AttachButton id={c.id} nom={c.objet} hasFile={!!c.fichier} />
           <ActionGroup
             onEdit={() => setEditingContrat(c)}
             onDelete={() => setDeletingItem({ id: c.id, name: `le contrat « ${c.objet} »` })}
@@ -254,12 +282,15 @@ Ce fichier atteste de la validité légale et comptable du document archivé sou
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => handleDownload(d.nom, `Catégorie: ${d.categorie} | Format: ${d.format} | Taille: ${d.taille} | Date dépôt: ${d.ajouteLe}`)}
+            onClick={() => void handleDownload(d.id, d.nom, d.fichier)}
+            disabled={!d.fichier}
+            title={d.fichier ? d.fichier.nom : "Aucun fichier joint"}
             className={button("secondary", "sm")}
           >
             <Download className="h-3.5 w-3.5" aria-hidden />
             Télécharger
           </button>
+          <AttachButton id={d.id} nom={d.nom} hasFile={!!d.fichier} />
           <ActionGroup
             onEdit={() => setEditingDoc(d)}
             onDelete={() => setDeletingItem({ id: d.id, name: `le document « ${d.nom} »` })}
@@ -275,7 +306,7 @@ Ce fichier atteste de la validité légale et comptable du document archivé sou
         icon={FolderOpen}
         title={t.documents.title}
         subtitle={t.documents.subtitle}
-        actions={
+        actions={!canManage ? undefined : 
           tab === "contrats" ? (
             <button
               type="button"
@@ -297,6 +328,7 @@ Ce fichier atteste de la validité légale et comptable du document archivé sou
           )
         }
       />
+      {!canManage && <ReadOnlyNotice />}
 
       {error && <FormError error={{ message: error, details: [] }} />}
 

@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -31,6 +30,9 @@ import {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SKYLINE = [46, 78, 58, 110, 70, 50, 96, 64, 124, 82, 56, 100, 72, 60, 88];
+
+// Choosing the server address is a developer tool: residents always use the production server.
+const SHOW_SERVER_SETTINGS = __DEV__;
 
 export default function LoginScreen() {
   const theme = useTheme();
@@ -66,14 +68,11 @@ export default function LoginScreen() {
 
     setSubmitting(true);
     try {
+      // Navigation follows the session state (root layout guards): the app, or the
+      // first-login password screen.
       await signIn(email, password);
-      router.replace('/(tabs)');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Identifiants incorrects.';
-      setGeneralError(msg);
-      if (Platform.OS !== 'web') {
-        Alert.alert('Erreur de connexion', msg);
-      }
+      setGeneralError(err instanceof Error ? err.message : "Identifiants incorrects.");
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +117,7 @@ export default function LoginScreen() {
                   <Icon name="error" size={18} color="#DC2626" />
                   <Text style={styles.errorBannerText}>{generalError}</Text>
                 </View>
-                {isConnectionError && (
+                {SHOW_SERVER_SETTINGS && isConnectionError && (
                   <Pressable
                     style={styles.serverFixButton}
                     onPress={() => {
@@ -126,7 +125,7 @@ export default function LoginScreen() {
                       setTestStatus(null);
                       setServerModalVisible(true);
                     }}>
-                    <Text style={styles.serverFixButtonText}>⚙️ Changer l'adresse du serveur</Text>
+                    <Text style={styles.serverFixButtonText}>⚙️ Changer l&apos;adresse du serveur</Text>
                   </Pressable>
                 )}
               </View>
@@ -161,7 +160,7 @@ export default function LoginScreen() {
               onPress={() =>
                 Alert.alert(
                   'Mot de passe oublié',
-                  'Contactez le syndic de votre résidence pour réinitialiser votre mot de passe.',
+                  'Demandez au syndic de votre résidence : il peut vous générer un nouveau mot de passe à usage unique depuis son tableau de bord.',
                 )
               }
               style={styles.forgot}
@@ -177,6 +176,7 @@ export default function LoginScreen() {
           </Text>
 
           {/* Server Config Badge */}
+          {SHOW_SERVER_SETTINGS && (
           <Pressable
             style={styles.serverBadge}
             onPress={() => {
@@ -190,6 +190,7 @@ export default function LoginScreen() {
             </Text>
             <Text style={[styles.serverBadgeAction, { color: theme.brand }]}>Modifier</Text>
           </Pressable>
+          )}
         </View>
       </ScrollView>
 
@@ -217,7 +218,7 @@ export default function LoginScreen() {
             </View>
 
             <Text style={[styles.modalDescription, { color: theme.textSecondary }]}>
-              Indiquez l'adresse IP de votre ordinateur (sur le même Wi-Fi) ou votre URL de serveur backend.
+              Indiquez l&apos;adresse IP de votre ordinateur (sur le même Wi-Fi) ou votre URL de serveur backend.
             </Text>
 
             <TextField

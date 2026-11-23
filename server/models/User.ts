@@ -10,6 +10,7 @@ export interface IUser {
   motDePasseHash?: string;
   tentativesEchouees?: number;
   verrouilleJusqua?: Date | null;
+  mustChangePassword?: boolean;
   idResidence?: Types.ObjectId | null;
   idBatiment?: Types.ObjectId | null;
   idAppartement?: Types.ObjectId | null;
@@ -30,6 +31,7 @@ const userSchema = new Schema<IUser>(
     motDePasseHash: { type: String, select: false },
     tentativesEchouees: { type: Number, default: 0, select: false },
     verrouilleJusqua: { type: Date, default: null, select: false },
+    mustChangePassword: { type: Boolean, default: false },
     idResidence: { type: Schema.Types.ObjectId, ref: "Residence", default: null, index: true },
     idBatiment: { type: Schema.Types.ObjectId, ref: "Batiment", default: null, index: true },
     idAppartement: { type: Schema.Types.ObjectId, ref: "Appartement", default: null, index: true },

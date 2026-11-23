@@ -2,17 +2,17 @@ import mongoose, { type Types } from "mongoose";
 import type { AdminDocument } from "../models/Admin";
 import { Appartement, type AppartementDocument } from "../models/Appartement";
 import { Batiment, type BatimentDocument } from "../models/Batiment";
-import { Charge } from "../models/Charge";
 import { RefreshToken } from "../models/RefreshToken";
 import { Residence } from "../models/Residence";
 import { User, type UserDocument } from "../models/User";
 import { AppError } from "../utils/AppError";
-import { isDuplicateKeyError } from "../utils/mongo";
+import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
 import { isLoginEmailTaken } from "./account.service";
-import { hashPassword } from "./auth.service";
+import { hashPassword, revokeAllSessions } from "./auth.service";
+import { generateTemporaryPassword } from "./token.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these ids come from our own queries.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 const inIds = (ids: Types.ObjectId[]) => trusted({ $in: ids });
 const FLAT_COLLATION = { locale: "fr", strength: 1 };
 
@@ -146,7 +146,9 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
 
   const appartement = await findOrCreateFlat(batiment, input.appartement, input.etage);
 
-  const initialPassword = input.password?.trim() || "City@2026";
+  // A unique random password unless staff typed one. Either way the resident must replace it
+  // at first login, since someone else knows it.
+  const initialPassword = input.password?.trim() || generateTemporaryPassword();
   const motDePasseHash = await hashPassword(initialPassword);
 
   let user: UserDocument;
@@ -158,6 +160,7 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
       telephone: input.telephone,
       ...(cleanedNin ? { nin: cleanedNin } : {}),
       motDePasseHash,
+      mustChangePassword: true,
       idResidence: batiment.idResidence,
       idBatiment: batiment._id,
       idAppartement: appartement._id,
@@ -171,7 +174,7 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
   const claimed = await Appartement.findOneAndUpdate(
     { _id: appartement._id, idProprietaire: null },
     { $set: { idProprietaire: user._id } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!claimed) {
     await User.deleteOne({ _id: user._id });
@@ -182,6 +185,26 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
     ...residentJson(user, batiment, claimed),
     temporaryPassword: initialPassword,
   };
+}
+
+// Staff-side "forgot password": issues a new one-time password and signs the resident out everywhere.
+export async function resetResidentPassword(id: string, actor: ActorInfo) {
+  const user = await User.findById(id);
+  if (!user) throw new AppError(404, "Résident introuvable");
+
+  if (!isSuperAdminActor(actor)) {
+    const scope = scopeOf(actor);
+    const allowed = "idResidence" in scope ? user.idResidence?.equals(scope.idResidence) : user.idBatiment?.equals(scope.idBatiment);
+    if (!allowed) throw new AppError(403, "Action interdite sur ce résident");
+  }
+
+  const temporaryPassword = generateTemporaryPassword();
+  await User.updateOne(
+    { _id: user._id },
+    { $set: { motDePasseHash: await hashPassword(temporaryPassword), mustChangePassword: true, tentativesEchouees: 0, verrouilleJusqua: null } },
+  );
+  await revokeAllSessions(String(user._id));
+  return { temporaryPassword };
 }
 
 export async function updateResident(
@@ -225,39 +248,13 @@ export async function deleteResident(id: string, actor: ActorInfo) {
     if (!allowed) throw new AppError(403, "Action interdite sur ce résident");
   }
 
-  const nameQueries = [
-    `${user.prenom} ${user.nom}`,
-    user.nom ? `${user.nom} ${user.prenom}` : "",
-    user.prenom,
-  ].filter(Boolean);
-
-  const chargeOr: Record<string, unknown>[] = [];
-  if (nameQueries.length > 0) {
-    chargeOr.push({ resident: trusted({ $in: nameQueries }) });
-  }
-  if (user.telephone) {
-    chargeOr.push({ telephone: user.telephone });
-  }
-  if (user.idAppartement) {
-    chargeOr.push({ idAppartement: user.idAppartement });
-  }
-
-  const deletions: Promise<unknown>[] = [
+  // Financial history is kept: the charges stay, linked by idUser and idAppartement and still
+  // showing the name and flat at the time. Only the account and its flat ownership go.
+  await Promise.all([
     User.findByIdAndDelete(id),
-    RefreshToken.deleteMany({ userId: user._id }),
+    RefreshToken.deleteMany({ accountType: "User", accountId: user._id }),
     Appartement.updateMany({ idProprietaire: user._id }, { $set: { idProprietaire: null } }),
-  ];
-
-  if (user.idResidence && chargeOr.length > 0) {
-    deletions.push(
-      Charge.deleteMany({
-        idResidence: user.idResidence,
-        ...(chargeOr.length > 1 ? trusted({ $or: chargeOr }) : chargeOr[0]),
-      }),
-    );
-  }
-
-  await Promise.all(deletions);
+  ]);
 
   return { ok: true };
 }

@@ -14,12 +14,21 @@ const createSuperAdminSchema = Joi.object({
   }).required(),
 });
 
+const updateSuperAdminSchema = Joi.object({
+  params: Joi.object({ id: Joi.string().hex().length(24).required() }).required(),
+  body: Joi.object({
+    nomComplet: Joi.string().trim().min(2).max(120),
+    email: Joi.string().trim().lowercase().email().max(254),
+    password: Joi.string().min(12).max(128).allow(""),
+  }).min(1).required(),
+});
+
 export const superAdminRouter = Router();
 
 superAdminRouter.use(requireAuth, requireRole("super_admin"), csrfProtection);
 
 superAdminRouter.get("/", superAdmins.list);
 superAdminRouter.post("/", validate(createSuperAdminSchema), superAdmins.create);
-superAdminRouter.put("/:id", superAdmins.update);
-superAdminRouter.delete("/:id", superAdmins.remove);
+superAdminRouter.put("/:id", validate(updateSuperAdminSchema), superAdmins.update);
+superAdminRouter.delete("/:id", validate(Joi.object({ params: Joi.object({ id: Joi.string().hex().length(24).required() }).required() })), superAdmins.remove);
 

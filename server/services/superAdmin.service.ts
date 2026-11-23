@@ -17,6 +17,8 @@ export async function createSuperAdmin(input: { nomComplet: string; email: strin
       nomComplet: input.nomComplet,
       email: input.email,
       motDePasseHash: await hashPassword(input.password),
+      // Chosen by another Super Admin, so the owner replaces it at first login.
+      mustChangePassword: true,
     });
     return superAdmin.toJSON();
   } catch (err) {
@@ -24,7 +26,15 @@ export async function createSuperAdmin(input: { nomComplet: string; email: strin
   }
 }
 
-export async function updateSuperAdmin(id: string, input: { nomComplet?: string; email?: string; password?: string }) {
+export async function updateSuperAdmin(
+  id: string,
+  input: { nomComplet?: string; email?: string; password?: string },
+  actorId?: string,
+) {
+  // Your own password changes through /auth/change-password, which checks the current one.
+  if (input.password && id === actorId) {
+    throw new AppError(400, "Pour votre propre compte, utilisez « Changer mon mot de passe ».");
+  }
   const superAdmin = await SuperAdmin.findById(id);
   if (!superAdmin) throw new AppError(404, "Super Admin introuvable");
   if (input.email && input.email.toLowerCase() !== superAdmin.email) {
@@ -32,7 +42,10 @@ export async function updateSuperAdmin(id: string, input: { nomComplet?: string;
     superAdmin.email = input.email.toLowerCase();
   }
   if (input.nomComplet !== undefined) superAdmin.nomComplet = input.nomComplet;
-  if (input.password) superAdmin.motDePasseHash = await hashPassword(input.password);
+  if (input.password) {
+    superAdmin.motDePasseHash = await hashPassword(input.password);
+    superAdmin.mustChangePassword = true;
+  }
   await superAdmin.save();
   return superAdmin.toJSON();
 }

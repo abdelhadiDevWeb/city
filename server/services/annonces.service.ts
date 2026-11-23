@@ -1,15 +1,18 @@
 import mongoose from "mongoose";
 import { Annonce } from "../models/Annonce";
+import { Batiment } from "../models/Batiment";
 import { broadcastNotification } from "../socket";
-import { dispatchMobilePushForResidence } from "./push.service";
 import { AppError } from "../utils/AppError";
+import { dispatchMobilePushForResidence } from "./push.service";
+import { assertCanEditRecord, visibleToScope, type StaffScope } from "./scope.service";
+import { trustedFilter } from "../utils/mongo";
 
-export async function getAnnonces(idResidence: string) {
-  const resId = new mongoose.Types.ObjectId(idResidence);
+type Niveau = "critique" | "attention" | "info";
+type AnnonceDoc = InstanceType<typeof Annonce>;
 
-  const allItems = await Annonce.find({ idResidence: resId }).sort({ epinglee: -1, createdAt: -1 });
-
-  const annoncesList = allItems
+function toLists(items: AnnonceDoc[], batimentNom: Map<string, string>) {
+  const batiment = (a: AnnonceDoc) => (a.idBatiment ? { id: String(a.idBatiment), nom: batimentNom.get(String(a.idBatiment)) ?? "" } : null);
+  const annonces = items
     .filter((a) => !a.isAlerte)
     .map((a) => ({
       id: String(a._id),
@@ -19,25 +22,84 @@ export async function getAnnonces(idResidence: string) {
       canaux: a.canaux,
       date: a.date,
       epinglee: a.epinglee,
+      batiment: batiment(a),
+      createdAt: a.createdAt?.toISOString(),
     }));
-
-  const alertesList = allItems
+  const alertes = items
     .filter((a) => a.isAlerte)
     .map((a) => ({
       id: String(a._id),
       titre: a.titre,
       detail: a.contenu,
-      niveau: (a.niveauAlerte || "info") as "critique" | "attention" | "info",
+      niveau: (a.niveauAlerte || "info") as Niveau,
       audience: a.audience,
       canaux: a.canaux,
       date: a.date,
+      batiment: batiment(a),
+      createdAt: a.createdAt?.toISOString(),
     }));
+  return { annonces, alertes };
+}
 
-  return { annonces: annoncesList, alertes: alertesList };
+async function batimentNames(idResidence: string) {
+  const batiments = await Batiment.find({ idResidence });
+  return new Map(batiments.map((b) => [String(b._id), b.nom]));
+}
+
+// Staff view: an admin sees everything, a sub-admin residence-wide items plus their building's.
+export async function getAnnonces(scope: StaffScope) {
+  const items = await Annonce.find(visibleToScope(scope)).sort({ epinglee: -1, createdAt: -1 });
+  return toLists(items, await batimentNames(scope.idResidence));
+}
+
+// Resident view: residence-wide items plus the ones for their own building.
+export async function getAnnoncesForResident(idResidence: string, idBatiment?: string | null) {
+  const filter: Record<string, unknown> = { idResidence: new mongoose.Types.ObjectId(idResidence) };
+  filter.$or = idBatiment ? [{ idBatiment: null }, { idBatiment: new mongoose.Types.ObjectId(idBatiment) }] : [{ idBatiment: null }];
+  const items = await Annonce.find(trustedFilter(filter)).sort({ epinglee: -1, createdAt: -1 }).limit(200);
+  return toLists(items, await batimentNames(idResidence));
+}
+
+// A sub-admin always publishes for their building; an admin for the whole residence or a chosen building.
+async function resolveBatiment(scope: StaffScope, requested?: string | null): Promise<string | null> {
+  if (scope.role === "sub_admin") return scope.idBatiment!;
+  if (!requested) return null;
+  if (!(await Batiment.exists({ _id: requested, idResidence: scope.idResidence }))) {
+    throw new AppError(404, "Bâtiment introuvable dans cette résidence");
+  }
+  return requested;
+}
+
+function publish(scope: StaffScope, annonce: AnnonceDoc, rappel: boolean) {
+  const idResidence = scope.idResidence;
+  const idBatiment = annonce.idBatiment ? String(annonce.idBatiment) : null;
+  broadcastNotification(
+    idResidence,
+    {
+      id: String(annonce._id),
+      titre: rappel ? `[Rappel] ${annonce.titre}` : annonce.titre,
+      detail: annonce.contenu,
+      isAlerte: Boolean(annonce.isAlerte),
+      niveau: (annonce.niveauAlerte || "info") as Niveau,
+      audience: annonce.audience,
+      canaux: annonce.canaux,
+      date: annonce.date,
+      idResidence,
+      webUrl: annonce.isAlerte ? "/dashboard/annonces?tab=alertes" : "/dashboard/annonces",
+      mobileRoute: "/notifications",
+      kind: annonce.isAlerte ? "alerte" : "annonce",
+    },
+    idBatiment,
+  );
+  void dispatchMobilePushForResidence(
+    idResidence,
+    { id: String(annonce._id), titre: annonce.titre, detail: annonce.contenu, isAlerte: Boolean(annonce.isAlerte), isRappel: rappel },
+    { idBatiment },
+  );
 }
 
 export async function createAnnonce(
-  idResidence: string,
+  scope: StaffScope,
   input: {
     titre: string;
     contenu: string;
@@ -45,83 +107,44 @@ export async function createAnnonce(
     canaux?: string[];
     epinglee?: boolean;
     isAlerte?: boolean;
-    niveauAlerte?: "critique" | "attention" | "info";
+    niveauAlerte?: Niveau;
+    idBatiment?: string | null;
   },
 ) {
-  const now = new Date().toLocaleDateString("fr-FR");
+  const idBatiment = await resolveBatiment(scope, input.idBatiment);
   const annonce = await Annonce.create({
-    idResidence,
+    idResidence: scope.idResidence,
+    idBatiment,
     titre: input.titre,
     contenu: input.contenu,
-    audience: input.audience || "Tous les résidents",
-    canaux: input.canaux || ["Application", "Affichage"],
-    date: now,
+    audience: input.audience || (idBatiment ? "Résidents du bâtiment" : "Tous les résidents"),
+    canaux: input.canaux?.length ? input.canaux : ["Application", "Affichage"],
+    date: new Date().toLocaleDateString("fr-FR"),
     epinglee: input.epinglee ?? false,
     isAlerte: input.isAlerte ?? false,
     niveauAlerte: input.niveauAlerte || "info",
   });
-
-  // 1. In-app real-time Socket.IO notification (Web & open mobile app)
-  broadcastNotification(String(idResidence), {
-    id: String(annonce._id),
-    titre: annonce.titre,
-    detail: annonce.contenu,
-    isAlerte: Boolean(annonce.isAlerte),
-    niveau: (annonce.niveauAlerte || "info") as "critique" | "attention" | "info",
-    audience: annonce.audience,
-    canaux: annonce.canaux,
-    date: annonce.date,
-    idResidence: String(idResidence),
-    webUrl: annonce.isAlerte ? "/dashboard/annonces?tab=alertes" : "/dashboard/annonces",
-    mobileRoute: "/notifications",
-  });
-
-  // 2. Mobile push notification out of the application (Lock screen & Notification center)
-  void dispatchMobilePushForResidence(String(idResidence), {
-    id: String(annonce._id),
-    titre: annonce.titre,
-    detail: annonce.contenu,
-    isAlerte: Boolean(annonce.isAlerte),
-  });
-
+  publish(scope, annonce, false);
   return annonce.toJSON();
 }
 
-export async function renvoyerAnnonce(idResidence: string, id: string) {
-  const annonce = await Annonce.findOne({ _id: id, idResidence });
+async function findEditable(scope: StaffScope, id: string): Promise<AnnonceDoc> {
+  const annonce = await Annonce.findOne({ _id: id, idResidence: scope.idResidence });
   if (!annonce) throw new AppError(404, "Annonce introuvable");
+  assertCanEditRecord(scope, annonce.idBatiment);
+  return annonce;
+}
+
+export async function renvoyerAnnonce(scope: StaffScope, id: string) {
+  const annonce = await findEditable(scope, id);
   annonce.date = `Renvoyée le ${new Date().toLocaleDateString("fr-FR")}`;
   await annonce.save();
-
-  // 1. In-app real-time Socket.IO notification
-  broadcastNotification(String(idResidence), {
-    id: String(annonce._id),
-    titre: `[Rappel] ${annonce.titre}`,
-    detail: annonce.contenu,
-    isAlerte: Boolean(annonce.isAlerte),
-    niveau: (annonce.niveauAlerte || "info") as "critique" | "attention" | "info",
-    audience: annonce.audience,
-    canaux: annonce.canaux,
-    date: annonce.date,
-    idResidence: String(idResidence),
-    webUrl: annonce.isAlerte ? "/dashboard/annonces?tab=alertes" : "/dashboard/annonces",
-    mobileRoute: "/notifications",
-  });
-
-  // 2. Mobile push notification
-  void dispatchMobilePushForResidence(String(idResidence), {
-    id: String(annonce._id),
-    titre: annonce.titre,
-    detail: annonce.contenu,
-    isAlerte: Boolean(annonce.isAlerte),
-    isRappel: true,
-  });
-
+  publish(scope, annonce, true);
   return annonce.toJSON();
 }
 
 export async function updateAnnonce(
-  idResidence: string,
+  scope: StaffScope,
   id: string,
   input: Partial<{
     titre: string;
@@ -130,11 +153,10 @@ export async function updateAnnonce(
     canaux: string[];
     epinglee: boolean;
     isAlerte: boolean;
-    niveauAlerte: "critique" | "attention" | "info";
+    niveauAlerte: Niveau;
   }>,
 ) {
-  const annonce = await Annonce.findOne({ _id: id, idResidence });
-  if (!annonce) throw new AppError(404, "Annonce introuvable");
+  const annonce = await findEditable(scope, id);
   if (input.titre !== undefined) annonce.titre = input.titre;
   if (input.contenu !== undefined) annonce.contenu = input.contenu;
   if (input.audience !== undefined) annonce.audience = input.audience;
@@ -146,44 +168,33 @@ export async function updateAnnonce(
   return annonce.toJSON();
 }
 
-export async function deleteAnnonce(idResidence: string, id: string) {
-  const annonce = await Annonce.findOneAndDelete({ _id: id, idResidence });
-  if (!annonce) throw new AppError(404, "Annonce introuvable");
+export async function deleteAnnonce(scope: StaffScope, id: string) {
+  const annonce = await findEditable(scope, id);
+  await annonce.deleteOne();
   return { ok: true };
 }
 
 export async function createAlerte(
-  idResidence: string,
-  input: {
-    titre: string;
-    detail: string;
-    niveau?: "critique" | "attention" | "info";
-    audience?: string;
-    canaux?: string[];
-  },
+  scope: StaffScope,
+  input: { titre: string; detail: string; niveau?: Niveau; audience?: string; canaux?: string[]; idBatiment?: string | null },
 ) {
-  return createAnnonce(idResidence, {
+  return createAnnonce(scope, {
     titre: input.titre,
     contenu: input.detail,
     isAlerte: true,
     niveauAlerte: input.niveau || "info",
-    audience: input.audience || "Tous les résidents",
-    canaux: input.canaux || ["Application", "Notification Push"],
+    audience: input.audience,
+    canaux: input.canaux?.length ? input.canaux : ["Application", "Notification Push"],
+    idBatiment: input.idBatiment,
   });
 }
 
 export async function updateAlerte(
-  idResidence: string,
+  scope: StaffScope,
   id: string,
-  input: {
-    titre?: string;
-    detail?: string;
-    niveau?: "critique" | "attention" | "info";
-    audience?: string;
-    canaux?: string[];
-  },
+  input: { titre?: string; detail?: string; niveau?: Niveau; audience?: string; canaux?: string[] },
 ) {
-  return updateAnnonce(idResidence, id, {
+  return updateAnnonce(scope, id, {
     titre: input.titre,
     contenu: input.detail,
     niveauAlerte: input.niveau,
@@ -191,4 +202,3 @@ export async function updateAlerte(
     canaux: input.canaux,
   });
 }
-

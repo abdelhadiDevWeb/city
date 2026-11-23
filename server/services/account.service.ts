@@ -58,16 +58,17 @@ export async function findAccountByEmail(email: string, withSecrets = false): Pr
   return null;
 }
 
-export async function findAccountById(type: AccountType, id: string): Promise<Account | null> {
+export async function findAccountById(type: AccountType, id: string, withSecrets = false): Promise<Account | null> {
+  const fields = withSecrets ? SECRET_FIELDS : "";
   if (type === "SuperAdmin") {
-    const doc = await SuperAdmin.findById(id);
+    const doc = await SuperAdmin.findById(id).select(fields);
     return doc ? { type, doc } : null;
   }
   if (type === "Admin") {
-    const doc = await Admin.findById(id);
+    const doc = await Admin.findById(id).select(fields);
     return doc ? { type, doc } : null;
   }
-  const doc = await User.findById(id);
+  const doc = await User.findById(id).select(fields);
   return doc ? { type, doc } : null;
 }
 
@@ -88,7 +89,7 @@ export async function updateAccount(account: Account, update: Record<string, unk
 }
 
 export async function incrementFailedLogins(account: Account): Promise<number> {
-  const options = { new: true, projection: { tentativesEchouees: 1 } };
+  const options = { returnDocument: "after" as const, projection: { tentativesEchouees: 1 } };
   const update = { $inc: { tentativesEchouees: 1 } };
   const updated =
     account.type === "SuperAdmin"

@@ -1,317 +1,144 @@
 "use client";
 
-import {
-  ChartColumn,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  History,
-  LayoutGrid,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, ChartColumn, FileSpreadsheet, Printer, Receipt, ScrollText, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { displayName, primaryRole } from "@/lib/roles";
-import { useSession } from "../session";
-import {
-  ConfirmModal,
-  DataTable,
-  PageHeader,
-  Pill,
-  Tabs,
-  button,
-  card,
-  useToast,
-  type Column,
-  type TabItem,
-} from "../ui";
+import { apiRequest, downloadFromApi } from "@/lib/api";
+import { primaryRole } from "@/lib/roles";
 import { useI18n } from "@/lib/i18n";
+import { ResidencePicker, useResidenceScope } from "../residence-picker";
+import { useSession } from "../session";
+import { EmptyState, PageHeader, Pill, button, card, describeError, inputClass, useToast } from "../ui";
 
-type TabId = "rapports" | "exports";
+type RapportType = "synthese" | "paiements" | "impayes" | "depenses" | "residents" | "incidents";
 
-export type Rapport = {
-  id: string;
+type Rapport = {
+  type: RapportType;
   titre: string;
   description: string;
-  formats: ("PDF" | "Excel")[];
-  categorie: string;
+  icon: LucideIcon;
+  // Whether the from/to dates filter this report.
+  periode: boolean;
+  // Residence-level reports a sub-admin can't see in full.
+  residenceOnly?: boolean;
 };
 
-export type ExportRecent = {
-  id: string;
-  rapport: string;
-  periode: string;
-  format: "PDF" | "Excel";
-  genereLe: string;
-  par: string;
-};
-
-const SUPER_ADMIN_RAPPORTS: Rapport[] = [
-  {
-    id: "sa1",
-    titre: "Audit Global des Résidences & Quotas",
-    description: "Inventaire national consolidé de toutes les résidences, quotas bâtiments et admins affectés.",
-    formats: ["Excel", "PDF"],
-    categorie: "Plateforme",
-  },
-  {
-    id: "sa2",
-    titre: "Trésorerie & Abonnements Plateforme",
-    description: "Bilan global des souscriptions actives, impayées et revenus encaissés par formule SaaS.",
-    formats: ["Excel", "PDF"],
-    categorie: "Finances SaaS",
-  },
-  {
-    id: "sa3",
-    titre: "Registre National des Résidents",
-    description: "Liste consolidée de tous les résidents et copropriétaires de l'ensemble des résidences.",
-    formats: ["Excel"],
-    categorie: "Résidents",
-  },
-  {
-    id: "sa4",
-    titre: "Suivi des Licences Sous-Admins & Blocs",
-    description: "Tous les sous-admins par bâtiment et statut de validation de leur abonnement de gestion.",
-    formats: ["Excel", "PDF"],
-    categorie: "Sous-Admins",
-  },
+const RAPPORTS: Rapport[] = [
+  { type: "synthese", titre: "Synthèse financière", description: "Encaissé, impayé, taux de recouvrement, dépenses et solde de trésorerie. Idéal pour l'Assemblée Générale.", icon: ChartColumn, periode: false },
+  { type: "paiements", titre: "Journal des encaissements", description: "Tous les paiements reçus : date, logement, montant, mode, référence et qui l'a encaissé.", icon: Wallet, periode: true },
+  { type: "impayes", titre: "État des impayés", description: "Charges non réglées par logement, avec le détail des postes et la date d'émission.", icon: AlertTriangle, periode: false },
+  { type: "depenses", titre: "Dépenses & factures", description: "Toutes les dépenses et factures fournisseurs avec leur statut de paiement.", icon: Receipt, periode: true, residenceOnly: true },
+  { type: "residents", titre: "Registre des résidents", description: "Propriétaires, coordonnées, bâtiment, étage et appartement.", icon: Users, periode: false },
+  { type: "incidents", titre: "Incidents & interventions", description: "Signalements, priorités, prestataires, statuts et coûts d'intervention.", icon: Wrench, periode: true },
 ];
 
-const ADMIN_RAPPORTS: Rapport[] = [
-  {
-    id: "rp1",
-    titre: "Recouvrement de la Résidence",
-    description: "Charges attendues, encaissées et impayées ventilées par bâtiment.",
-    formats: ["PDF", "Excel"],
-    categorie: "Finances",
-  },
-  {
-    id: "rp2",
-    titre: "État des impayés Résidence",
-    description: "Liste des logements en retard de cotisation avec ancienneté de la dette.",
-    formats: ["PDF", "Excel"],
-    categorie: "Recouvrement",
-  },
-  {
-    id: "rp3",
-    titre: "Journal des dépenses & factures",
-    description: "Toutes les dépenses de la copropriété par catégorie et par prestataire.",
-    formats: ["Excel"],
-    categorie: "Comptabilité",
-  },
-  {
-    id: "rp4",
-    titre: "Cotisations des Sous-Admins",
-    description: "Suivi des abonnements des gestionnaires de bloc de la résidence.",
-    formats: ["PDF", "Excel"],
-    categorie: "Gestion",
-  },
-  {
-    id: "rp5",
-    titre: "Registre des résidents de la résidence",
-    description: "Propriétaires, locataires et coordonnées par logement et par bloc.",
-    formats: ["Excel"],
-    categorie: "Registre",
-  },
-  {
-    id: "rp6",
-    titre: "Bilan annuel d'Assemblée Générale",
-    description: "Synthèse financière et opérationnelle globale pour la réunion annuelle.",
-    formats: ["PDF"],
-    categorie: "Bilan",
-  },
-];
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const SUB_ADMIN_RAPPORTS: Rapport[] = [
-  {
-    id: "sub1",
-    titre: "Recouvrement des charges du Bâtiment",
-    description: "Charges encaissées et restant dues pour votre bâtiment uniquement.",
-    formats: ["PDF", "Excel"],
-    categorie: "Finances Bloc",
-  },
-  {
-    id: "sub2",
-    titre: "État des impayés du Bâtiment",
-    description: "Liste nominative des logements en retard de paiement dans votre bloc.",
-    formats: ["PDF", "Excel"],
-    categorie: "Recouvrement Bloc",
-  },
-  {
-    id: "sub3",
-    titre: "Registre des résidents du Bâtiment",
-    description: "Occupants, numéros d'étage et portes de votre bloc assigné.",
-    formats: ["Excel"],
-    categorie: "Résidents Bloc",
-  },
-  {
-    id: "sub4",
-    titre: "Rapport d'incidents & pannes du bloc",
-    description: "Historique des pannes signalées, délais d'intervention et travaux du bâtiment.",
-    formats: ["PDF"],
-    categorie: "Maintenance",
-  },
-];
-
-function downloadReportFile(titre: string, format: string, auteur: string) {
-  const fileName = `${titre.toLowerCase().replace(/[^a-z0-9]/g, "_")}_${new Date().toISOString().slice(0, 10)}.${format === "PDF" ? "pdf" : "csv"}`;
-  const now = new Date().toLocaleString("fr-FR");
-  const content = format === "PDF"
-    ? `%PDF-1.4\n% Rapport : ${titre}\n% Généré le : ${now}\n% Émetteur : ${auteur}\n% Statut : Document certifié conforme CITY SaaS\n`
-    : `Rapport,${titre}\nDate d'export,${now}\nÉmetteur,${auteur}\nStatut,Certifié conforme par le portail syndic CITY\n\nN°,Logement,Resident,Telephone,Montant (DZD),Statut\n1,Exemple A01,Résident Exemple,0555000000,3500,Payé\n`;
-  const blob = new Blob([content], { type: format === "PDF" ? "application/pdf" : "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+// Opens a clean printable page; the browser's "Save as PDF" produces the PDF.
+function openPrintable(titre: string, sousTitre: string, rows: Record<string, unknown>[]) {
+  const win = window.open("", "_blank", "noopener=no,width=1000,height=800");
+  if (!win) throw new Error("Autorisez les fenêtres pop-up pour imprimer le rapport.");
+  const cols = rows[0] ? Object.keys(rows[0]) : [];
+  const body = rows.length
+    ? `<table><thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>${rows
+        .map((r) => `<tr>${cols.map((c) => `<td>${escapeHtml(String(r[c] ?? ""))}</td>`).join("")}</tr>`)
+        .join("")}</tbody></table>`
+    : "<p>Aucune donnée pour cette période.</p>";
+  win.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(titre)}</title>
+<style>body{font-family:system-ui,sans-serif;margin:32px;color:#1c1917}h1{font-size:20px;margin:0}p.sub{color:#78716c;margin:4px 0 20px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #e7e5e4;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f5f5f4}
+tr:nth-child(even) td{background:#fafaf9}@media print{body{margin:12mm}}</style></head>
+<body><h1>${escapeHtml(titre)}</h1><p class="sub">${escapeHtml(sousTitre)}</p>${body}<script>window.onload=()=>window.print()</script></body></html>`);
+  win.document.close();
 }
 
 export default function RapportsPage() {
   const { tText } = useI18n();
   const notify = useToast();
   const { account } = useSession();
-  const role = primaryRole(account);
-  const isSuperAdmin = role === "super_admin";
-  const isSubAdmin = role === "sub_admin";
+  const isSubAdmin = primaryRole(account) === "sub_admin";
+  const scope = useResidenceScope();
+  const year = new Date().getFullYear();
+  const [from, setFrom] = useState(`${year}-01-01`);
+  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<TabId>("rapports");
-  const [exportsList, setExportsList] = useState<ExportRecent[]>([]);
-  const [deletingExport, setDeletingExport] = useState<ExportRecent | null>(null);
-
-  const rapportsList = isSuperAdmin
-    ? SUPER_ADMIN_RAPPORTS
-    : isSubAdmin
-    ? SUB_ADMIN_RAPPORTS
-    : ADMIN_RAPPORTS;
-
-  function handleGenerer(titre: string, format: string) {
-    const auteur = `${displayName(account)} (${role})`;
-    downloadReportFile(titre, format, auteur);
-    setExportsList((prev) => [
-      {
-        id: `exp_${Date.now()}`,
-        rapport: titre,
-        periode: "Année 2026",
-        format: format as "PDF" | "Excel",
-        genereLe: "Aujourd'hui",
-        par: displayName(account),
-      },
-      ...prev,
-    ]);
-    notify(`Rapport « ${titre} » généré au format ${format} avec succès.`);
+  function path(r: Rapport, format: "csv" | "json") {
+    const params = new URLSearchParams();
+    if (scope.idResidence) params.set("idResidence", scope.idResidence);
+    if (r.periode && from) params.set("from", from);
+    if (r.periode && to) params.set("to", to);
+    if (format === "json") params.set("format", "json");
+    return `/rapports/${r.type}?${params.toString()}`;
   }
 
-  const exportColumns: Column<ExportRecent>[] = [
-    { header: "Rapport", cell: (x) => <span className="font-semibold text-ink">{x.rapport}</span> },
-    { header: "Période", cell: (x) => x.periode },
-    { header: "Format", cell: (x) => <Pill tone={x.format === "PDF" ? "danger" : "success"}>{x.format}</Pill> },
-    { header: "Généré le", cell: (x) => <span className="text-stone-500">{x.genereLe}</span> },
-    { header: "Par", cell: (x) => x.par },
-    {
-      header: "Action",
-      align: "right",
-      cell: (x) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleGenerer(x.rapport, x.format)}
-            className={button("secondary", "sm")}
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            {tText("Télécharger")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeletingExport(x)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 text-stone-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600"
-            title="Supprimer cet export"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden />
-          </button>
-        </div>
-      ),
-    },
-  ];
+  async function run(r: Rapport, format: "csv" | "print") {
+    setBusy(`${r.type}:${format}`);
+    try {
+      if (format === "csv") {
+        await downloadFromApi(path(r, "csv"), `rapport-${r.type}.csv`);
+        notify(`${tText(r.titre)} : export Excel (CSV) téléchargé.`);
+      } else {
+        const { rows } = await apiRequest<{ rows: Record<string, unknown>[] }>(path(r, "json"));
+        const residence = scope.residences.find((x) => x.id === scope.idResidence)?.nom;
+        const periode = r.periode ? ` · du ${new Date(from).toLocaleDateString("fr-FR")} au ${new Date(to).toLocaleDateString("fr-FR")}` : "";
+        openPrintable(tText(r.titre), `${residence ? `${residence} · ` : ""}Édité le ${new Date().toLocaleDateString("fr-FR")}${periode}`, rows);
+      }
+    } catch (err) {
+      notify(describeError(err).message);
+    } finally {
+      setBusy(null);
+    }
+  }
 
-  const tabs: TabItem<TabId>[] = [
-    { id: "rapports", label: "Rapports disponibles", icon: LayoutGrid, count: rapportsList.length },
-    { id: "exports", label: "Exports récents", icon: History, count: exportsList.length },
-  ];
+  const rapports = RAPPORTS.filter((r) => !(isSubAdmin && r.residenceOnly));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ChartColumn}
+        icon={ScrollText}
         title={tText("Rapports & Exports")}
-        subtitle={
-          isSuperAdmin
-            ? tText("Générez les états consolidés de l'ensemble de la plateforme SaaS en PDF ou Excel.")
-            : isSubAdmin
-            ? tText("Générez les rapports d'activité, charges et recouvrement de votre bâtiment.")
-            : tText("Générez les états financiers, administratifs et opérationnels de votre résidence.")
-        }
+        subtitle={tText("Exports générés à partir des données réelles de la résidence.")}
+        actions={<ResidencePicker scope={scope} />}
       />
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <section className={`${card} flex flex-wrap items-end gap-4 p-4`}>
+        <label className="text-sm font-medium text-ink">
+          {tText("Du")}
+          <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={`${inputClass} mt-1`} />
+        </label>
+        <label className="text-sm font-medium text-ink">
+          {tText("Au")}
+          <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className={`${inputClass} mt-1`} />
+        </label>
+        <p className="text-xs text-stone-500">{tText("La période s'applique aux encaissements, dépenses et incidents.")}</p>
+        {isSubAdmin && <Pill>{tText("Limité à votre bâtiment")}</Pill>}
+      </section>
 
-      {tab === "rapports" && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rapportsList.map((r) => (
-            <article key={r.id} className={`${card} flex flex-col p-5`}>
-              <div className="flex items-center justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-brand">
-                  {r.formats.includes("Excel") && !r.formats.includes("PDF") ? (
-                    <FileSpreadsheet className="h-5 w-5" aria-hidden />
-                  ) : (
-                    <FileText className="h-5 w-5" aria-hidden />
-                  )}
-                </span>
-                <Pill tone="neutral">{tText(r.categorie)}</Pill>
-              </div>
-              <h3 className="mt-4 font-bold text-ink">{tText(r.titre)}</h3>
+      {scope.empty ? (
+        <EmptyState icon={ScrollText} title={tText("Aucune résidence")} description={tText("Créez une résidence pour générer des rapports.")} />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {rapports.map((r) => (
+            <article key={r.type} className={`${card} flex flex-col p-5`}>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-brand">
+                <r.icon className="h-5 w-5" aria-hidden />
+              </span>
+              <h2 className="mt-3 text-base font-bold text-ink">{tText(r.titre)}</h2>
               <p className="mt-1 flex-1 text-sm text-stone-500">{tText(r.description)}</p>
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
-                {r.formats.map((format) => (
-                  <button
-                    key={format}
-                    type="button"
-                    onClick={() => handleGenerer(r.titre, format)}
-                    className={button(format === "PDF" ? "primary" : "secondary", "sm")}
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden />
-                    {format}
-                  </button>
-                ))}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" disabled={!scope.ready || !!busy} onClick={() => void run(r, "csv")} className={button("secondary", "sm")}>
+                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />
+                  {busy === `${r.type}:csv` ? tText("Export...") : "Excel (CSV)"}
+                </button>
+                <button type="button" disabled={!scope.ready || !!busy} onClick={() => void run(r, "print")} className={button("secondary", "sm")}>
+                  <Printer className="h-3.5 w-3.5" aria-hidden />
+                  {busy === `${r.type}:print` ? tText("Préparation...") : tText("Imprimer / PDF")}
+                </button>
               </div>
             </article>
           ))}
         </div>
       )}
-
-      {tab === "exports" && (
-        <DataTable
-          columns={exportColumns}
-          rows={exportsList}
-          rowKey={(x) => x.id}
-          empty={tText("Aucun export récent dans cette session.")}
-        />
-      )}
-
-      <ConfirmModal
-        open={Boolean(deletingExport)}
-        title="Supprimer l'export"
-        message={`Êtes-vous sûr de vouloir retirer le rapport « ${deletingExport?.rapport} » de l'historique récent ?`}
-        confirmLabel="Supprimer"
-        onConfirm={() => {
-          if (!deletingExport) return;
-          setExportsList((prev) => prev.filter((item) => item.id !== deletingExport.id));
-          setDeletingExport(null);
-          notify("Export retiré de l'historique.");
-        }}
-        onCancel={() => setDeletingExport(null)}
-      />
     </div>
   );
 }

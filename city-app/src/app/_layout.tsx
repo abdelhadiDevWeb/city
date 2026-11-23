@@ -21,7 +21,8 @@ LogBox.ignoreLogs([
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { signedIn } = useAppState();
+  const { authStatus } = useAppState();
+  const signedIn = authStatus === "signedIn";
   const theme = useTheme();
   const router = useRouter();
 
@@ -45,6 +46,13 @@ function RootNavigator() {
     }
   }, [router]);
 
+  // Keep the splash screen until the saved session has been checked, so a signed-in
+  // resident never sees the login screen flash.
+  useEffect(() => {
+    if (authStatus !== "loading") SplashScreen.hideAsync().catch(() => {});
+  }, [authStatus]);
+
+  if (authStatus === "loading") return null;
 
   return (
     <Stack
@@ -60,9 +68,14 @@ function RootNavigator() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
-        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Modifier le profil', presentation: 'modal' }} />
+        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Modifier le profil", presentation: "modal" }} />
+        <Stack.Screen name="signalements" options={{ headerShown: true, title: "Mes signalements" }} />
+        <Stack.Screen name="signaler" options={{ headerShown: true, title: "Signaler un problème", presentation: "modal" }} />
       </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={authStatus === "mustChangePassword"}>
+        <Stack.Screen name="change-password" options={{ animation: "fade" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={authStatus === "signedOut"}>
         <Stack.Screen name="login" options={{ animation: 'fade' }} />
       </Stack.Protected>
     </Stack>

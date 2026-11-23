@@ -8,7 +8,20 @@ type AccountBase = {
   roles: Role[];
   createdAt: string;
   updatedAt: string;
+  // First login with a password someone else chose: it must be replaced before anything else.
+  mustChangePassword?: boolean;
 };
+
+// The paid subscription that keeps an admin / sub-admin account active (from GET /me).
+export type SubscriptionInfo = {
+  nom: string | null;
+  debut: string;
+  fin: string;
+  joursRestants: number;
+  renouvele: boolean;
+  alerte: boolean;
+  payeParAdmin: boolean;
+} | null;
 
 export type Account =
   | (AccountBase & { type: "SuperAdmin"; nomComplet: string })
@@ -32,6 +45,7 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly details: string[] = [],
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -68,24 +82,63 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   auth?: boolean;
+  // Sent as-is (file uploads) instead of JSON.
+  rawBody?: Blob;
+  headers?: Record<string, string>;
 };
 
-async function send(path: string, { method = "GET", body, auth = true }: RequestOptions): Promise<Response> {
+async function send(path: string, { method = "GET", body, auth = true, rawBody, headers: extra }: RequestOptions): Promise<Response> {
   if (auth && !accessToken) {
     await refreshSession();
   }
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (body !== undefined) headers["content-type"] = "application/json";
+  const headers: Record<string, string> = { accept: "application/json", ...extra };
+  if (body !== undefined && !rawBody) headers["content-type"] = "application/json";
   if (method !== "GET") headers["x-csrf-token"] = csrfToken ?? (await fetchCsrfToken());
   if (auth && accessToken) headers.authorization = `Bearer ${accessToken}`;
 
   return fetch(`/api${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: "same-origin",
     cache: "no-store",
   });
+}
+
+// Same auth / CSRF / retry handling as apiRequest, but returns the raw Response (downloads, uploads).
+export async function apiRaw(path: string, options: RequestOptions = {}): Promise<Response> {
+  let res = await send(path, options);
+  if (res.status === 403 && options.method && options.method !== "GET") {
+    const body = await parse(res.clone());
+    if (/csrf/i.test(body.message ?? "")) {
+      await fetchCsrfToken();
+      res = await send(path, options);
+    }
+  }
+  if (res.status === 401 && options.auth !== false && (await refreshSession())) {
+    res = await send(path, options);
+  }
+  if (!res.ok) {
+    const body = await parse(res);
+    throw new ApiError(res.status, body.message ?? `Request failed (${res.status})`, body.details, body.code as string | undefined);
+  }
+  return res;
+}
+
+// Downloads a file from the API (CSV report, attached document) and hands it to the browser.
+export async function downloadFromApi(path: string, fallbackName: string): Promise<void> {
+  const res = await apiRaw(path);
+  const disposition = res.headers.get("content-disposition") ?? "";
+  const match = /filename\*=UTF-8''([^;]+)|filename="([^"]+)"/i.exec(disposition);
+  const name = match ? decodeURIComponent(match[1] ?? match[2] ?? fallbackName) : fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function apiRequest<T = ApiBody>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -107,7 +160,7 @@ export async function apiRequest<T = ApiBody>(path: string, options: RequestOpti
     }
   }
 
-  if (!res.ok) throw new ApiError(res.status, body.message ?? `Request failed (${res.status})`, body.details);
+  if (!res.ok) throw new ApiError(res.status, body.message ?? `Request failed (${res.status})`, body.details, body.code as string | undefined);
   return body as T;
 }
 
@@ -145,9 +198,21 @@ export function refreshSession(): Promise<Account | null> {
   return refreshInFlight;
 }
 
+export const RESIDENT_ON_WEB_MESSAGE = "Les résidents se connectent depuis l'application mobile CITY.";
+
+// The dashboard is for staff only. Residents share the login endpoint (their account type is
+// "User"), so they are turned away here and signed out instead of landing on pages that all 403.
+function isStaffAccount(account: { type?: string }): boolean {
+  return account.type === "SuperAdmin" || account.type === "Admin";
+}
+
 export async function login(email: string, password: string): Promise<Account> {
   const res = await apiRequest<SessionResponse>("/auth/login", { method: "POST", body: { email, password }, auth: false });
   accessToken = res.accessToken;
+  if (!isStaffAccount(res.account)) {
+    await logout().catch(() => {});
+    throw new ApiError(403, RESIDENT_ON_WEB_MESSAGE);
+  }
   return res.account;
 }
 
@@ -170,8 +235,30 @@ export async function logoutAll(): Promise<void> {
 }
 
 export async function getMe(): Promise<Account> {
-  const res = await apiRequest<{ ok: true; account: Account }>("/me");
+  return (await getMeWithSubscription()).account;
+}
+
+export async function getMeWithSubscription(): Promise<{ account: Account; abonnement: SubscriptionInfo }> {
+  const res = await apiRequest<{ ok: true; account: Account; abonnement?: SubscriptionInfo }>("/me");
+  if (!isStaffAccount(res.account)) {
+    await logout().catch(() => {});
+    throw new ApiError(403, RESIDENT_ON_WEB_MESSAGE);
+  }
+  return { account: res.account, abonnement: res.abonnement ?? null };
+}
+
+// Checks the current password, sets the new one, and signs out every other session.
+// This tab gets a fresh session in return.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<Account> {
+  const res = await apiRequest<SessionResponse>("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } });
+  accessToken = res.accessToken;
+  clearAllCache();
   return res.account;
+}
+
+export const PASSWORD_RULE = "Au moins 8 caractères, dont une lettre et un chiffre.";
+export function passwordProblem(password: string): string | null {
+  return /^(?=.*[a-zA-Z])(?=.*\d).{8,128}$/.test(password) ? null : PASSWORD_RULE;
 }
 
 export async function getHealth(): Promise<boolean> {

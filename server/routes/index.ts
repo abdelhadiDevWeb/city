@@ -1,20 +1,22 @@
 import { Router } from "express";
 
-import { requireAuth } from "../middleware/auth";
-import { accountTypeFromRoles, findAccountById, publicAccount } from "../services/account.service";
-import { assertActive } from "../services/auth.service";
-import { AppError, asyncHandler } from "../utils/AppError";
 import { abonnementRouter } from "./abonnement.routes";
 import { adminRouter } from "./admin.routes";
 import { annoncesRouter } from "./annonces.routes";
+import { assembleesRouter } from "./assemblees.routes";
+import { auditRouter } from "./audit.routes";
 import { authRouter } from "./auth.routes";
+import { chatRouter } from "./chat.routes";
 import { configRouter } from "./config.routes";
 import { documentsRouter } from "./documents.routes";
 import { espaceRouter } from "./espace.routes";
 import { financesRouter } from "./finances.routes";
 import { maintenanceRouter } from "./maintenance.routes";
+import { meRouter } from "./me.routes";
 import { notificationsRouter } from "./notifications.routes";
 import { personnelRouter } from "./personnel.routes";
+import { postsRouter } from "./posts.routes";
+import { rapportsRouter } from "./rapports.routes";
 import { residenceRouter } from "./residence.routes";
 import { residentRouter } from "./resident.routes";
 import { statsRouter } from "./stats.routes";
@@ -42,14 +44,9 @@ apiRouter.use("/notifications", notificationsRouter);
 apiRouter.use("/notification", notificationsRouter);
 apiRouter.use("/documents", documentsRouter);
 apiRouter.use("/configuration", configRouter);
-
-apiRouter.get(
-  "/me",
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const account = await findAccountById(accountTypeFromRoles(req.user!.roles), req.user!.sub);
-    if (!account) throw new AppError(401, "Invalid token");
-    await assertActive(account);
-    res.status(200).json({ ok: true, account: await publicAccount(account) });
-  }),
-);
+apiRouter.use("/chat", chatRouter);
+apiRouter.use("/posts", postsRouter);
+apiRouter.use("/assemblees", assembleesRouter);
+apiRouter.use("/rapports", rapportsRouter);
+apiRouter.use("/audit", auditRouter);
+apiRouter.use("/me", meRouter);

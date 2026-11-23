@@ -7,11 +7,12 @@ import { Batiment } from "../models/Batiment";
 import { Residence } from "../models/Residence";
 import { SuperAdmin } from "../models/SuperAdmin";
 import { User } from "../models/User";
+import { trustedFilter } from "../utils/mongo";
 
 const MONTHS = 12;
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these values are built server-side.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 
 const monthKey = (date: Date) => `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 

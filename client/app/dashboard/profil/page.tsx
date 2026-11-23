@@ -1,6 +1,7 @@
 "use client";
 
-import { ShieldPlus, User } from "lucide-react";
+import { KeyRound, ShieldPlus, User } from "lucide-react";
+import { changePassword, passwordProblem, PASSWORD_RULE } from "@/lib/api";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   createSuperAdmin,
@@ -83,8 +84,57 @@ export default function ProfilePage() {
         </dl>
       </section>
 
+      <ChangePasswordSection />
+
       {role === "super_admin" && <SuperAdminsSection currentId={account.id} />}
     </div>
+  );
+}
+
+function ChangePasswordSection() {
+  const { tText } = useI18n();
+  const notify = useToast();
+  const { setAccount } = useSession();
+  const { submitting, error, run } = useSubmit();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalError(null);
+    const problem = passwordProblem(next);
+    if (problem) return setLocalError(tText(problem));
+    if (next !== confirm) return setLocalError(tText("Les deux mots de passe ne correspondent pas."));
+    void run(async () => {
+      setAccount(await changePassword(current, next));
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+      notify(tText("Mot de passe modifié. Vos autres sessions ont été déconnectées."));
+    });
+  }
+
+  return (
+    <section className={`${card} p-6 sm:p-8`}>
+      <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+        <KeyRound className="h-5 w-5 text-brand" aria-hidden />
+        {tText("Changer mon mot de passe")}
+      </h2>
+      <p className="mt-1 text-sm text-stone-500">{tText("Toutes vos autres sessions seront déconnectées.")}</p>
+      <form onSubmit={onSubmit} className="mt-5 grid gap-4 sm:grid-cols-3">
+        <InputField label="Mot de passe actuel" type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <InputField label="Nouveau mot de passe" type="password" required minLength={8} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} hint={PASSWORD_RULE} />
+        <InputField label="Confirmer" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <div className="sm:col-span-3">
+          <FormError error={localError ? { message: localError, details: [] } : error} />
+          <button type="submit" disabled={submitting} className={`${button("primary")} mt-2`}>
+            {submitting ? tText("Enregistrement...") : tText("Mettre à jour le mot de passe")}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 

@@ -29,6 +29,18 @@ const createSouscriptionSchema = Joi.object({
   }).required(),
 });
 
+const updatePlanSchema = Joi.object({
+  params: Joi.object({ id: objectId.required() }).required(),
+  body: Joi.object({
+    nom: Joi.string().trim().min(2).max(60),
+    prix: Joi.number().min(0).max(100_000_000).precision(2),
+    duree: Joi.number().integer().min(1).max(120),
+    cible: Joi.string().valid("admin", "sub_admin"),
+  }).min(1).required(),
+});
+
+const paramsOnly = Joi.object({ params: Joi.object({ id: objectId.required() }).required() });
+
 const paymentStatusSchema = Joi.object({
   params: Joi.object({ id: objectId.required() }).required(),
   body: Joi.object({ statutPaiement: Joi.boolean().strict().required() }).required(),
@@ -41,8 +53,8 @@ abonnementRouter.use(requireAuth, csrfProtection);
 // Plans management
 abonnementRouter.get("/", requireRole("super_admin", "admin"), abonnements.listPlans);
 abonnementRouter.post("/", requireRole("super_admin"), validate(createPlanSchema), abonnements.createPlan);
-abonnementRouter.put("/:id", requireRole("super_admin"), abonnements.updatePlan);
-abonnementRouter.delete("/:id", requireRole("super_admin"), abonnements.deletePlan);
+abonnementRouter.put("/:id", requireRole("super_admin"), validate(updatePlanSchema), abonnements.updatePlan);
+abonnementRouter.delete("/:id", requireRole("super_admin"), validate(paramsOnly), abonnements.deletePlan);
 
 // Admin subscriptions (Super Admin only)
 abonnementRouter.get("/admins", requireRole("super_admin"), abonnements.listAdmins);
@@ -54,4 +66,4 @@ abonnementRouter.get("/sous-admins/kpis", requireRole("super_admin", "admin"), a
 // Subscriptions assignments and payments
 abonnementRouter.post("/souscriptions", requireRole("super_admin", "admin"), validate(createSouscriptionSchema), abonnements.createSouscription);
 abonnementRouter.patch("/souscriptions/:id", requireRole("super_admin", "admin"), validate(paymentStatusSchema), abonnements.setPaymentStatus);
-abonnementRouter.delete("/souscriptions/:id", requireRole("super_admin", "admin"), abonnements.deleteSouscription);
+abonnementRouter.delete("/souscriptions/:id", requireRole("super_admin", "admin"), validate(paramsOnly), abonnements.deleteSouscription);

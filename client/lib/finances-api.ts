@@ -95,8 +95,11 @@ export async function payerFacture(id: string): Promise<void> {
   invalidateTags(["finances", "dashboard"]);
 }
 
-export async function genererCharges(moisNom: string): Promise<{ generated: number }> {
-  const res = await apiRequest<{ generated: number }>("/finances/generer", { method: "POST", body: { moisNom } });
+export type GenerationResult = { generated: number; dejaExistants: number; sansProprietaire: number; periode: string; libelle: string };
+
+// `periode` is a calendar month, "2026-11". Running it twice for the same month never bills twice.
+export async function genererCharges(periode: string): Promise<GenerationResult> {
+  const res = await apiRequest<GenerationResult>("/finances/generer", { method: "POST", body: { periode } });
   invalidateTags(["finances", "dashboard"]);
   return res;
 }

@@ -43,6 +43,7 @@ import {
 } from "../ui";
 import { SkeletonGenericPage } from "../skeletons";
 import { useI18n } from "@/lib/i18n";
+import { ReadOnlyNotice, useCanManageResidence } from "../permissions";
 
 type TabId = "charges" | "incidents" | "paiements";
 
@@ -54,6 +55,7 @@ function StatusPill({ actif }: { actif: boolean }) {
 export default function ConfigurationPage() {
   const { t, locale, isRTL, tText } = useI18n();
   const notify = useToast();
+  const canManage = useCanManageResidence();
   const [data, setData] = useState<ConfigData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -215,7 +217,7 @@ export default function ConfigurationPage() {
         icon={SlidersHorizontal}
         title={t.configuration.title}
         subtitle={t.configuration.subtitle}
-        actions={
+        actions={!canManage ? undefined : 
           <>
             {tab === "charges" && (
               <button type="button" onClick={() => setAddingCharge(true)} className={button("primary")}>
@@ -238,6 +240,7 @@ export default function ConfigurationPage() {
           </>
         }
       />
+      {!canManage && <ReadOnlyNotice />}
 
       {error && <FormError error={{ message: error, details: [] }} />}
 

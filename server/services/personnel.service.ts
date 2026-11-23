@@ -8,10 +8,19 @@ export async function getPersonnel(idResidence: string) {
     return { personnel: [], taches: [] };
   }
   const resId = new mongoose.Types.ObjectId(idResidence);
+  return personnelJson(resId);
+}
 
+// Every residence at once, for the Super Admin's read-only platform overview.
+export async function getAllPersonnel() {
+  return personnelJson(null);
+}
+
+async function personnelJson(resId: mongoose.Types.ObjectId | null) {
+  const filter = resId ? { idResidence: resId } : {};
   const [staff, taches] = await Promise.all([
-    Personnel.find({ idResidence: resId }).sort({ nom: 1 }),
-    Tache.find({ idResidence: resId }).sort({ createdAt: -1 }),
+    Personnel.find(filter).sort({ nom: 1 }),
+    Tache.find(filter).sort({ createdAt: -1 }),
   ]);
 
   return {
@@ -31,6 +40,7 @@ export async function getPersonnel(idResidence: string) {
       echeance: t.echeance,
       statut: t.statut,
       urgente: t.urgente,
+      idPersonnel: t.idPersonnel ? String(t.idPersonnel) : null,
     })),
   };
 }
@@ -39,16 +49,18 @@ export async function createTache(
   idResidence: string,
   input: {
     titre: string;
-    assigneA: string;
+    assigneA?: string;
+    idPersonnel?: string | null;
     lieu: string;
     echeance: string;
     urgente?: boolean;
   },
 ) {
+  const staff = await assignee(idResidence, input.idPersonnel, input.assigneA);
   const tache = await Tache.create({
     idResidence,
     titre: input.titre,
-    assigneA: input.assigneA,
+    ...staff,
     lieu: input.lieu,
     echeance: input.echeance,
     urgente: input.urgente ?? false,
@@ -105,12 +117,16 @@ export async function deletePersonnel(idResidence: string, id: string) {
 export async function updateTache(
   idResidence: string,
   tacheId: string,
-  input: Partial<{ titre: string; assigneA: string; lieu: string; echeance: string; urgente: boolean; statut: string }>,
+  input: Partial<{ titre: string; assigneA: string; idPersonnel: string | null; lieu: string; echeance: string; urgente: boolean; statut: string }>,
 ) {
   const tache = await Tache.findOne({ _id: tacheId, idResidence });
   if (!tache) throw new AppError(404, "Tâche introuvable");
   if (input.titre !== undefined) tache.titre = input.titre;
-  if (input.assigneA !== undefined) tache.assigneA = input.assigneA;
+  if (input.idPersonnel !== undefined || input.assigneA !== undefined) {
+    const staff = await assignee(idResidence, input.idPersonnel, input.assigneA ?? tache.assigneA);
+    tache.assigneA = staff.assigneA;
+    tache.idPersonnel = staff.idPersonnel;
+  }
   if (input.lieu !== undefined) tache.lieu = input.lieu;
   if (input.echeance !== undefined) tache.echeance = input.echeance;
   if (input.urgente !== undefined) tache.urgente = input.urgente;
@@ -123,4 +139,16 @@ export async function deleteTache(idResidence: string, tacheId: string) {
   const tache = await Tache.findOneAndDelete({ _id: tacheId, idResidence });
   if (!tache) throw new AppError(404, "Tâche introuvable");
   return { ok: true };
+}
+
+// A task is assigned to a staff member of the same residence (name kept for display),
+// or to free text for an outside contractor.
+async function assignee(idResidence: string, idPersonnel?: string | null, assigneA?: string) {
+  if (idPersonnel) {
+    const staff = await Personnel.findOne({ _id: idPersonnel, idResidence });
+    if (!staff) throw new AppError(404, "Membre du personnel introuvable dans cette résidence");
+    return { assigneA: staff.nom, idPersonnel: staff._id };
+  }
+  if (!assigneA?.trim()) throw new AppError(400, "Indiquez à qui la tâche est assignée");
+  return { assigneA: assigneA.trim(), idPersonnel: null };
 }

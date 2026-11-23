@@ -141,7 +141,8 @@ export function getAppSocket(): Socket {
   if (!socketInstance) {
     const url = getSocketUrl();
     socketInstance = io(url, {
-      autoConnect: true,
+      // Connects only once signed in (the server refuses sockets without a valid token).
+      autoConnect: false,
       transports: ['websocket', 'polling'],
       timeout: 10000,
       auth: (cb) => {

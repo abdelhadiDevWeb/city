@@ -1,99 +1,151 @@
-import type { Request } from "express";
-import { Residence } from "../models/Residence";
-import { loadActiveAdmin } from "../services/auth.service";
+import { formatMontant, idOf } from "../utils/format";
+import { audit } from "../services/audit.service";
 import * as financesService from "../services/finances.service";
-import { AppError, asyncHandler } from "../utils/AppError";
+import { assertResidenceWriter, staffScope } from "../services/scope.service";
+import { asyncHandler } from "../utils/AppError";
 
-async function resolveFinanceScope(req: Request) {
-  const roles = req.user?.roles ?? [];
-  if (roles.includes("super_admin")) {
-    let resId = (req.query.idResidence as string) || (req.body?.idResidence as string);
-    if (!resId) {
-      const firstRes = await Residence.findOne().sort({ createdAt: -1 });
-      if (firstRes) resId = String(firstRes._id);
-    }
-    if (!resId) throw new AppError(404, "Aucune résidence trouvée");
-    return { idResidence: resId, idBatiment: undefined };
-  }
-
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (!admin.idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  return {
-    idResidence: String(admin.idResidence),
-    idBatiment: admin.role === "sub_admin" && admin.idBatiment ? String(admin.idBatiment) : undefined,
-  };
-}
-
-async function resolveActorName(req: Request): Promise<string> {
-  const roles = req.user?.roles ?? [];
-  if (roles.includes("super_admin")) return "Super Admin";
-  try {
-    const admin = await loadActiveAdmin(req.user!.sub);
-    const roleLabel = admin.role === "sub_admin" ? "Sous-Admin" : "Admin";
-    return `${admin.prenom} ${admin.nom} (${roleLabel})`;
-  } catch {
-    return "Syndic";
-  }
-}
+// Charges are scoped to the sub-admin's building; expenses and invoices belong to the
+// residence and are managed by its admin (sub-admins read them).
 
 export const getFinances = asyncHandler(async (req, res) => {
-  const { idResidence, idBatiment } = await resolveFinanceScope(req);
-  const data = await financesService.getFinances(idResidence, idBatiment);
+  const scope = await staffScope(req);
+  const data = await financesService.getFinances(scope.idResidence, scope.idBatiment);
   res.status(200).json({ ok: true, ...data });
 });
 
 export const encaisser = asyncHandler(async (req, res) => {
-  const { idResidence, idBatiment } = await resolveFinanceScope(req);
-  const encaissePar = await resolveActorName(req);
-  const charge = await financesService.encaisser(idResidence, req.params.id as string, { ...req.body, encaissePar }, idBatiment);
+  const scope = await staffScope(req);
+  const charge = await financesService.encaisser(
+    scope.idResidence,
+    req.params.id as string,
+    { ...req.body, encaissePar: scope.actorName },
+    scope.idBatiment,
+  );
+  await audit(req, {
+    action: "charge.encaisser",
+    targetType: "Charge",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: `Encaissement de ${formatMontant(charge.totalDu as number)} — ${charge.logement} (${charge.resident})`,
+    details: { mode: charge.modePaiement, reference: charge.reference },
+  });
   res.status(200).json({ ok: true, charge });
 });
 
 export const createPaiement = asyncHandler(async (req, res) => {
-  const { idResidence, idBatiment } = await resolveFinanceScope(req);
-  const encaissePar = await resolveActorName(req);
-  const paiement = await financesService.createPaiement(idResidence, { ...req.body, idBatiment, encaissePar });
+  const scope = await staffScope(req);
+  const paiement = await financesService.createPaiement(scope.idResidence, { ...req.body, encaissePar: scope.actorName }, scope.idBatiment);
+  await audit(req, {
+    action: "paiement.create",
+    targetType: "Charge",
+    targetId: idOf(paiement),
+    idResidence: scope.idResidence,
+    summary: `Paiement saisi : ${formatMontant(req.body.montant)} — ${req.body.logement} (${req.body.resident})`,
+  });
   res.status(201).json({ ok: true, paiement });
 });
 
 export const createDepense = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  const depense = await financesService.createDepense(idResidence, req.body);
+  const scope = await staffScope(req);
+  assertResidenceWriter(scope);
+  const depense = await financesService.createDepense(scope.idResidence, req.body);
+  await audit(req, {
+    action: "depense.create",
+    targetType: "Depense",
+    targetId: idOf(depense),
+    idResidence: scope.idResidence,
+    summary: `${req.body.typeDepense === "facture" ? "Facture" : "Dépense"} ${formatMontant(req.body.montant)} — ${req.body.fournisseur}`,
+  });
   res.status(201).json({ ok: true, depense });
 });
 
 export const payerFacture = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  const facture = await financesService.payerFacture(idResidence, req.params.id as string);
+  const scope = await staffScope(req);
+  assertResidenceWriter(scope);
+  const facture = await financesService.payerFacture(scope.idResidence, req.params.id as string);
+  await audit(req, {
+    action: "facture.payer",
+    targetType: "Depense",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: `Facture payée : ${formatMontant(facture.montant as number)} — ${facture.fournisseur}`,
+  });
   res.status(200).json({ ok: true, facture });
 });
 
 export const genererCharges = asyncHandler(async (req, res) => {
-  const { idResidence, idBatiment } = await resolveFinanceScope(req);
-  const result = await financesService.genererCharges(idResidence, req.body.moisNom || "Mois courant", idBatiment);
+  const scope = await staffScope(req);
+  const result = await financesService.genererCharges(scope.idResidence, req.body.periode, scope.idBatiment);
+  await audit(req, {
+    action: "charges.generer",
+    targetType: "Charge",
+    idResidence: scope.idResidence,
+    summary: `Appel de charges ${result.libelle} : ${result.generated} créé(s), ${result.dejaExistants} déjà existant(s)`,
+    details: { ...result, idBatiment: scope.idBatiment ?? null },
+  });
   res.status(200).json({ ok: true, ...result });
 });
 
 export const updateDepense = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  const depense = await financesService.updateDepense(idResidence, req.params.id as string, req.body);
+  const scope = await staffScope(req);
+  assertResidenceWriter(scope);
+  const depense = await financesService.updateDepense(scope.idResidence, req.params.id as string, req.body);
+  await audit(req, {
+    action: "depense.update",
+    targetType: "Depense",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: `Modification : ${depense.fournisseur} — ${formatMontant(depense.montant as number)}`,
+    details: { changes: req.body },
+  });
   res.status(200).json({ ok: true, depense });
 });
 
 export const deleteDepense = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  await financesService.deleteDepense(idResidence, req.params.id as string);
+  const scope = await staffScope(req);
+  assertResidenceWriter(scope);
+  await financesService.deleteDepense(scope.idResidence, req.params.id as string);
+  await audit(req, {
+    action: "depense.delete",
+    targetType: "Depense",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: "Dépense ou facture supprimée",
+  });
   res.status(200).json({ ok: true });
 });
 
+// Older screens send { montant, statut: "Payée" | "À payer" | "En retard" }; they are mapped here.
 export const updateCharge = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  const charge = await financesService.updateCharge(idResidence, req.params.id as string, req.body);
+  const scope = await staffScope(req);
+  const body = req.body as { totalDu?: number; montant?: number; statut?: string; logement?: string; resident?: string; telephone?: string };
+  const statut = body.statut === undefined ? undefined : body.statut === "paye" || body.statut === "Payée" ? "paye" : "impaye";
+  const charge = await financesService.updateCharge(
+    scope.idResidence,
+    req.params.id as string,
+    { totalDu: body.totalDu ?? body.montant, statut, logement: body.logement, resident: body.resident, telephone: body.telephone },
+    scope.idBatiment,
+  );
+  await audit(req, {
+    action: "charge.update",
+    targetType: "Charge",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: `Charge modifiée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
+    details: { changes: req.body },
+  });
   res.status(200).json({ ok: true, charge });
 });
 
 export const deleteCharge = asyncHandler(async (req, res) => {
-  const { idResidence } = await resolveFinanceScope(req);
-  await financesService.deleteCharge(idResidence, req.params.id as string);
+  const scope = await staffScope(req);
+  const { charge } = await financesService.deleteCharge(scope.idResidence, req.params.id as string, scope.idBatiment);
+  await audit(req, {
+    action: "charge.delete",
+    targetType: "Charge",
+    targetId: req.params.id as string,
+    idResidence: scope.idResidence,
+    summary: `Charge supprimée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
+  });
   res.status(200).json({ ok: true });
 });

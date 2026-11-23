@@ -38,6 +38,17 @@ const createBatimentSchema = Joi.object({
   }).required(),
 });
 
+const batimentParams = Joi.object({ id: objectId.required(), batimentId: objectId.required() }).required();
+
+const updateBatimentSchema = Joi.object({
+  params: batimentParams,
+  body: Joi.object({
+    nom: Joi.string().trim().min(1).max(60),
+    etages: Joi.number().integer().min(0).max(200),
+    maxAppartements: Joi.number().integer().min(1).max(2000),
+  }).min(1).required(),
+});
+
 export const residenceRouter = Router();
 
 residenceRouter.use(requireAuth, csrfProtection);
@@ -46,8 +57,8 @@ residenceRouter.get("/", requireRole("super_admin"), residences.list);
 residenceRouter.post("/", requireRole("super_admin"), validate(createResidenceSchema), residences.create);
 residenceRouter.get("/:id", requireRole("super_admin", "admin"), validate(Joi.object({ params: idParams })), residences.details);
 residenceRouter.put("/:id", requireRole("super_admin", "admin"), validate(updateResidenceSchema), residences.update);
-residenceRouter.delete("/:id", requireRole("super_admin"), residences.remove);
+residenceRouter.delete("/:id", requireRole("super_admin"), validate(Joi.object({ params: idParams })), residences.remove);
 
 residenceRouter.post("/:id/batiments", requireRole("super_admin", "admin"), validate(createBatimentSchema), residences.createBatiment);
-residenceRouter.put("/:id/batiments/:batimentId", requireRole("super_admin", "admin"), residences.updateBatiment);
-residenceRouter.delete("/:id/batiments/:batimentId", requireRole("super_admin", "admin"), residences.removeBatiment);
+residenceRouter.put("/:id/batiments/:batimentId", requireRole("super_admin", "admin"), validate(updateBatimentSchema), residences.updateBatiment);
+residenceRouter.delete("/:id/batiments/:batimentId", requireRole("super_admin", "admin"), validate(Joi.object({ params: batimentParams })), residences.removeBatiment);

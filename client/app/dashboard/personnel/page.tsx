@@ -8,6 +8,7 @@ import {
   deletePersonnel,
   deleteTache,
   getPersonnel,
+  setPersonnelResidence,
   updatePersonnel,
   updateTache,
   updateTacheStatut,
@@ -41,6 +42,10 @@ import {
   type Tone,
 } from "../ui";
 import { SkeletonGenericPage } from "../skeletons";
+import { useSession } from "../session";
+import { primaryRole } from "@/lib/roles";
+import { listResidences, type ResidenceSummary } from "@/lib/residences-api";
+import { ReadOnlyNotice, useCanManageResidence } from "../permissions";
 
 type TabId = "taches" | "personnel";
 
@@ -50,6 +55,7 @@ const EMPLOYE_TONE: Record<Employe["statut"], Tone> = { "En service": "success",
 export default function PersonnelPage() {
   const { tText } = useI18n();
   const notify = useToast();
+  const canManage = useCanManageResidence();
   const [data, setData] = useState<PersonnelData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -65,9 +71,39 @@ export default function PersonnelPage() {
   const [startDate, setStartDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
   const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
 
+  // A Super Admin works on one residence at a time, chosen explicitly (the server no longer guesses).
+  const { account } = useSession();
+  const isSuperAdmin = primaryRole(account) === "super_admin";
+  const [residences, setResidences] = useState<ResidenceSummary[]>([]);
+  const [residenceId, setResidenceId] = useState<string | null>(null);
+
   useEffect(() => {
+    if (!isSuperAdmin) return;
     let active = true;
-    getPersonnel()
+    listResidences()
+      .then((list) => {
+        if (!active) return;
+        setResidences(list);
+        setResidenceId((current) => current ?? list[0]?.id ?? null);
+        if (list.length === 0) setData({ personnel: [], taches: [] });
+      })
+      .catch((err) => {
+        if (active) setError(describeError(err).message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    setPersonnelResidence(isSuperAdmin ? residenceId : null);
+    return () => setPersonnelResidence(null);
+  }, [isSuperAdmin, residenceId]);
+
+  useEffect(() => {
+    if (isSuperAdmin && !residenceId) return;
+    let active = true;
+    getPersonnel(false, isSuperAdmin ? residenceId ?? undefined : undefined)
       .then((res) => {
         if (!active) return;
         setData(res);
@@ -79,7 +115,7 @@ export default function PersonnelPage() {
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, isSuperAdmin, residenceId]);
 
   if (!data && !error) {
     return <SkeletonGenericPage titleWidth="w-64" tableColumns={5} />;
@@ -172,19 +208,47 @@ export default function PersonnelPage() {
         icon={UserCog}
         title={tText("Personnel & Tâches")}
         subtitle={tText("Équipe de la résidence, horaires et suivi des tâches assignées")}
-        actions={
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setAddingEmploye(true)} className={button("secondary")}>
+        actions={!canManage ? undefined : 
+          <div className="flex flex-wrap gap-2">
+            {isSuperAdmin && (
+              <select
+                aria-label={tText("Résidence")}
+                value={residenceId ?? ""}
+                onChange={(e) => {
+                  setData(null);
+                  setResidenceId(e.target.value || null);
+                }}
+                className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-ink"
+              >
+                {residences.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.nom}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={() => setAddingEmploye(true)}
+              disabled={isSuperAdmin && !residenceId}
+              className={button("secondary")}
+            >
               <Plus className="h-4 w-4" aria-hidden />
               {tText("Nouvel Employé")}
             </button>
-            <button type="button" onClick={() => setAddingTache(true)} className={button("primary")}>
+            <button
+              type="button"
+              onClick={() => setAddingTache(true)}
+              disabled={isSuperAdmin && !residenceId}
+              className={button("primary")}
+            >
               <Plus className="h-4 w-4" aria-hidden />
               {tText("Nouvelle Tâche")}
             </button>
           </div>
         }
       />
+      {!canManage && <ReadOnlyNotice />}
 
       {error && <FormError error={{ message: error, details: [] }} />}
 

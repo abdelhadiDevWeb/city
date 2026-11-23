@@ -5,6 +5,8 @@ export interface TacheDocument extends Document {
   idResidence: Types.ObjectId;
   titre: string;
   assigneA: string;
+  // Staff member the task is assigned to (assigneA keeps the display name).
+  idPersonnel?: Types.ObjectId | null;
   lieu: string;
   echeance: string;
   statut: "À faire" | "En cours" | "Terminée";
@@ -18,6 +20,7 @@ const tacheSchema = new Schema<TacheDocument>(
     idResidence: { type: Schema.Types.ObjectId, ref: "Residence", required: true, index: true },
     titre: { type: String, required: true, trim: true },
     assigneA: { type: String, required: true, trim: true },
+    idPersonnel: { type: Schema.Types.ObjectId, ref: "Personnel", default: null, index: true },
     lieu: { type: String, required: true, trim: true },
     echeance: { type: String, required: true },
     statut: { type: String, enum: ["À faire", "En cours", "Terminée"], default: "À faire", index: true },

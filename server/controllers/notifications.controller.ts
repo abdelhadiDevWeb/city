@@ -1,7 +1,11 @@
 import type { Request, Response } from "express";
 import { User } from "../models/User";
 import { isExpoPushToken } from "../services/push.service";
+import { httpLogger } from "../middleware/logger";
 import { AppError, asyncHandler } from "../utils/AppError";
+
+const log = httpLogger.logger;
+const MAX_DEVICES_PER_USER = 5;
 
 /**
  * Register an Expo push token for the authenticated user/resident.
@@ -19,18 +23,20 @@ export const registerPushToken = asyncHandler(async (req: Request, res: Response
 
   const trimmedToken = token.trim();
 
-  // Save the token to the user document without duplicates
+  // Move the token to the end of the list (most recent device) and keep only the last few
+  // devices, so the list can't grow forever with reinstalls.
+  await User.updateOne({ _id: userId }, { $pull: { pushTokens: trimmedToken } });
   const updatedUser = await User.findByIdAndUpdate(
     userId,
-    { $addToSet: { pushTokens: trimmedToken } },
-    { new: true },
+    { $push: { pushTokens: { $each: [trimmedToken], $slice: -MAX_DEVICES_PER_USER } } },
+    { returnDocument: "after" },
   );
 
   if (!updatedUser) {
     throw new AppError(404, "Utilisateur introuvable");
   }
 
-  console.log(`[NotificationsController] Registered push token for user ${userId}: ${trimmedToken}`);
+  log.info({ userId }, "push token registered");
   res.status(200).json({ ok: true, message: "Token push enregistré avec succès" });
 });
 
@@ -52,6 +58,6 @@ export const unregisterPushToken = asyncHandler(async (req: Request, res: Respon
 
   await User.findByIdAndUpdate(userId, { $pull: { pushTokens: trimmedToken } });
 
-  console.log(`[NotificationsController] Unregistered push token for user ${userId}: ${trimmedToken}`);
+  log.info({ userId }, "push token unregistered");
   res.status(200).json({ ok: true, message: "Token push supprimé avec succès" });
 });

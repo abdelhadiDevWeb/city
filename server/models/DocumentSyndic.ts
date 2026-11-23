@@ -15,6 +15,11 @@ export interface DocumentSyndicDocument extends Document {
   format?: string;
   taille?: string;
   ajouteLe: string;
+  // Attached file, stored in GridFS (bucket "documents").
+  fichierId?: Types.ObjectId | null;
+  nomFichier?: string;
+  mimeType?: string;
+  tailleOctets?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +39,10 @@ const documentSyndicSchema = new Schema<DocumentSyndicDocument>(
     format: { type: String, default: "PDF" },
     taille: { type: String, default: "1.2 Mo" },
     ajouteLe: { type: String, required: true },
+    fichierId: { type: Schema.Types.ObjectId, default: null },
+    nomFichier: { type: String, trim: true },
+    mimeType: { type: String, trim: true },
+    tailleOctets: { type: Number, min: 0 },
   },
   {
     timestamps: true,

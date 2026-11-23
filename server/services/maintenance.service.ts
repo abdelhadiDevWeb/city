@@ -1,25 +1,37 @@
 import mongoose from "mongoose";
-import { Incident } from "../models/Incident";
+import { Batiment } from "../models/Batiment";
+import { Incident, type IncidentDocument } from "../models/Incident";
+import { User } from "../models/User";
+import { broadcastNotification, notifyStaff } from "../socket";
 import { AppError } from "../utils/AppError";
-import { broadcastNotification } from "../socket";
 import { dispatchMobilePushForResidence } from "./push.service";
+import { assertCanEditRecord, visibleToScope, type StaffScope } from "./scope.service";
 
-export async function getMaintenance(idResidence: string) {
-  const resId = new mongoose.Types.ObjectId(idResidence);
+type Priorite = "Haute" | "Moyenne" | "Basse";
+type Statut = "Nouveau" | "En cours" | "Résolu" | "Planifié";
 
-  const allIncidents = await Incident.find({ idResidence: resId }).sort({ createdAt: -1 });
+const today = () => new Date().toLocaleDateString("fr-FR");
+
+export async function getMaintenance(scope: StaffScope) {
+  const allIncidents = await Incident.find(visibleToScope(scope)).sort({ createdAt: -1 });
+  const batiments = await Batiment.find({ idResidence: scope.idResidence });
+  const batimentNom = new Map(batiments.map((b) => [String(b._id), b.nom]));
+  const batimentOf = (i: IncidentDocument) => (i.idBatiment ? { id: String(i.idBatiment), nom: batimentNom.get(String(i.idBatiment)) ?? "" } : null);
 
   const activeIncidents = allIncidents
     .filter((i) => !i.isPanneEquipement && i.statut !== "Résolu")
     .map((i) => ({
       id: String(i._id),
       titre: i.titre,
+      description: i.description,
       lieu: i.lieu,
       signaleLe: i.signaleLe,
       priorite: i.priorite,
       prestataire: i.prestataire,
       statut: i.statut,
       signalePar: i.signalePar,
+      signaleParResident: Boolean(i.idUser),
+      batiment: batimentOf(i),
       photoUrl: i.photoUrl || "",
     }));
 
@@ -32,6 +44,7 @@ export async function getMaintenance(idResidence: string) {
       depuis: i.signaleLe,
       prestataire: i.prestataire,
       statut: i.statut,
+      batiment: batimentOf(i),
       photoUrl: i.photoUrl || "",
     }));
 
@@ -44,6 +57,7 @@ export async function getMaintenance(idResidence: string) {
       clotureLe: i.clotureLe || "Récemment",
       prestataire: i.prestataire,
       cout: i.cout,
+      batiment: batimentOf(i),
       photoUrl: i.photoUrl || "",
     }));
 
@@ -54,26 +68,70 @@ export async function getMaintenance(idResidence: string) {
   };
 }
 
+// The building an incident is filed under: always the sub-admin's own; for an admin, the one
+// they picked (checked against the residence) or none for common areas.
+async function resolveBatiment(scope: StaffScope, requested?: string | null): Promise<string | null> {
+  if (scope.role === "sub_admin") return scope.idBatiment!;
+  if (!requested) return null;
+  const ok = await Batiment.exists({ _id: requested, idResidence: scope.idResidence });
+  if (!ok) throw new AppError(404, "Bâtiment introuvable dans cette résidence");
+  return requested;
+}
+
+function announce(idResidence: string, idBatiment: string | null, incident: IncidentDocument) {
+  const isAlerte = incident.priorite === "Haute";
+  const titre = isAlerte ? `🚨 [Maintenance Urgente] ${incident.titre}` : `🔧 [Maintenance] ${incident.titre}`;
+  const detail = `${incident.lieu} · Priorité: ${incident.priorite}${incident.prestataire && incident.prestataire !== "À désigner" ? ` · Prestataire: ${incident.prestataire}` : ""}`;
+
+  broadcastNotification(
+    idResidence,
+    {
+      id: String(incident._id),
+      titre,
+      detail,
+      isAlerte,
+      niveau: isAlerte ? "critique" : incident.priorite === "Moyenne" ? "attention" : "info",
+      audience: idBatiment ? "Résidents du bâtiment" : "Tous les résidents",
+      canaux: ["Application"],
+      date: incident.signaleLe,
+      idResidence,
+      webUrl: "/dashboard/maintenance",
+      mobileRoute: "/notifications",
+      kind: "maintenance",
+    },
+    idBatiment,
+  );
+
+  void dispatchMobilePushForResidence(
+    idResidence,
+    { id: String(incident._id), titre, detail, isAlerte, kind: "maintenance", route: "/notifications" },
+    { idBatiment },
+  );
+}
+
 export async function createIncident(
-  idResidence: string,
+  scope: StaffScope,
   input: {
     titre: string;
     description?: string;
     lieu: string;
     signalePar: string;
-    priorite: "Haute" | "Moyenne" | "Basse";
+    priorite: Priorite;
     prestataire?: string;
     isPanneEquipement?: boolean;
     equipement?: string;
     cout?: number;
-    statut?: "Nouveau" | "En cours" | "Résolu" | "Planifié";
+    statut?: Statut;
     photoUrl?: string;
     clotureLe?: string;
+    idBatiment?: string | null;
   },
 ) {
-  const now = new Date().toLocaleDateString("fr-FR");
+  const idBatiment = await resolveBatiment(scope, input.idBatiment);
+  const now = today();
   const incident = await Incident.create({
-    idResidence,
+    idResidence: scope.idResidence,
+    idBatiment,
     titre: input.titre,
     description: input.description || "",
     lieu: input.lieu,
@@ -88,67 +146,65 @@ export async function createIncident(
     photoUrl: input.photoUrl || "",
     clotureLe: input.clotureLe || (input.statut === "Résolu" ? now : undefined),
   });
-  const isAlerte = input.priorite === "Haute";
-  const notifTitle = isAlerte ? `🚨 [Maintenance Urgente] ${input.titre}` : `🔧 [Maintenance] ${input.titre}`;
-  const notifDetail = `${input.lieu} · Priorité: ${input.priorite}${input.prestataire && input.prestataire !== "À désigner" ? ` · Prestataire: ${input.prestataire}` : ""}`;
-
-  // 1. In-app real-time Socket.IO notification (Web & open mobile app)
-  broadcastNotification(String(idResidence), {
-    id: String(incident._id),
-    titre: notifTitle,
-    detail: notifDetail,
-    isAlerte,
-    niveau: isAlerte ? "critique" : input.priorite === "Moyenne" ? "attention" : "info",
-    audience: "Tous les résidents",
-    canaux: ["Application"],
-    date: now,
-    idResidence: String(idResidence),
-    webUrl: "/dashboard/maintenance",
-    mobileRoute: "/notifications",
-    kind: "maintenance",
-  });
-
-  // 2. Mobile push notification out of the application (Lock screen & Notification center)
-  void dispatchMobilePushForResidence(String(idResidence), {
-    id: String(incident._id),
-    titre: notifTitle,
-    detail: notifDetail,
-    isAlerte,
-    kind: "maintenance",
-    route: "/notifications",
-  });
-
+  announce(scope.idResidence, idBatiment, incident);
   return incident.toJSON();
 }
 
-export async function updateIncidentStatut(idResidence: string, incidentId: string, statut: "Nouveau" | "En cours" | "Résolu" | "Planifié") {
-  const incident = await Incident.findOne({ _id: incidentId, idResidence });
+async function findEditable(scope: StaffScope, incidentId: string): Promise<IncidentDocument> {
+  const incident = await Incident.findOne({ _id: incidentId, idResidence: scope.idResidence });
   if (!incident) throw new AppError(404, "Incident introuvable");
+  assertCanEditRecord(scope, incident.idBatiment);
+  return incident;
+}
 
+// A resident who reported the incident hears about every status change.
+async function notifyReporter(incident: IncidentDocument, previous: Statut) {
+  if (!incident.idUser || incident.statut === previous) return;
+  const label: Record<Statut, string> = {
+    Nouveau: "a été enregistré",
+    Planifié: "est planifié",
+    "En cours": "est en cours de traitement",
+    Résolu: "est résolu",
+  };
+  void dispatchMobilePushForResidence(
+    String(incident.idResidence),
+    {
+      id: String(incident._id),
+      titre: `🔧 Votre signalement « ${incident.titre} »`,
+      detail: `Votre signalement ${label[incident.statut]}.`,
+      kind: "maintenance",
+      route: "/signalements",
+    },
+    { userIds: [String(incident.idUser)] },
+  );
+}
+
+export async function updateIncidentStatut(scope: StaffScope, incidentId: string, statut: Statut) {
+  const incident = await findEditable(scope, incidentId);
+  const previous = incident.statut;
   incident.statut = statut;
-  if (statut === "Résolu") {
-    incident.clotureLe = new Date().toLocaleDateString("fr-FR");
-  }
+  if (statut === "Résolu" && !incident.clotureLe) incident.clotureLe = today();
   await incident.save();
+  await notifyReporter(incident, previous);
   return incident.toJSON();
 }
 
 export async function updateIncident(
-  idResidence: string,
+  scope: StaffScope,
   incidentId: string,
   input: Partial<{
     titre: string;
     description: string;
     lieu: string;
-    priorite: "Haute" | "Moyenne" | "Basse";
+    priorite: Priorite;
     prestataire: string;
-    statut: "Nouveau" | "En cours" | "Résolu" | "Planifié";
+    statut: Statut;
     cout: number;
     photoUrl: string;
   }>,
 ) {
-  const incident = await Incident.findOne({ _id: incidentId, idResidence });
-  if (!incident) throw new AppError(404, "Incident introuvable");
+  const incident = await findEditable(scope, incidentId);
+  const previous = incident.statut;
   if (input.titre !== undefined) incident.titre = input.titre;
   if (input.description !== undefined) incident.description = input.description;
   if (input.lieu !== undefined) incident.lieu = input.lieu;
@@ -158,16 +214,80 @@ export async function updateIncident(
   if (input.photoUrl !== undefined) incident.photoUrl = input.photoUrl;
   if (input.statut !== undefined) {
     incident.statut = input.statut;
-    if (input.statut === "Résolu" && !incident.clotureLe) {
-      incident.clotureLe = new Date().toLocaleDateString("fr-FR");
-    }
+    if (input.statut === "Résolu" && !incident.clotureLe) incident.clotureLe = today();
   }
   await incident.save();
+  await notifyReporter(incident, previous);
   return incident.toJSON();
 }
 
-export async function deleteIncident(idResidence: string, incidentId: string) {
-  const incident = await Incident.findOneAndDelete({ _id: incidentId, idResidence });
-  if (!incident) throw new AppError(404, "Incident introuvable");
+export async function deleteIncident(scope: StaffScope, incidentId: string) {
+  const incident = await findEditable(scope, incidentId);
+  await incident.deleteOne();
   return { ok: true };
+}
+
+// ----------------------------------------------------------------------------------------
+// Residents (mobile app)
+// ----------------------------------------------------------------------------------------
+
+export async function reportIncidentAsResident(
+  userId: string,
+  input: { titre: string; description?: string; lieu?: string; priorite?: Priorite; photoUrl?: string; partiesCommunes?: boolean },
+) {
+  const user = await User.findById(userId);
+  if (!user || !user.idResidence) throw new AppError(403, "Aucune résidence attribuée");
+  const batiment = user.idBatiment ? await Batiment.findById(user.idBatiment) : null;
+
+  const idBatiment = input.partiesCommunes ? null : user.idBatiment ?? null;
+  const incident = await Incident.create({
+    idResidence: user.idResidence,
+    idBatiment,
+    idUser: user._id,
+    titre: input.titre,
+    description: input.description || "",
+    lieu: input.lieu || (batiment ? `Bâtiment ${batiment.nom}` : "Résidence"),
+    signalePar: `${user.prenom} ${user.nom} (résident)`,
+    signaleLe: today(),
+    priorite: input.priorite || "Moyenne",
+    statut: "Nouveau",
+    photoUrl: input.photoUrl || "",
+  });
+
+  // Staff only: other residents are informed once the syndic acts on it.
+  notifyStaff(String(user.idResidence), {
+    id: String(incident._id),
+    titre: `📝 Nouveau signalement : ${incident.titre}`,
+    detail: `${incident.lieu} · par ${user.prenom} ${user.nom}`,
+    isAlerte: incident.priorite === "Haute",
+    niveau: incident.priorite === "Haute" ? "critique" : "attention",
+    audience: "Équipe de gestion",
+    canaux: ["Application"],
+    date: incident.signaleLe,
+    idResidence: String(user.idResidence),
+    webUrl: "/dashboard/maintenance",
+    mobileRoute: "/notifications",
+    kind: "maintenance",
+  });
+
+  return residentIncidentJson(incident);
+}
+
+function residentIncidentJson(i: IncidentDocument) {
+  return {
+    id: String(i._id),
+    titre: i.titre,
+    description: i.description,
+    lieu: i.lieu,
+    priorite: i.priorite,
+    statut: i.statut,
+    signaleLe: i.signaleLe,
+    clotureLe: i.clotureLe ?? null,
+    createdAt: i.createdAt?.toISOString(),
+  };
+}
+
+export async function incidentsOfResident(userId: string) {
+  const incidents = await Incident.find({ idUser: new mongoose.Types.ObjectId(userId) }).sort({ createdAt: -1 }).limit(100);
+  return incidents.map(residentIncidentJson);
 }

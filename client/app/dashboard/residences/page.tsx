@@ -36,6 +36,7 @@ import {
   deleteBatiment,
   etageLabel,
   getMonEspace,
+  resetAdminPassword,
   updateAccount,
   updateBatiment,
   updateResidence,
@@ -44,7 +45,7 @@ import {
   type Responsable,
 } from "@/lib/residences-api";
 import { ROLE_LABELS } from "@/lib/roles";
-import { ModalActions, PasswordField, SelectField, formText, useSubmit } from "../forms";
+import { ModalActions, OneTimeCredentials, SelectField, formText, useSubmit } from "../forms";
 import { useSession } from "../session";
 import {
   ActionGroup,
@@ -1014,9 +1015,11 @@ export default function ResidencesPage() {
       )}
 
       <ConfirmModal
+        key={deletingItem?.id ?? "none"}
         open={Boolean(deletingItem)}
         title="Confirmer la suppression"
-        message={deletingItem?.type === "batiment" ? tText(`Êtes-vous sûr de vouloir supprimer le bâtiment « ${deletingItem.name} » ? Cette action est irréversible.`) : tText(`Êtes-vous sûr de vouloir supprimer « ${deletingItem?.name} » ? Cette action est irréversible.`)}
+        message={deletingItem?.type === "batiment" ? tText(`Les appartements, les résidents (et leurs comptes), les charges, les incidents et les annonces du bâtiment « ${deletingItem.name} » seront supprimés définitivement. Cette action est irréversible.`) : tText(`Êtes-vous sûr de vouloir supprimer « ${deletingItem?.name} » ? Cette action est irréversible.`)}
+        confirmText={deletingItem?.type === "batiment" ? deletingItem.name : undefined}
         confirmLabel="Supprimer"
         onConfirm={async () => {
           if (!deletingItem || !residence) return;
@@ -1172,7 +1175,9 @@ function SubAdminModal({
   const { submitting, error, run } = useSubmit();
   const defaultBatimentId = preselectedBatiment?.id || batiments.find((b) => !b.sousAdmin)?.id || batiments[0]?.id || "";
   const [selectedBatimentId, setSelectedBatimentId] = useState(defaultBatimentId);
-  const [password, setPassword] = useState("City@2026!Sec");
+  const [password, setPassword] = useState("");
+  const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const selectedBuilding = batiments.find((b) => b.id === selectedBatimentId);
 
@@ -1180,12 +1185,13 @@ function SubAdminModal({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (!selectedBatimentId) {
-      alert("Veuillez sélectionner un bâtiment.");
+      setLocalError(tText("Veuillez sélectionner un bâtiment."));
       return;
     }
+    setLocalError(null);
 
     void run(async () => {
-      await createAccount({
+      const temporaryPassword = await createAccount({
         role: "sub_admin",
         idBatiment: selectedBatimentId,
         prenom: formText(form, "prenom"),
@@ -1195,10 +1201,18 @@ function SubAdminModal({
         wilaya: formText(form, "wilaya"),
         daira: formText(form, "daira"),
         baladia: formText(form, "baladia"),
-        password: password || "City@2026!",
+        password: password.trim() || undefined,
       });
-      onCreated(formText(form, "email"));
+      setCreated({ email: formText(form, "email"), password: temporaryPassword });
     });
+  }
+
+  if (created) {
+    return (
+      <Modal title={tText("Compte créé")} description={tText("Transmettez ces identifiants à la personne de façon sécurisée.")} onClose={() => onCreated(created.email)}>
+        <OneTimeCredentials email={created.email} password={created.password} onDone={() => onCreated(created.email)} />
+      </Modal>
+    );
   }
 
   return (
@@ -1264,10 +1278,10 @@ function SubAdminModal({
         <PasswordGeneratorInput
           value={password}
           onChange={setPassword}
-          hint="Copiez ce mot de passe pour le transmettre directement au gestionnaire avec son identifiant."
+          hint="Laissez vide : un mot de passe à usage unique sera généré et affiché une seule fois. Il devra être changé à la première connexion."
         />
 
-        <FormError error={error} />
+        <FormError error={localError ? { message: localError, details: [] } : error} />
         <ModalActions submitting={submitting} label="Créer et affecter le sous-admin" onCancel={onClose} />
       </form>
     </Modal>
@@ -1344,6 +1358,8 @@ function EditGestionnaireModal({
   onUpdated: () => void;
 }) {
   const { submitting, error, run } = useSubmit();
+  const { tText } = useI18n();
+  const [resetTo, setResetTo] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1359,6 +1375,14 @@ function EditGestionnaireModal({
     });
   }
 
+  if (resetTo) {
+    return (
+      <Modal title={tText("Mot de passe réinitialisé")} description={tText("La personne a été déconnectée de toutes ses sessions.")} onClose={onClose}>
+        <OneTimeCredentials email={gestionnaire.email} password={resetTo} onDone={onClose} />
+      </Modal>
+    );
+  }
+
   return (
     <Modal title="Modifier le Gestionnaire" description={`Modification du compte de ${fullName(gestionnaire)}`} onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
@@ -1368,6 +1392,12 @@ function EditGestionnaireModal({
         </div>
         <Field label="Email" name="email" type="email" defaultValue={gestionnaire.email} required />
         <Field label="Téléphone" name="telephone" type="tel" defaultValue={gestionnaire.telephone} required />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3 text-sm">
+          <span className="text-stone-600">{tText("Mot de passe oublié ? Générez un nouveau mot de passe à usage unique.")}</span>
+          <button type="button" disabled={submitting} onClick={() => void run(async () => setResetTo(await resetAdminPassword(gestionnaire.id)))} className={button("secondary", "sm")}>
+            {tText("Réinitialiser")}
+          </button>
+        </div>
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer les modifications" onCancel={onClose} />
       </form>

@@ -1,25 +1,47 @@
 import mongoose from "mongoose";
 import { Appartement } from "../models/Appartement";
 import { Batiment } from "../models/Batiment";
-import { Charge } from "../models/Charge";
+import { Charge, type ChargeDocument } from "../models/Charge";
+import { ConfigResidence } from "../models/ConfigResidence";
 import { Depense } from "../models/Depense";
 import { User } from "../models/User";
 import { AppError } from "../utils/AppError";
+import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
 
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
+const oid = (id: string) => new mongoose.Types.ObjectId(id);
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+// "2026-11" → "novembre 2026"
+export function periodeLabel(periode: string): string {
+  const [y, m] = periode.split("-").map(Number);
+  return `${MOIS[(m ?? 1) - 1]} ${y}`;
+}
+
+const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+// Charges of a sub-admin are limited to their building.
+function chargeScope(idResidence: string, idBatiment?: string): Record<string, unknown> {
+  const filter: Record<string, unknown> = { idResidence: oid(idResidence) };
+  if (idBatiment) filter.idBatiment = oid(idBatiment);
+  return filter;
+}
 
 export async function getFinances(idResidence: string, idBatiment?: string) {
-  const resId = new mongoose.Types.ObjectId(idResidence);
-
-  const chargeFilter: Record<string, unknown> = { idResidence: resId };
-  if (idBatiment) {
-    chargeFilter.idBatiment = new mongoose.Types.ObjectId(idBatiment);
-  }
-
   const [charges, allDepenses] = await Promise.all([
-    Charge.find(chargeFilter).sort({ createdAt: -1 }),
-    Depense.find({ idResidence: resId }).sort({ createdAt: -1 }),
+    Charge.find(chargeScope(idResidence, idBatiment)).sort({ createdAt: -1 }),
+    Depense.find({ idResidence: oid(idResidence) }).sort({ createdAt: -1 }),
   ]);
+
+  // Arrears per flat = number of its unpaid months (computed, not stored on one row).
+  const unpaidMonthsByFlat = new Map<string, number>();
+  for (const c of charges) {
+    if (c.statut === "impaye" && c.idAppartement) {
+      const key = String(c.idAppartement);
+      unpaidMonthsByFlat.set(key, (unpaidMonthsByFlat.get(key) ?? 0) + 1);
+    }
+  }
 
   const impayes = charges
     .filter((c) => c.statut === "impaye")
@@ -28,9 +50,13 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
       logement: c.logement,
       resident: c.resident,
       telephone: c.telephone,
-      moisImpayes: c.moisImpayes,
+      periode: c.periode ?? null,
+      lignes: c.lignes ?? [],
+      moisImpayes: c.idAppartement ? unpaidMonthsByFlat.get(String(c.idAppartement)) ?? 1 : c.moisImpayes,
       dernierReglement: c.dernierReglement,
       totalDu: c.totalDu,
+      idUser: c.idUser ? String(c.idUser) : null,
+      createdAt: c.createdAt?.toISOString(),
     }));
 
   const paiements = charges
@@ -42,6 +68,7 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
       logement: c.logement,
       resident: c.resident,
       telephone: c.telephone,
+      periode: c.periode ?? null,
       mode: c.modePaiement ?? "Espèces",
       reference: c.reference ?? `REF-${String(c._id).slice(-6)}`,
       montant: c.totalDu,
@@ -81,19 +108,15 @@ export async function encaisser(
   input: { modePaiement?: string; reference?: string; encaissePar?: string },
   idBatiment?: string,
 ) {
-  const query: Record<string, unknown> = { _id: chargeId, idResidence };
-  if (idBatiment) {
-    query.idBatiment = new mongoose.Types.ObjectId(idBatiment);
-  }
-
-  const charge = await Charge.findOne(query);
+  const charge = await Charge.findOne(trusted({ _id: oid(chargeId), ...chargeScope(idResidence, idBatiment) }));
   if (!charge) throw new AppError(404, "Charge introuvable ou en dehors de votre périmètre");
+  if (charge.statut === "paye") throw new AppError(409, "Cette charge est déjà réglée");
 
   charge.statut = "paye";
   charge.moisImpayes = 0;
   charge.datePaiement = new Date();
-  charge.modePaiement = input.modePaiement ?? "Espèces";
-  charge.reference = input.reference ?? `ENC-${Date.now().toString().slice(-6)}`;
+  charge.modePaiement = input.modePaiement || "Espèces";
+  charge.reference = input.reference || `ENC-${Date.now().toString().slice(-6)}`;
   charge.dernierReglement = new Date().toLocaleDateString("fr-FR");
   if (input.encaissePar) charge.encaissePar = input.encaissePar;
   await charge.save();
@@ -101,16 +124,38 @@ export async function encaisser(
   return charge.toJSON();
 }
 
+// Manual payment entry. When a flat is given, the payment is linked to it and its owner.
 export async function createPaiement(
   idResidence: string,
-  input: { logement: string; resident: string; telephone: string; montant: number; modePaiement: string; reference?: string; idBatiment?: string; encaissePar?: string },
+  input: {
+    logement: string;
+    resident: string;
+    telephone?: string;
+    montant: number;
+    modePaiement: string;
+    reference?: string;
+    idAppartement?: string;
+    encaissePar?: string;
+  },
+  idBatiment?: string,
 ) {
+  let link: { idBatiment?: mongoose.Types.ObjectId; idAppartement?: mongoose.Types.ObjectId; idUser?: mongoose.Types.ObjectId | null } = {};
+  if (input.idAppartement) {
+    const flat = await Appartement.findById(input.idAppartement);
+    const batiment = flat ? await Batiment.findOne({ _id: flat.idBatiment, idResidence: oid(idResidence) }) : null;
+    if (!flat || !batiment) throw new AppError(404, "Appartement introuvable dans cette résidence");
+    if (idBatiment && String(batiment._id) !== idBatiment) throw new AppError(403, "Cet appartement n'est pas dans votre bâtiment");
+    link = { idBatiment: batiment._id, idAppartement: flat._id, idUser: flat.idProprietaire ?? null };
+  } else if (idBatiment) {
+    link = { idBatiment: oid(idBatiment) };
+  }
+
   const charge = await Charge.create({
     idResidence,
-    idBatiment: input.idBatiment ? new mongoose.Types.ObjectId(input.idBatiment) : undefined,
+    ...link,
     logement: input.logement,
     resident: input.resident,
-    telephone: input.telephone,
+    telephone: input.telephone ?? "",
     moisImpayes: 0,
     totalDu: input.montant,
     statut: "paye",
@@ -129,7 +174,7 @@ export async function createDepense(
     categorie: string;
     fournisseur: string;
     service?: string;
-    description: string;
+    description?: string;
     montant: number;
     statut: "Payée" | "À payer" | "En retard" | "En attente";
     echeance?: string;
@@ -144,7 +189,7 @@ export async function createDepense(
     categorie: input.categorie,
     fournisseur: input.fournisseur,
     service: input.service || "",
-    description: input.description,
+    description: input.description || "",
     montant: input.montant,
     statut: input.statut,
     echeance: input.echeance || now,
@@ -162,45 +207,82 @@ export async function payerFacture(idResidence: string, factureId: string) {
   return facture.toJSON();
 }
 
-export async function genererCharges(idResidence: string, moisNom: string, idBatiment?: string) {
-  const resId = new mongoose.Types.ObjectId(idResidence);
-  const batQuery: Record<string, unknown> = { idResidence: resId };
-  if (idBatiment) {
-    batQuery._id = new mongoose.Types.ObjectId(idBatiment);
+// Monthly call for funds. The amount comes from the residence's active charge types:
+// a type whose "Appliqué à" names a building applies to that building only, any other
+// value ("Tous les logements") applies to every flat. Idempotent per flat and month.
+export async function genererCharges(idResidence: string, periode: string, idBatiment?: string) {
+  const resId = oid(idResidence);
+  const config = await ConfigResidence.findOne({ idResidence: resId });
+  const types = (config?.typesCharges ?? []).filter((t) => t.actif && t.montantMensuel > 0);
+  if (types.length === 0) {
+    throw new AppError(400, "Aucun type de charge actif : configurez d'abord les charges mensuelles (Configuration & Types).");
   }
 
+  const batQuery: Record<string, unknown> = { idResidence: resId };
+  if (idBatiment) batQuery._id = oid(idBatiment);
   const batiments = await Batiment.find(batQuery);
-  const batimentIds = batiments.map((b) => b._id);
-  const appartements = await Appartement.find({ idBatiment: trusted({ $in: batimentIds }) });
-  const batimentMap = new Map(batiments.map((b) => [String(b._id), b.nom]));
+  const allBatiments = idBatiment ? await Batiment.find({ idResidence: resId }) : batiments;
+  const batimentNames = new Set(allBatiments.map((b) => normalize(b.nom)));
 
+  const appartements = await Appartement.find({ idBatiment: trusted({ $in: batiments.map((b) => b._id) }) });
   const ownerIds = appartements.flatMap((a) => (a.idProprietaire ? [a.idProprietaire] : []));
   const owners = ownerIds.length ? await User.find({ _id: trusted({ $in: ownerIds }) }) : [];
-  const ownerMap = new Map(owners.map((u) => [String(u._id), u]));
+  const ownerById = new Map(owners.map((u) => [String(u._id), u]));
+  const batimentById = new Map(batiments.map((b) => [String(b._id), b]));
 
-  let count = 0;
+  let created = 0;
+  let skipped = 0;
+  let sansProprietaire = 0;
+
   for (const apt of appartements) {
-    const batNom = batimentMap.get(String(apt.idBatiment)) ?? "Bloc A";
-    const owner = apt.idProprietaire ? ownerMap.get(String(apt.idProprietaire)) : null;
-    const residentName = owner ? `${owner.prenom} ${owner.nom}` : `Résident ${apt.nom}`;
-    const tel = owner ? owner.telephone : "0550123456";
+    const owner = apt.idProprietaire ? ownerById.get(String(apt.idProprietaire)) : undefined;
+    // Nobody to bill: no invented names or phone numbers.
+    if (!owner) {
+      sansProprietaire++;
+      continue;
+    }
+    const batiment = batimentById.get(String(apt.idBatiment))!;
+    const lignes = types
+      .filter((t) => {
+        const target = normalize(t.appliqueA);
+        return !batimentNames.has(target) || target === normalize(batiment.nom);
+      })
+      .map((t) => ({ nom: t.nom, montant: t.montantMensuel }));
+    const totalDu = lignes.reduce((sum, l) => sum + l.montant, 0);
+    if (totalDu <= 0) continue;
 
-    await Charge.create({
-      idResidence: resId,
-      idBatiment: apt.idBatiment,
-      idAppartement: apt._id,
-      logement: `Logement ${apt.nom} (${batNom})`,
-      resident: residentName,
-      telephone: tel,
-      moisImpayes: 1,
-      totalDu: 3500,
-      dernierReglement: moisNom,
-      statut: "impaye",
-    });
-    count++;
+    try {
+      const res = await Charge.updateOne(
+        { idAppartement: apt._id, periode },
+        {
+          $setOnInsert: {
+            idResidence: resId,
+            idBatiment: apt.idBatiment,
+            idAppartement: apt._id,
+            idUser: owner._id,
+            periode,
+            lignes,
+            logement: `Appt ${apt.nom} (${batiment.nom})`,
+            resident: `${owner.prenom} ${owner.nom}`,
+            telephone: owner.telephone,
+            moisImpayes: 1,
+            totalDu,
+            dernierReglement: "—",
+            statut: "impaye",
+          },
+        },
+        { upsert: true },
+      );
+      if (res.upsertedCount > 0) created++;
+      else skipped++;
+    } catch (err) {
+      // A concurrent generation created it first.
+      if (isDuplicateKeyError(err)) skipped++;
+      else throw err;
+    }
   }
 
-  return { generated: count };
+  return { generated: created, dejaExistants: skipped, sansProprietaire, periode, libelle: periodeLabel(periode) };
 }
 
 export async function updateDepense(
@@ -239,23 +321,30 @@ export async function deleteDepense(idResidence: string, id: string) {
   return { ok: true };
 }
 
+async function findScopedCharge(idResidence: string, id: string, idBatiment?: string): Promise<ChargeDocument> {
+  const charge = await Charge.findOne(trusted({ _id: oid(id), ...chargeScope(idResidence, idBatiment) }));
+  if (!charge) throw new AppError(404, "Charge introuvable ou en dehors de votre périmètre");
+  return charge;
+}
+
 export async function updateCharge(
   idResidence: string,
   id: string,
   input: Partial<{
     totalDu: number;
-    moisImpayes: number;
     statut: "impaye" | "paye";
     logement: string;
     resident: string;
     telephone: string;
   }>,
+  idBatiment?: string,
 ) {
-  const charge = await Charge.findOne({ _id: id, idResidence });
-  if (!charge) throw new AppError(404, "Charge introuvable");
+  const charge = await findScopedCharge(idResidence, id, idBatiment);
   if (input.totalDu !== undefined) charge.totalDu = input.totalDu;
-  if (input.moisImpayes !== undefined) charge.moisImpayes = input.moisImpayes;
-  if (input.statut !== undefined) charge.statut = input.statut;
+  if (input.statut !== undefined) {
+    charge.statut = input.statut;
+    if (input.statut === "paye" && !charge.datePaiement) charge.datePaiement = new Date();
+  }
   if (input.logement !== undefined) charge.logement = input.logement;
   if (input.resident !== undefined) charge.resident = input.resident;
   if (input.telephone !== undefined) charge.telephone = input.telephone;
@@ -263,8 +352,33 @@ export async function updateCharge(
   return charge.toJSON();
 }
 
-export async function deleteCharge(idResidence: string, id: string) {
-  const charge = await Charge.findOneAndDelete({ _id: id, idResidence });
-  if (!charge) throw new AppError(404, "Charge introuvable");
-  return { ok: true };
+export async function deleteCharge(idResidence: string, id: string, idBatiment?: string) {
+  const charge = await findScopedCharge(idResidence, id, idBatiment);
+  await charge.deleteOne();
+  return { ok: true, charge: charge.toJSON() };
+}
+
+// What a resident sees on the mobile app: their own dues and payments.
+export async function chargesForResident(userId: string) {
+  const user = await User.findById(userId);
+  if (!user) throw new AppError(404, "Résident introuvable");
+  const or: Record<string, unknown>[] = [{ idUser: user._id }];
+  if (user.idAppartement) or.push({ idAppartement: user.idAppartement, idUser: null });
+  const charges = await Charge.find(trusted({ idResidence: user.idResidence, $or: or })).sort({ periode: -1, createdAt: -1 }).limit(120);
+
+  const items = charges.map((c) => ({
+    id: String(c._id),
+    periode: c.periode ?? null,
+    libelle: c.periode ? `Charges de ${periodeLabel(c.periode)}` : "Paiement",
+    lignes: c.lignes ?? [],
+    montant: c.totalDu,
+    statut: c.statut,
+    datePaiement: c.datePaiement?.toISOString() ?? null,
+    modePaiement: c.modePaiement ?? null,
+    reference: c.reference ?? null,
+    createdAt: c.createdAt?.toISOString(),
+  }));
+  const totalDu = items.filter((i) => i.statut === "impaye").reduce((s, i) => s + i.montant, 0);
+  const totalPaye = items.filter((i) => i.statut === "paye").reduce((s, i) => s + i.montant, 0);
+  return { totalDu, totalPaye, charges: items };
 }

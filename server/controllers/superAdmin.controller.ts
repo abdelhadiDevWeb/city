@@ -11,7 +11,7 @@ export const create = asyncHandler(async (req, res) => {
 });
 
 export const update = asyncHandler(async (req, res) => {
-  const superAdmin = await superAdminService.updateSuperAdmin(req.params.id as string, req.body);
+  const superAdmin = await superAdminService.updateSuperAdmin(req.params.id as string, req.body, req.user?.sub);
   res.status(200).json({ ok: true, superAdmin });
 });
 

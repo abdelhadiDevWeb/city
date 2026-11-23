@@ -26,13 +26,14 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
   const { resident, toggleLike, addComment, deletePost } = useAppState();
   const [showComments, setShowComments] = useState(false);
   const [draft, setDraft] = useState('');
-  const [going, setGoing] = useState(false);
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.get() }] }));
 
   const isAnnonce = post.kind === 'annonce';
   const subtitle = post.author.role === 'syndic' ? `Syndic · ${residence}` : post.author.logement;
-  const isOwner = resident.id ? (post.author.id === resident.id || post.author.id === 'me') : (post.author.id === 'u-1' || post.author.id === 'me');
+  // The server says who may delete (author, or the residence's staff). Syndic announcements
+  // are managed from the web dashboard, not from the feed.
+  const isOwner = !isAnnonce && (post.canDelete ?? post.author.id === resident.id);
 
   function confirmDelete() {
     Alert.alert(
@@ -40,7 +41,13 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
       'Êtes-vous sûr de vouloir supprimer cette publication ? Cette action est irréversible.',
       [
         { text: 'Annuler', style: 'cancel' },
-        { text: 'Supprimer', style: 'destructive', onPress: () => deletePost(post.id) },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            deletePost(post.id).catch((err: unknown) => Alert.alert('Suppression impossible', err instanceof Error ? err.message : 'Réessayez plus tard.'));
+          },
+        },
       ]
     );
   }
@@ -53,8 +60,11 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
   function sendComment() {
     const text = draft.trim();
     if (!text) return;
-    addComment(post.id, text);
     setDraft('');
+    addComment(post.id, text).catch((err: unknown) => {
+      setDraft(text);
+      Alert.alert('Commentaire non envoyé', err instanceof Error ? err.message : 'Réessayez plus tard.');
+    });
   }
 
   return (
@@ -89,11 +99,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
           >
             <Icon name="trash" size={18} color={theme.danger} />
           </Pressable>
-        ) : (
-          <Pressable accessibilityLabel="Plus d’options" hitSlop={10}>
-            <Icon name="more" size={20} color={theme.textMuted} />
-          </Pressable>
-        )}
+        ) : null}
       </View>
 
       <Text style={[styles.body, { color: theme.text }]}>{post.text}</Text>
@@ -129,15 +135,10 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
               {post.event.date} · {post.event.lieu}
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setGoing((g) => !g)}
-            style={[styles.eventButton, going ? { backgroundColor: theme.successSoft } : { backgroundColor: theme.primary }]}>
-            <Text style={[styles.eventButtonText, { color: going ? theme.success : theme.onPrimary }]}>{going ? 'Inscrit ✓' : 'Je participe'}</Text>
-          </Pressable>
         </View>
       )}
 
+      {!isAnnonce && (
       <View style={[styles.stats, { borderColor: theme.border }]}>
         <View style={styles.statsLeft}>
           <View style={[styles.statsHeart, { backgroundColor: theme.brand }]}>
@@ -151,14 +152,19 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
           </Text>
         </Pressable>
       </View>
+      )}
 
       <View style={styles.actions}>
-        <Action label="J’aime" color={post.liked ? theme.danger : theme.textSecondary} onPress={like}>
-          <Animated.View style={heartStyle}>
-            <Icon name={post.liked ? 'heartFill' : 'heart'} size={19} color={post.liked ? theme.danger : theme.textSecondary} />
-          </Animated.View>
-        </Action>
-        <Action icon="comment" label="Commenter" color={showComments ? theme.brand : theme.textSecondary} onPress={() => setShowComments((s) => !s)} />
+        {!isAnnonce && (
+          <>
+            <Action label="J’aime" color={post.liked ? theme.danger : theme.textSecondary} onPress={like}>
+              <Animated.View style={heartStyle}>
+                <Icon name={post.liked ? 'heartFill' : 'heart'} size={19} color={post.liked ? theme.danger : theme.textSecondary} />
+              </Animated.View>
+            </Action>
+            <Action icon="comment" label="Commenter" color={showComments ? theme.brand : theme.textSecondary} onPress={() => setShowComments((s) => !s)} />
+          </>
+        )}
         <Action icon="share" label="Partager" color={theme.textSecondary} onPress={() => Share.share({ message: `${fullName(post.author)} : ${post.text}` }).catch(() => {})} />
       </View>
 

@@ -1,9 +1,10 @@
 import mongoose, { type Types } from "mongoose";
 import { AbonnementUser } from "../models/AbonnementUser";
 import { Admin, type IAdmin } from "../models/Admin";
+import { trustedFilter } from "../utils/mongo";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these values are built server-side.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 
 type StatusSubject = Pick<IAdmin, "role" | "idResidence"> & { _id: Types.ObjectId };
 

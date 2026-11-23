@@ -3,6 +3,8 @@ import { publicJson } from "./fields";
 
 export interface AnnonceDocument extends Document {
   idResidence: Types.ObjectId;
+  // Set when the announcement only concerns one building; null = whole residence.
+  idBatiment?: Types.ObjectId | null;
   titre: string;
   contenu: string;
   audience: string;
@@ -18,6 +20,7 @@ export interface AnnonceDocument extends Document {
 const annonceSchema = new Schema<AnnonceDocument>(
   {
     idResidence: { type: Schema.Types.ObjectId, ref: "Residence", required: true, index: true },
+    idBatiment: { type: Schema.Types.ObjectId, ref: "Batiment", default: null, index: true },
     titre: { type: String, required: true, trim: true },
     contenu: { type: String, required: true, trim: true },
     audience: { type: String, default: "Tous les résidents", trim: true },

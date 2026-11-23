@@ -5,6 +5,7 @@ import {
   CircleUser,
   CreditCard,
   FolderOpen,
+  History,
   LayoutDashboard,
   Megaphone,
   ScrollText,
@@ -27,6 +28,7 @@ const SUPER_ADMIN_NAV: NavItem[] = [
   { href: "/dashboard/statistiques", label: "Statistiques", icon: ChartLine },
   { href: "/dashboard/abonnements", label: "Gestion Abonnements", icon: CreditCard },
   { href: "/dashboard/rapports", label: "Rapports & Exports", icon: ChartColumn },
+  { href: "/dashboard/journal", label: "Journal d'activité", icon: History },
   { href: "/dashboard/profil", label: "Mon profil", icon: CircleUser },
 ];
 
@@ -42,12 +44,17 @@ const MANAGER_NAV: NavItem[] = [
   { href: "/dashboard/documents", label: "Documents & Contrats", icon: FolderOpen },
   { href: "/dashboard/rapports", label: "Rapports & Exports", icon: ChartColumn },
   { href: "/dashboard/configuration", label: "Configuration & Types", icon: SlidersHorizontal },
+  { href: "/dashboard/journal", label: "Journal d'activité", icon: History },
 ];
+
+// The activity log is for the residence's admin; sub-admins don't see it (the API agrees).
+const ADMIN_ONLY = new Set(["/dashboard/journal"]);
 
 const ALWAYS_ALLOWED = ["/dashboard/profil"];
 
 export function navFor(role: Role): NavItem[] {
-  return role === "super_admin" ? SUPER_ADMIN_NAV : MANAGER_NAV;
+  if (role === "super_admin") return SUPER_ADMIN_NAV;
+  return role === "sub_admin" ? MANAGER_NAV.filter((item) => !ADMIN_ONLY.has(item.href)) : MANAGER_NAV;
 }
 
 export function isActive(pathname: string, href: string): boolean {

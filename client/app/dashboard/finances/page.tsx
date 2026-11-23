@@ -94,6 +94,7 @@ export default function FinancesPage() {
   const [addingDepense, setAddingDepense] = useState(false);
   const [addingFacture, setAddingFacture] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [periode, setPeriode] = useState(() => new Date().toISOString().slice(0, 7));
   const [editingCharge, setEditingCharge] = useState<Impaye | null>(null);
   const [editingDepense, setEditingDepense] = useState<Depense | null>(null);
   const [editingFacture, setEditingFacture] = useState<Facture | null>(null);
@@ -179,7 +180,7 @@ export default function FinancesPage() {
     { id: "journal", label: t.finances?.tabs?.journal || "Journal des Paiements", icon: NotebookText, count: paiements.length },
     { id: "depenses", label: t.finances?.tabs?.depenses || "Dépenses Résidence", icon: ArrowDownRight, count: depenses.length },
     { id: "factures", label: t.finances?.tabs?.factures || "Factures Services & Sonelgaz", icon: FileText, count: factures.length },
-    { id: "budget", label: t.finances?.tabs?.budget || "Budget & Bilan Annuel", icon: Scale },
+    { id: "budget", label: "Bilan par catégorie", icon: Scale },
   ];
 
   async function handleEncaisser(charge: Impaye, modePaiement: string) {
@@ -206,8 +207,11 @@ export default function FinancesPage() {
   async function handleGenererCharges() {
     setGenerating(true);
     try {
-      const res = await genererCharges("Octobre 2026");
-      notify(`Charges générées avec succès (${res.generated} créances).`);
+      const res = await genererCharges(periode);
+      const parts = [`${res.generated} appel(s) de charges créé(s) pour ${res.libelle}`];
+      if (res.dejaExistants) parts.push(`${res.dejaExistants} déjà existant(s), non dupliqué(s)`);
+      if (res.sansProprietaire) parts.push(`${res.sansProprietaire} appartement(s) sans propriétaire ignoré(s)`);
+      notify(`${parts.join(" · ")}.`);
       setVersion((v) => v + 1);
     } catch (err) {
       notify(describeError(err).message);
@@ -216,80 +220,26 @@ export default function FinancesPage() {
     }
   }
 
-  const budgetItems = [
-    {
-      id: "b1",
-      poste: "Électricité Parties Communes & Éclairage (Sonelgaz)",
-      categorie: "Fluides & Énergie",
-      budgetVote: 360000,
-      depenseReelle: Math.round(totalDepenses * 0.22) || 280000,
-      previsionnelN1: 390000,
-      justification: "Ajustement tarifaire Sonelgaz et passage 100% éclairage LED détecteurs",
-    },
-    {
-      id: "b2",
-      poste: "Distribution d'Eau & Surpresseur (SEAAL)",
-      categorie: "Fluides & Énergie",
-      budgetVote: 140000,
-      depenseReelle: Math.round(totalDepenses * 0.09) || 115000,
-      previsionnelN1: 150000,
-      justification: "Nettoyage annuel et désinfection de la bâche à eau de réserve",
-    },
-    {
-      id: "b3",
-      poste: "Maintenance & Dépannage Ascenseurs (Contrat Pro)",
-      categorie: "Contrats Techniques",
-      budgetVote: 480000,
-      depenseReelle: Math.round(totalDepenses * 0.32) || 480000,
-      previsionnelN1: 520000,
-      justification: "Visites préventives bimensuelles et astreinte dépannage prioritaire",
-    },
-    {
-      id: "b4",
-      poste: "Nettoyage des Paliers, Halls & Sortie Poubelles",
-      categorie: "Hygiène & Salubrité",
-      budgetVote: 320000,
-      depenseReelle: Math.round(totalDepenses * 0.18) || 270000,
-      previsionnelN1: 340000,
-      justification: "Fourniture produits désinfectants et prestation hebdomadaire 3x/semaine",
-    },
-    {
-      id: "b5",
-      poste: "Gardiennage, Contrôle d'Accès & Interphonie",
-      categorie: "Sécurité Résidence",
-      budgetVote: 420000,
-      depenseReelle: Math.round(totalDepenses * 0.12) || 350000,
-      previsionnelN1: 440000,
-      justification: "Maintenance caméras CCTV et badges magnétiques d'accès",
-    },
-    {
-      id: "b6",
-      poste: "Travaux d'Entretien Courant & Serrurerie",
-      categorie: "Maintenance & Travaux",
-      budgetVote: 200000,
-      depenseReelle: Math.round(totalDepenses * 0.05) || 120000,
-      previsionnelN1: 220000,
-      justification: "Remplacement ferme-portes et retouches de peinture halls",
-    },
-    {
-      id: "b7",
-      poste: "Assurance Multirisque Immeuble & Responsabilité Civile",
-      categorie: "Assurances & Légal",
-      budgetVote: 180000,
-      depenseReelle: 180000,
-      previsionnelN1: 190000,
-      justification: "Couverture dégât des eaux, bris de glaces et tempête",
-    },
-    {
-      id: "b8",
-      poste: "Gestion Administrative & Plateforme City Syndic",
-      categorie: "Administration & SaaS",
-      budgetVote: 150000,
-      depenseReelle: 150000,
-      previsionnelN1: 160000,
-      justification: "Abonnement City Syndic Pro, SMS alertes et convocations AG",
-    },
-  ];
+  // Real breakdown of the recorded expenses and invoices by category. Field names are kept for
+  // the table below: budgetVote = committed, depenseReelle = paid, previsionnelN1 = overdue.
+  const budgetItems = Object.values(
+    [
+      ...depenses.map((d) => ({ categorie: d.categorie || "Divers", fournisseur: d.fournisseur, montant: d.montant, statut: d.statut })),
+      ...factures.map((f) => ({ categorie: f.service || "Factures fournisseurs", fournisseur: f.fournisseur, montant: f.montant, statut: f.statut })),
+    ].reduce<Record<string, { id: string; poste: string; categorie: string; budgetVote: number; depenseReelle: number; previsionnelN1: number; fournisseurs: Set<string> }>>(
+      (acc, op) => {
+        const row = (acc[op.categorie] ??= { id: op.categorie, poste: op.categorie, categorie: op.categorie, budgetVote: 0, depenseReelle: 0, previsionnelN1: 0, fournisseurs: new Set() });
+        row.budgetVote += op.montant;
+        if (op.statut === "Payée") row.depenseReelle += op.montant;
+        if (op.statut === "En retard") row.previsionnelN1 += op.montant;
+        row.fournisseurs.add(op.fournisseur);
+        return acc;
+      },
+      {},
+    ),
+  )
+    .map((r) => ({ ...r, justification: [...r.fournisseurs].slice(0, 4).join(", ") }))
+    .sort((a, b) => b.budgetVote - a.budgetVote);
 
   const totalBudgetVote = sum(budgetItems.map((b) => b.budgetVote));
   const totalDepenseReelleBudget = sum(budgetItems.map((b) => b.depenseReelle));
@@ -336,14 +286,14 @@ export default function FinancesPage() {
       const rows = budgetItems.map((b) => ({
         "Poste de charge": b.poste,
         Catégorie: b.categorie,
-        "Budget Voté N (DZD)": b.budgetVote,
-        "Réalisé N (DZD)": b.depenseReelle,
-        "Écart (DZD)": b.budgetVote - b.depenseReelle,
-        "Prévisionnel N+1 (DZD)": b.previsionnelN1,
-        "Justification AG": b.justification,
+        "Engagé (DZD)": b.budgetVote,
+        "Payé (DZD)": b.depenseReelle,
+        "Reste à payer (DZD)": b.budgetVote - b.depenseReelle,
+        "En retard (DZD)": b.previsionnelN1,
+        Fournisseurs: b.justification,
       }));
-      downloadCsv(rows, `budget-bilan-annuel-${startDate}_${endDate}.csv`);
-      notify("Export CSV du budget prévisionnel et bilan annuel généré.");
+      downloadCsv(rows, `depenses-par-categorie-${startDate}_${endDate}.csv`);
+      notify("Export CSV des dépenses par catégorie généré.");
     } else {
       const rows = filteredFactures.map((f) => ({
         Fournisseur: f.fournisseur,
@@ -534,9 +484,16 @@ export default function FinancesPage() {
               </button>
             ) : (
               <>
+                <input
+                  type="month"
+                  value={periode}
+                  onChange={(e) => setPeriode(e.target.value)}
+                  aria-label={tText("Mois de l'appel de charges")}
+                  className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink shadow-sm"
+                />
                 <button
                   type="button"
-                  disabled={generating}
+                  disabled={generating || !periode}
                   onClick={() => void handleGenererCharges()}
                   className={button("secondary")}
                 >
@@ -717,18 +674,18 @@ export default function FinancesPage() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Budget Voté N</span>
+                    <span>Total engagé</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                       <Scale className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalBudgetVote)}</p>
-                  <p className="mt-1 text-xs text-stone-500">Approuvé en Assemblée Générale</p>
+                  <p className="mt-1 text-xs text-stone-500">Dépenses et factures enregistrées</p>
                 </div>
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Réalisé à date N</span>
+                    <span>Payé</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-brand">
                       <ArrowDownRight className="h-3.5 w-3.5" />
                     </span>
@@ -742,7 +699,7 @@ export default function FinancesPage() {
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Écart Budgétaire Net</span>
+                    <span>Reste à payer</span>
                     <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${ecartGlobal >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}>
                       {ecartGlobal >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
                     </span>
@@ -751,20 +708,20 @@ export default function FinancesPage() {
                     {ecartGlobal >= 0 ? `+${formatDZD(ecartGlobal)}` : formatDZD(ecartGlobal)}
                   </p>
                   <p className="mt-1 text-xs text-stone-500 font-semibold">
-                    {ecartGlobal >= 0 ? "Économie budgétaire constatée" : "Dépassement de budget à justifier"}
+                    Montant restant à régler aux fournisseurs
                   </p>
                 </div>
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Prévisionnel N+1</span>
+                    <span>En retard</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                       <CalendarDays className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalPrevisionnelN1)}</p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Proposé à la prochaine AG (+{Math.round(((totalPrevisionnelN1 - totalBudgetVote) / totalBudgetVote) * 100)}%)
+                    Montants dont l&apos;échéance est dépassée
                   </p>
                 </div>
               </div>
@@ -773,8 +730,8 @@ export default function FinancesPage() {
               <div className={`${card} overflow-hidden`}>
                 <div className="flex flex-col gap-2 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-ink">Tableau Comparatif : Budget Voté N vs Réalisé N vs Prévisionnel N+1</h2>
-                    <p className="text-xs text-stone-500">Ventilation par poste de charges selon les normes de gestion de copropriété</p>
+                    <h2 className="text-base font-bold text-ink">Dépenses par catégorie : engagé, payé, en retard</h2>
+                    <p className="text-xs text-stone-500">Calculé à partir des dépenses et factures enregistrées</p>
                   </div>
                   <button
                     type="button"
@@ -790,14 +747,14 @@ export default function FinancesPage() {
                   <table className="w-full text-start text-xs">
                     <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
                       <tr>
-                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Poste de charge</th>
                         <th className="px-4 py-3 font-bold uppercase tracking-wider">Catégorie</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Voté N</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Réalisé N</th>
-                        <th className="px-4 py-3 text-center font-bold uppercase tracking-wider">Conso (%)</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Écart (DZD)</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Prévisionnel N+1</th>
-                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Justification & Motivation</th>
+                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Catégorie</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Engagé</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Payé</th>
+                        <th className="px-4 py-3 text-center font-bold uppercase tracking-wider">Payé (%)</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Reste (DZD)</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">En retard</th>
+                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Fournisseurs</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
@@ -828,7 +785,7 @@ export default function FinancesPage() {
                     </tbody>
                     <tfoot className="border-t-2 border-stone-200 bg-stone-100/70 font-bold text-ink">
                       <tr>
-                        <td className="px-4 py-3 font-extrabold uppercase" colSpan={2}>{tText("Total Général Budgétaire")}</td>
+                        <td className="px-4 py-3 font-extrabold uppercase" colSpan={2}>{tText("Total")}</td>
                         <td className="px-4 py-3 text-end font-mono text-sm">{formatDZD(totalBudgetVote)}</td>
                         <td className="px-4 py-3 text-end font-mono text-sm">{formatDZD(totalDepenseReelleBudget)}</td>
                         <td className="px-4 py-3 text-center text-sm font-extrabold">{tauxConsoGlobal}%</td>

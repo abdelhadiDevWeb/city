@@ -1,5 +1,4 @@
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +10,6 @@ import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatDZD, fullName } from '@/utils/format';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const COVER_BARS = [40, 70, 52, 96, 60, 84, 46, 110, 66, 90, 54, 76];
 
 function InfoRow({ icon, label, value, last }: { icon: IconName; label: string; value: string; last?: boolean }) {
@@ -52,20 +50,8 @@ function LinkRow({ icon, label, href, badge, last }: { icon: IconName; label: st
 export default function ProfileScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { resident, souscription, posts, unreadCount, signOut } = useAppState();
-
-  const { abonnement } = souscription;
-  const [subStats] = useState(() => {
-    const start = new Date(souscription.debut).getTime();
-    const end = new Date(souscription.fin).getTime();
-    const now = Date.now();
-    const elapsed = Math.min(Math.max((now - start) / (end - start), 0), 1);
-    const daysLeft = Math.max(Math.ceil((end - now) / DAY_MS), 0);
-    const active = now >= start && now < end;
-    const isPending = now < start;
-    return { elapsed, daysLeft, active, isPending };
-  });
-  const { elapsed, daysLeft, active, isPending } = subStats;
+  const { resident, dues, posts, unreadCount, signOut } = useAppState();
+  const aJour = dues.totalDu === 0;
 
   const myPosts = posts.filter((p) => p.author.id === resident.id);
   const likesReceived = myPosts.reduce((sum, p) => sum + p.likes, 0);
@@ -73,12 +59,12 @@ export default function ProfileScreen() {
 
   function confirmSignOut() {
     if (Platform.OS === 'web') {
-      signOut();
+      void signOut();
       return;
     }
     Alert.alert('Se déconnecter', 'Voulez-vous vraiment vous déconnecter ?', [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Se déconnecter', style: 'destructive', onPress: signOut },
+      { text: "Se déconnecter", style: "destructive", onPress: () => void signOut() },
     ]);
   }
 
@@ -104,7 +90,7 @@ export default function ProfileScreen() {
           </Text>
           <View style={styles.identityPills}>
             <Pill label={resident.logement?.residence || 'Ma Résidence'} tone="neutral" icon="location" />
-            {active && <Pill label={abonnement.nom} tone="brand" icon="premium" />}
+            {aJour && <Pill label="Charges à jour" tone="success" icon="check" />}
           </View>
         </View>
 
@@ -122,52 +108,24 @@ export default function ProfileScreen() {
         </Card>
 
         <View>
-          <SectionTitle title="Mon abonnement" />
-          <View style={styles.subscription}>
+          <SectionTitle title="Mes charges" />
+          <Pressable onPress={() => router.push("/payments")} accessibilityRole="button" accessibilityLabel="Voir mes paiements" style={styles.subscription}>
             <View style={styles.subscriptionGlow} />
             <View style={styles.subscriptionHead}>
               <View style={styles.crown}>
-                <Icon name="premium" size={22} color={Ink} />
+                <Icon name="receipt" size={22} color={Ink} />
               </View>
               <View style={styles.flex}>
-                <Text style={styles.planLabel}>Formule</Text>
-                <Text style={styles.planName}>{abonnement.nom}</Text>
+                <Text style={styles.planLabel}>{aJour ? "Situation" : "Reste à payer"}</Text>
+                <Text style={styles.planName}>{aJour ? "À jour" : formatDZD(dues.totalDu)}</Text>
               </View>
-              <View style={[styles.statusChip, { backgroundColor: souscription.statutPaiement ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)' }]}>
-                <Icon name={souscription.statutPaiement ? 'check' : 'error'} size={13} color={souscription.statutPaiement ? '#34D399' : '#F87171'} />
-                <Text style={[styles.statusText, { color: souscription.statutPaiement ? '#34D399' : '#F87171' }]}>{souscription.statutPaiement ? 'Payé' : 'Impayé'}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.price}>
-              {formatDZD(abonnement.prix)}
-              <Text style={styles.priceUnit}> / {abonnement.duree} mois</Text>
-            </Text>
-
-            <View style={styles.periodRow}>
-              <View>
-                <Text style={styles.periodLabel}>Début</Text>
-                <Text style={styles.periodValue}>{formatDate(souscription.debut)}</Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.periodLabel}>Fin</Text>
-                <Text style={styles.periodValue}>{formatDate(souscription.fin)}</Text>
+              <View style={[styles.statusChip, { backgroundColor: aJour ? "rgba(52,211,153,0.15)" : "rgba(248,113,113,0.15)" }]}>
+                <Icon name={aJour ? "check" : "error"} size={13} color={aJour ? "#34D399" : "#F87171"} />
+                <Text style={[styles.statusText, { color: aJour ? "#34D399" : "#F87171" }]}>{aJour ? "Payé" : "Impayé"}</Text>
               </View>
             </View>
-            <View style={styles.track}>
-              <View style={[styles.trackFill, { width: `${elapsed * 100}%` }]} />
-            </View>
-            <Text style={styles.daysLeft}>{active ? `${daysLeft} jours restants` : isPending ? 'Pas encore commencé' : 'Abonnement expiré'}</Text>
-
-            <View style={styles.perks}>
-              {abonnement.avantages.map((a) => (
-                <View key={a} style={styles.perk}>
-                  <Icon name="check" size={15} color={Brand} />
-                  <Text style={styles.perkText}>{a}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
+            <Text style={styles.daysLeft}>Total réglé : {formatDZD(dues.totalPaye)} · Voir le détail</Text>
+          </Pressable>
         </View>
 
         <View>
@@ -195,7 +153,7 @@ export default function ProfileScreen() {
             <InfoRow
               icon="home"
               label="Logement"
-              value={`${resident.logement?.batiment || 'Bâtiment'} · ${resident.logement?.etage ?? 0}e étage · Appt ${resident.logement?.appartement || '—'}`}
+              value={`${resident.logement?.batiment || "Bâtiment"} · ${(resident.logement?.etage ?? 0) === 0 ? "rez-de-chaussée" : `${resident.logement?.etage}e étage`} · Appt ${resident.logement?.appartement || "—"}`}
             />
             <InfoRow icon="calendar" label="Membre depuis" value={formatDate(resident.createdAt)} last />
           </Card>
@@ -206,6 +164,7 @@ export default function ProfileScreen() {
           <Card style={styles.listCard}>
             <LinkRow icon="person" label="Modifier mes informations" href="/edit-profile" />
             <LinkRow icon="receipt" label="Historique des paiements" href="/payments" />
+            <LinkRow icon="wrench" label="Mes signalements" href="/signalements" />
             <LinkRow icon="bell" label="Notifications" href="/notifications" badge={unreadCount} />
             <LinkRow icon="key" label="Changer mon mot de passe" href="/edit-profile" last />
           </Card>

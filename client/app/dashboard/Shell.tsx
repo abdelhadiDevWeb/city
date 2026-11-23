@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldX } from "lucide-react";
+import { CalendarClock, ShieldX, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,6 +13,32 @@ import { useSession } from "./session";
 import { Sidebar } from "./Sidebar";
 import { button, card } from "./ui";
 import { useI18n } from "@/lib/i18n";
+
+// Warns an admin before their subscription runs out, instead of a sudden lockout.
+function SubscriptionBanner() {
+  const { abonnement } = useSession();
+  const { tText } = useI18n();
+  const [hidden, setHidden] = useState(false);
+  if (!abonnement?.alerte || hidden) return null;
+  const fin = new Date(abonnement.fin).toLocaleDateString("fr-FR");
+  const jours = abonnement.joursRestants;
+  return (
+    <div role="status" className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <CalendarClock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <p className="flex-1">
+        <strong className="font-semibold">
+          {jours <= 0 ? tText("Votre abonnement expire aujourd'hui.") : `${tText("Votre abonnement expire dans")} ${jours} ${tText(jours > 1 ? "jours" : "jour")} (${fin}).`}
+        </strong>{" "}
+        {abonnement.payeParAdmin
+          ? tText("Il dépend de l'abonnement de l'admin de votre résidence : prévenez-le.")
+          : tText("Contactez le Super Admin pour le renouveler et éviter la suspension de l'accès.")}
+      </p>
+      <button type="button" onClick={() => setHidden(true)} className="rounded-lg p-1 text-amber-700 hover:bg-amber-100" aria-label={tText("Masquer")}>
+        <X className="h-4 w-4" aria-hidden />
+      </button>
+    </div>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -72,6 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Header onOpenMenu={() => setMenuOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           <div className="mx-auto w-full max-w-7xl">
+            <SubscriptionBanner />
             {canAccess(pathname, role) ? (
               children
             ) : (

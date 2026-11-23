@@ -1,86 +1,62 @@
 import type { Request } from "express";
-import { Batiment } from "../models/Batiment";
-import { Residence } from "../models/Residence";
-import { loadActiveAdmin } from "../services/auth.service";
 import * as personnelService from "../services/personnel.service";
-import { AppError, asyncHandler } from "../utils/AppError";
+import { assertResidenceWriter, staffScope } from "../services/scope.service";
+import { asyncHandler } from "../utils/AppError";
 
-async function resolvePersonnelScope(req: Request): Promise<string | null> {
-  const roles = req.user?.roles ?? [];
-  if (roles.includes("super_admin")) {
-    let resId = (req.query.idResidence as string) || (req.body?.idResidence as string);
-    if (!resId) {
-      const firstRes = await Residence.findOne().sort({ createdAt: -1 });
-      if (firstRes) resId = String(firstRes._id);
-    }
-    return resId ? String(resId) : null;
-  }
+// Staff and tasks belong to the residence: its admin manages them; a sub-admin reads them and
+// can move a task's status forward (they supervise the work in their building).
 
-  const admin = await loadActiveAdmin(req.user!.sub);
-  if (admin.idResidence) return String(admin.idResidence);
-
-  if (admin.role === "sub_admin" && admin.idBatiment) {
-    const batiment = await Batiment.findById(admin.idBatiment);
-    if (batiment?.idResidence) return String(batiment.idResidence);
-  }
-
-  return null;
-}
+const isSuperAdmin = (req: Request) => (req.user?.roles ?? []).includes("super_admin");
 
 export const getPersonnel = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) {
-    return res.status(200).json({ ok: true, personnel: [], taches: [] });
+  // Platform overview: a Super Admin reading without a residence sees every residence's staff.
+  if (isSuperAdmin(req) && !req.query.idResidence) {
+    return res.status(200).json({ ok: true, ...(await personnelService.getAllPersonnel()) });
   }
-  const data = await personnelService.getPersonnel(idResidence);
-  res.status(200).json({ ok: true, ...data });
+  const scope = await staffScope(req);
+  res.status(200).json({ ok: true, ...(await personnelService.getPersonnel(scope.idResidence)) });
 });
 
+async function writerScope(req: Request) {
+  const scope = await staffScope(req);
+  assertResidenceWriter(scope);
+  return scope;
+}
+
 export const createTache = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const tache = await personnelService.createTache(idResidence, req.body);
-  res.status(201).json({ ok: true, tache });
+  const scope = await writerScope(req);
+  res.status(201).json({ ok: true, tache: await personnelService.createTache(scope.idResidence, req.body) });
 });
 
 export const updateTacheStatut = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const tache = await personnelService.updateTacheStatut(idResidence, req.params.id as string, req.body.statut);
+  const scope = await staffScope(req);
+  const tache = await personnelService.updateTacheStatut(scope.idResidence, req.params.id as string, req.body.statut);
   res.status(200).json({ ok: true, tache });
 });
 
 export const createPersonnel = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const staff = await personnelService.createPersonnel(idResidence, req.body);
-  res.status(201).json({ ok: true, staff });
+  const scope = await writerScope(req);
+  res.status(201).json({ ok: true, staff: await personnelService.createPersonnel(scope.idResidence, req.body) });
 });
 
 export const updatePersonnel = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const staff = await personnelService.updatePersonnel(idResidence, req.params.id as string, req.body);
-  res.status(200).json({ ok: true, staff });
+  const scope = await writerScope(req);
+  res.status(200).json({ ok: true, staff: await personnelService.updatePersonnel(scope.idResidence, req.params.id as string, req.body) });
 });
 
 export const deletePersonnel = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  await personnelService.deletePersonnel(idResidence, req.params.id as string);
+  const scope = await writerScope(req);
+  await personnelService.deletePersonnel(scope.idResidence, req.params.id as string);
   res.status(200).json({ ok: true });
 });
 
 export const updateTache = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  const tache = await personnelService.updateTache(idResidence, req.params.id as string, req.body);
-  res.status(200).json({ ok: true, tache });
+  const scope = await writerScope(req);
+  res.status(200).json({ ok: true, tache: await personnelService.updateTache(scope.idResidence, req.params.id as string, req.body) });
 });
 
 export const deleteTache = asyncHandler(async (req, res) => {
-  const idResidence = await resolvePersonnelScope(req);
-  if (!idResidence) throw new AppError(403, "Aucune résidence attribuée");
-  await personnelService.deleteTache(idResidence, req.params.id as string);
+  const scope = await writerScope(req);
+  await personnelService.deleteTache(scope.idResidence, req.params.id as string);
   res.status(200).json({ ok: true });
 });

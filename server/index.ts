@@ -18,6 +18,8 @@ import { Abonnement } from "./models/Abonnement";
 import { AbonnementUser } from "./models/AbonnementUser";
 import { Admin } from "./models/Admin";
 import { Annonce } from "./models/Annonce";
+import { Assemblee } from "./models/Assemblee";
+import { AuditLog } from "./models/AuditLog";
 import { Appartement } from "./models/Appartement";
 import { Batiment } from "./models/Batiment";
 import { Charge } from "./models/Charge";
@@ -25,7 +27,9 @@ import { ConfigResidence } from "./models/ConfigResidence";
 import { Depense } from "./models/Depense";
 import { DocumentSyndic } from "./models/DocumentSyndic";
 import { Incident } from "./models/Incident";
+import { Message } from "./models/Message";
 import { Personnel } from "./models/Personnel";
+import { Post } from "./models/Post";
 import { RefreshToken } from "./models/RefreshToken";
 import { Residence } from "./models/Residence";
 import { SuperAdmin } from "./models/SuperAdmin";
@@ -103,6 +107,10 @@ async function start(): Promise<void> {
     Annonce.createIndexes(),
     DocumentSyndic.createIndexes(),
     ConfigResidence.createIndexes(),
+    Message.createIndexes(),
+    Post.createIndexes(),
+    Assemblee.createIndexes(),
+    AuditLog.createIndexes(),
   ]);
   await ensureDefaultAccounts();
   server.listen(env.port, () => {

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -9,12 +9,11 @@ import { Button, Card, SectionTitle, TextField } from '@/components/ui';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
+import { PASSWORD_RULE, passwordProblem } from '@/services/api';
 
 // Same rules as the server (server/models/fields.ts and the admin Joi schema).
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
-const NAME_MAX = 60;
-const PASSWORD_MIN = 12;
 
 type ProfileErrors = Partial<Record<'prenom' | 'nom' | 'email' | 'telephone', string>>;
 type PasswordErrors = Partial<Record<'current' | 'next' | 'confirm', string>>;
@@ -24,12 +23,11 @@ export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const { resident, updateProfile, changePassword } = useAppState();
 
-  const [prenom, setPrenom] = useState(resident.prenom);
-  const [nom, setNom] = useState(resident.nom);
   const [email, setEmail] = useState(resident.email);
   const [telephone, setTelephone] = useState(resident.telephone);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -38,23 +36,23 @@ export default function EditProfileScreen() {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwDone, setPwDone] = useState(false);
 
-  const dirty = prenom !== resident.prenom || nom !== resident.nom || email !== resident.email || telephone !== resident.telephone;
+  // Name and flat are managed by the syndic; residents update how to reach them.
+  const dirty = email !== resident.email || telephone !== resident.telephone;
 
   async function saveProfile() {
     const e: ProfileErrors = {};
-    if (!prenom.trim()) e.prenom = 'Le prénom est requis.';
-    else if (prenom.trim().length > NAME_MAX) e.prenom = `${NAME_MAX} caractères maximum.`;
-    if (!nom.trim()) e.nom = 'Le nom est requis.';
-    else if (nom.trim().length > NAME_MAX) e.nom = `${NAME_MAX} caractères maximum.`;
     if (!EMAIL_PATTERN.test(email.trim())) e.email = 'Adresse email invalide.';
     if (!PHONE_PATTERN.test(telephone.trim())) e.telephone = 'Format attendu : +213XXXXXXXXX (8 à 15 chiffres).';
     setErrors(e);
     if (Object.keys(e).length) return;
 
     setSaving(true);
+    setSaveError(null);
     try {
-      await updateProfile({ prenom: prenom.trim(), nom: nom.trim(), email: email.trim(), telephone: telephone.trim() });
+      await updateProfile({ email: email.trim(), telephone: telephone.trim() });
       router.back();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Enregistrement impossible.");
     } finally {
       setSaving(false);
     }
@@ -63,7 +61,7 @@ export default function EditProfileScreen() {
   async function savePassword() {
     const e: PasswordErrors = {};
     if (!current) e.current = 'Entrez votre mot de passe actuel.';
-    if (next.length < PASSWORD_MIN) e.next = `${PASSWORD_MIN} caractères minimum.`;
+    if (passwordProblem(next)) e.next = PASSWORD_RULE;
     else if (next === current) e.next = 'Le nouveau mot de passe doit être différent.';
     if (confirm !== next) e.confirm = 'Les mots de passe ne correspondent pas.';
     setPwErrors(e);
@@ -77,6 +75,8 @@ export default function EditProfileScreen() {
       setNext('');
       setConfirm('');
       setPwDone(true);
+    } catch (err) {
+      setPwErrors({ current: err instanceof Error ? err.message : "Modification impossible." });
     } finally {
       setPwSaving(false);
     }
@@ -87,13 +87,7 @@ export default function EditProfileScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.five }]} keyboardShouldPersistTaps="handled">
         <View style={styles.avatarBlock}>
           <View>
-            <Avatar person={{ id: resident.id, prenom: prenom || resident.prenom, nom: nom || resident.nom }} size={88} />
-            <Pressable
-              accessibilityLabel="Changer la photo"
-              onPress={() => Alert.alert('Photo de profil', 'L’envoi de photo sera disponible une fois le serveur connecté.')}
-              style={[styles.cameraButton, { backgroundColor: theme.primary, borderColor: theme.background }]}>
-              <Icon name="image" size={15} color={theme.onPrimary} />
-            </Pressable>
+            <Avatar person={{ id: resident.id, prenom: resident.prenom, nom: resident.nom }} size={88} />
           </View>
           <Text style={[styles.avatarHint, { color: theme.textSecondary }]}>Ces informations sont visibles par le syndic et vos voisins.</Text>
         </View>
@@ -103,14 +97,16 @@ export default function EditProfileScreen() {
           <Card style={styles.form}>
             <View style={styles.twoCols}>
               <View style={styles.flex}>
-                <TextField label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={NAME_MAX} autoComplete="given-name" error={errors.prenom} />
+                <TextField label="Prénom" value={resident.prenom} editable={false} />
               </View>
               <View style={styles.flex}>
-                <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={NAME_MAX} autoComplete="family-name" error={errors.nom} />
+                <TextField label="Nom" value={resident.nom} editable={false} />
               </View>
             </View>
             <TextField label="Email" icon="mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} error={errors.email} />
             <TextField label="Téléphone" icon="phone" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" maxLength={16} error={errors.telephone} />
+            <Text style={[styles.avatarHint, { color: theme.textMuted }]}>Pour corriger votre nom ou votre logement, contactez le syndic.</Text>
+            {saveError && <Text style={{ color: theme.danger }}>{saveError}</Text>}
             <Button label="Enregistrer les modifications" icon="check" onPress={saveProfile} loading={saving} disabled={!dirty} />
           </Card>
         </View>

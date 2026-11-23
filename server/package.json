@@ -10,7 +10,9 @@
     "create:resident-and-post": "bun scripts/create-resident-and-post.ts",
     "test:realtime": "bun scripts/test-realtime-and-posts.ts",
     "seed:accounts": "bun scripts_for_superadmin_and_admin.ts",
-    "typecheck": "bun x tsc -p tsconfig.json --noEmit"
+    "migrate:2026-11": "bun scripts/migrate-2026-11.ts",
+    "typecheck": "bun x tsc -p tsconfig.json --noEmit",
+    "test": "bun test"
   },
   "devDependencies": {
     "@types/bun": "latest",

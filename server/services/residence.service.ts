@@ -8,18 +8,22 @@ import { Charge } from "../models/Charge";
 import { ConfigResidence } from "../models/ConfigResidence";
 import { Depense } from "../models/Depense";
 import { DocumentSyndic } from "../models/DocumentSyndic";
+import { Assemblee } from "../models/Assemblee";
 import { Incident } from "../models/Incident";
+import { Message } from "../models/Message";
 import { Personnel } from "../models/Personnel";
+import { Post } from "../models/Post";
 import { RefreshToken } from "../models/RefreshToken";
 import { Residence } from "../models/Residence";
 import { Tache } from "../models/Tache";
 import { User, type UserDocument } from "../models/User";
 import { AppError } from "../utils/AppError";
-import { isDuplicateKeyError } from "../utils/mongo";
+import { isDuplicateKeyError, runAtomic, trustedFilter } from "../utils/mongo";
+import { removeDocumentFiles } from "./documents.service";
 import { activeAccountIds } from "./accountStatus.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these ids come from our own queries.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 const inIds = (ids: Types.ObjectId[]) => trusted({ $in: ids });
 
 function responsable(admin: AdminDocument | undefined | null, activeIds: Set<string>) {
@@ -199,35 +203,37 @@ export async function deleteResidence(id: string) {
   const users = await User.find({ idResidence: residence._id });
   const userIds = users.map((u) => u._id);
 
-  const deletions: Promise<unknown>[] = [
-    Residence.findByIdAndDelete(id),
-    Batiment.deleteMany({ idResidence: residence._id }),
-    User.deleteMany({ idResidence: residence._id }),
-    Charge.deleteMany({ idResidence: residence._id }),
-    Depense.deleteMany({ idResidence: residence._id }),
-    Incident.deleteMany({ idResidence: residence._id }),
-    Personnel.deleteMany({ idResidence: residence._id }),
-    Tache.deleteMany({ idResidence: residence._id }),
-    Annonce.deleteMany({ idResidence: residence._id }),
-    DocumentSyndic.deleteMany({ idResidence: residence._id }),
-    ConfigResidence.deleteMany({ idResidence: residence._id }),
-    Admin.updateMany({ idResidence: residence._id }, { $set: { idResidence: null, idBatiment: null } }),
-  ];
+  const filesToRemove = (await DocumentSyndic.find(trusted({ idResidence: residence._id, fichierId: { $type: "objectId" as const } }), { fichierId: 1 })).flatMap((d) => (d.fichierId ? [d.fichierId] : []));
+  const byResidence = { idResidence: residence._id };
 
-  if (batimentIds.length > 0) {
-    deletions.push(Appartement.deleteMany({ idBatiment: inIds(batimentIds) }));
-  }
-  if (userIds.length > 0) {
-    deletions.push(RefreshToken.deleteMany({ userId: inIds(userIds) }));
-  }
+  // All or nothing (when the database supports transactions), so a failure can't leave orphans.
+  // Subscriptions and the audit log are kept: they are the platform's own billing history.
+  await runAtomic(async (session) => {
+    const opts = { session };
+    await Residence.deleteOne({ _id: residence._id }, opts);
+    await Batiment.deleteMany(byResidence, opts);
+    if (batimentIds.length > 0) await Appartement.deleteMany({ idBatiment: inIds(batimentIds) }, opts);
+    await User.deleteMany(byResidence, opts);
+    if (userIds.length > 0) await RefreshToken.deleteMany({ accountType: "User", accountId: inIds(userIds) }, opts);
+    for (const model of [Charge, Depense, Incident, Personnel, Tache, Annonce, DocumentSyndic, ConfigResidence, Message, Post, Assemblee] as const) {
+      await (model as unknown as { deleteMany: (f: object, o: object) => Promise<unknown> }).deleteMany(byResidence, opts);
+    }
+    await Admin.updateMany(byResidence, { $set: { idResidence: null, idBatiment: null } }, opts);
+  });
 
-  await Promise.all(deletions);
+  // Attached files live outside the transaction (GridFS); removed once the records are gone.
+  await removeDocumentFiles(filesToRemove);
 
   return { ok: true };
 }
 
-export async function updateBatiment(batimentId: string, input: { nom?: string; etages?: number; maxAppartements?: number }) {
-  const batiment = await Batiment.findById(batimentId);
+export async function updateBatiment(
+  residenceId: string,
+  batimentId: string,
+  input: { nom?: string; etages?: number; maxAppartements?: number },
+) {
+  // Scoped to the residence in the URL, so a caller can never reach another residence's building.
+  const batiment = await Batiment.findOne({ _id: batimentId, idResidence: residenceId });
   if (!batiment) throw new AppError(404, "Bâtiment introuvable");
   if (input.nom !== undefined) batiment.nom = input.nom;
   if (input.etages !== undefined) batiment.etages = input.etages;
@@ -241,8 +247,9 @@ export async function updateBatiment(batimentId: string, input: { nom?: string; 
   }
 }
 
-export async function deleteBatiment(batimentId: string) {
-  const batiment = await Batiment.findById(batimentId);
+export async function deleteBatiment(residenceId: string, batimentId: string) {
+  // Scoped to the residence in the URL, so a caller can never reach another residence's building.
+  const batiment = await Batiment.findOne({ _id: batimentId, idResidence: residenceId });
   if (!batiment) throw new AppError(404, "Bâtiment introuvable");
 
   const appartements = await Appartement.find({ idBatiment: batiment._id });
@@ -254,35 +261,34 @@ export async function deleteBatiment(batimentId: string) {
 
   const users = await User.find(userQuery);
   const userIds = users.map((u) => u._id);
-  const userNames = users.flatMap((u) => [`${u.prenom} ${u.nom}`, u.prenom]).filter(Boolean);
-  const userPhones = users.map((u) => u.telephone).filter(Boolean);
 
+  // Charges of this building only, matched by id (never by name or phone, which other
+  // residents can share).
   const chargeOr: Record<string, unknown>[] = [{ idBatiment: batiment._id }];
   if (appartementIds.length > 0) {
     chargeOr.push({ idAppartement: inIds(appartementIds) });
   }
-  if (userNames.length > 0) {
-    chargeOr.push({ resident: trusted({ $in: userNames }) });
-  }
-  if (userPhones.length > 0) {
-    chargeOr.push({ telephone: trusted({ $in: userPhones }) });
-  }
 
-  const deletions: Promise<unknown>[] = [
-    Batiment.findByIdAndDelete(batimentId),
-    Appartement.deleteMany({ idBatiment: batiment._id }),
-    Charge.deleteMany(chargeOr.length > 1 ? trusted({ $or: chargeOr }) : chargeOr[0]),
-    Admin.updateMany({ idBatiment: batiment._id }, { $set: { idBatiment: null } }),
-  ];
+  const chargeFilter = chargeOr.length > 1 ? trusted({ $or: chargeOr }) : chargeOr[0]!;
+  const byBatiment = { idBatiment: batiment._id };
 
-  if (userIds.length > 0) {
-    deletions.push(
-      User.deleteMany({ _id: inIds(userIds) }),
-      RefreshToken.deleteMany({ userId: inIds(userIds) }),
-    );
-  }
-
-  await Promise.all(deletions);
+  await runAtomic(async (session) => {
+    const opts = { session };
+    await Batiment.deleteOne({ _id: batiment._id }, opts);
+    await Appartement.deleteMany(byBatiment, opts);
+    await Charge.deleteMany(chargeFilter, opts);
+    // Records that only concerned this building go with it.
+    await Incident.deleteMany(byBatiment, opts);
+    await Annonce.deleteMany(byBatiment, opts);
+    await Message.deleteMany(byBatiment, opts);
+    if (userIds.length > 0) {
+      await User.deleteMany({ _id: inIds(userIds) }, opts);
+      await RefreshToken.deleteMany({ accountType: "User", accountId: inIds(userIds) }, opts);
+      await Message.deleteMany({ idAuthor: inIds(userIds) }, opts);
+      await Post.deleteMany({ idAuthor: inIds(userIds) }, opts);
+    }
+    await Admin.updateMany(byBatiment, { $set: { idBatiment: null } }, opts);
+  });
 
   return { ok: true };
 }

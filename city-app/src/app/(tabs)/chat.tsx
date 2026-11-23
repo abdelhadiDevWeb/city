@@ -8,7 +8,6 @@ import { Pill } from '@/components/ui';
 import { Brand, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import type { Author, ChatMessage } from '@/data/types';
-import { neighbors } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { dayLabel, formatTime, fullName, timeAgo } from '@/utils/format';
 
@@ -25,7 +24,7 @@ function buildRows(messages: ChatMessage[], myId: string): Row[] {
     const day = dayLabel(message.createdAt);
     const newDay = !prev || dayLabel(prev.createdAt) !== day;
     if (newDay) rows.push({ type: 'day', id: `day-${message.id}`, label: day });
-    const isMine = message.author.id === myId || message.author.id === 'me' || message.author.id === 'u-1';
+    const isMine = message.author.id === myId;
     rows.push({
       type: 'message',
       id: message.id,
@@ -61,7 +60,9 @@ function Bubble({ row }: { row: Extract<Row, { type: 'message' }> }) {
               : { backgroundColor: theme.card, borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth, borderBottomLeftRadius: last ? 6 : 18, borderTopLeftRadius: first ? 18 : 6 },
           ]}>
           <Text style={[styles.bubbleText, { color: mine ? '#FFFFFF' : theme.text }]}>{message.text}</Text>
-          <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.75)' : theme.textMuted }]}>{formatTime(message.createdAt)}</Text>
+          <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.75)' : theme.textMuted }]}>
+            {message.failed ? `Non envoyé · ${message.failed}` : message.pending ? 'Envoi…' : formatTime(message.createdAt)}
+          </Text>
         </View>
       </View>
     </View>
@@ -71,7 +72,7 @@ function Bubble({ row }: { row: Extract<Row, { type: 'message' }> }) {
 export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { resident, messages, sendMessage } = useAppState();
+  const { resident, messages, sendMessage, contacts: neighbors, loadConversation } = useAppState();
 
   const [mode, setMode] = useState<ChatMode>('batiment');
   const [activeContact, setActiveContact] = useState<Author | null>(null);
@@ -95,26 +96,31 @@ export default function ChatScreen() {
     };
   }, []);
 
-  const myBatiment = resident.logement?.batiment || 'Bâtiment B';
+  const myBatiment = resident.logement?.batiment || '';
+
+  // Load the conversation history when a neighbour's conversation is opened.
+  useEffect(() => {
+    if (activeContact) void loadConversation('direct', activeContact.id).catch(() => {});
+  }, [activeContact, loadConversation]);
 
   // Filter messages for Building Group Chat
   const batimentMessages = useMemo(() => {
-    return messages.filter((m) => (!m.recipientId && m.channelId !== 'direct') || m.channelId === 'batiment');
+    return messages.filter((m) => m.channelId === 'batiment');
   }, [messages]);
 
   // Filter messages for active 1-on-1 Contact
   const directMessages = useMemo(() => {
     if (!activeContact) return [];
-    const myId = resident.id || 'u-1';
+    const myId = resident.id;
     return messages.filter((m) => {
-      const isFromMeToContact = (m.author.id === myId || m.author.id === 'me') && m.recipientId === activeContact.id;
-      const isFromContactToMe = m.author.id === activeContact.id && (m.recipientId === myId || m.recipientId === 'u-1' || m.recipientId === 'me');
+      const isFromMeToContact = m.author.id === myId && m.recipientId === activeContact.id;
+      const isFromContactToMe = m.author.id === activeContact.id && m.recipientId === myId;
       return isFromMeToContact || isFromContactToMe;
     });
   }, [messages, activeContact, resident.id]);
 
   const activeMessages = mode === 'batiment' ? batimentMessages : directMessages;
-  const rows = buildRows(activeMessages, resident.id || 'u-1');
+  const rows = buildRows(activeMessages, resident.id);
 
   function send() {
     const text = draft.trim();
@@ -129,17 +135,13 @@ export default function ChatScreen() {
 
   // Get last message for each neighbor in individual list
   const neighborPreviews = useMemo(() => {
-    const myId = resident.id || 'u-1';
+    const myId = resident.id;
     return neighbors.map((n) => {
-      const msgs = messages.filter(
-        (m) =>
-          ((m.author.id === myId || m.author.id === 'me') && m.recipientId === n.id) ||
-          (m.author.id === n.id && (m.recipientId === myId || m.recipientId === 'u-1' || m.recipientId === 'me'))
-      );
+      const msgs = messages.filter((m) => (m.author.id === myId && m.recipientId === n.id) || (m.author.id === n.id && m.recipientId === myId));
       const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
       return { neighbor: n, lastMessage: lastMsg };
     });
-  }, [messages, resident.id]);
+  }, [messages, resident.id, neighbors]);
 
   return (
     <KeyboardAvoidingView

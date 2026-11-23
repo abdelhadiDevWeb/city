@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -33,13 +33,16 @@ function Highlight({ icon, label, value, tint, href }: { icon: IconName; label: 
   );
 }
 
+// Post photos need an upload endpoint (a phone-local file path is useless to neighbours).
+// Until it exists, the photo pickers stay hidden instead of silently dropping the image.
+const PHOTO_UPLOAD_AVAILABLE = false;
+
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { resident, posts, paiements, publishPost } = useAppState();
+  const { resident, posts, paiements, publishPost, refresh: reload, refreshing, offlineMessage } = useAppState();
   const [filter, setFilter] = useState<Filter>('tout');
   const [draft, setDraft] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
 
   // Photo & Event attachments
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -100,20 +103,24 @@ export default function HomeScreen() {
 
   function publish() {
     const text = draft.trim();
-    if (!text && !selectedImage && !eventData) return;
-    publishPost(text || (eventData ? `Événement : ${eventData.titre}` : 'Photo partagée'), {
-      imageUrl: selectedImage || undefined,
-      event: eventData || undefined,
-    });
-    setDraft('');
+    if (!text && !eventData) return;
+    const saved = { text, eventData };
+    setDraft("");
     setSelectedImage(null);
     setEventData(null);
-    setFilter('tout');
+    setFilter("tout");
+    publishPost(text || `Événement : ${saved.eventData?.titre ?? ""}`, { event: saved.eventData ? { titre: saved.eventData.titre, date: saved.eventData.date, lieu: saved.eventData.lieu } : undefined }).catch(
+      (err: unknown) => {
+        // Give the text back so nothing typed is lost.
+        setDraft(saved.text);
+        setEventData(saved.eventData);
+        Alert.alert("Publication impossible", err instanceof Error ? err.message : "Réessayez plus tard.");
+      },
+    );
   }
 
   function refresh() {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 900);
+    void reload();
   }
 
   const residenceName = resident.logement?.residence || 'Ma Résidence';
@@ -122,6 +129,12 @@ export default function HomeScreen() {
 
   const header = (
     <View style={styles.headerBlock}>
+      {offlineMessage && (
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: Spacing.two, padding: Spacing.three, borderRadius: 12, backgroundColor: theme.warningSoft }}>
+          <Icon name="info" size={16} color={theme.warning} />
+          <Text style={{ flex: 1, fontSize: 13, color: theme.warning }}>{offlineMessage}</Text>
+        </View>
+      )}
       <View style={styles.topBar}>
         <View style={styles.brand}>
           <CityLogo size={38} />
@@ -198,16 +211,18 @@ export default function HomeScreen() {
 
         <View style={[styles.composerActions, { borderColor: theme.border }]}>
           <View style={styles.composerTools}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ajouter une photo"
-              onPress={pickImage}
-              style={styles.tool}
-              hitSlop={6}
-            >
-              <Icon name="image" size={18} color={theme.success} />
-              <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>Photo</Text>
-            </Pressable>
+            {PHOTO_UPLOAD_AVAILABLE && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ajouter une photo"
+                onPress={pickImage}
+                style={styles.tool}
+                hitSlop={6}
+              >
+                <Icon name="image" size={18} color={theme.success} />
+                <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>Photo</Text>
+              </Pressable>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Créer un événement"
@@ -231,6 +246,7 @@ export default function HomeScreen() {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.highlights}>
         {nextDue && <Highlight icon="receipt" label="Prochain paiement" value={formatDZD(nextDue.montant)} tint={theme.warning} href="/payments" />}
+        <Highlight icon="wrench" label="Un problème ?" value="Signaler" tint={theme.danger} href="/signaler" />
         <Highlight icon="chat" label="Discussion" value="Résidents" tint={theme.success} href="/chat" />
         <Highlight icon="premium" label="Espace" value={resident.logement?.appartement ? `Appt ${resident.logement.appartement}` : 'Résident'} tint={theme.brand} href="/profile" />
       </ScrollView>
@@ -345,7 +361,7 @@ export default function HomeScreen() {
                         <Text style={styles.removeEventImgText}>Supprimer</Text>
                       </Pressable>
                     </View>
-                  ) : (
+                  ) : PHOTO_UPLOAD_AVAILABLE ? (
                     <Pressable
                       onPress={pickEventImage}
                       style={[styles.pickImgButton, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}
@@ -353,7 +369,7 @@ export default function HomeScreen() {
                       <Icon name="image" size={18} color={theme.brand} />
                       <Text style={[styles.pickImgText, { color: theme.brand }]}>Choisir une affiche / photo</Text>
                     </Pressable>
-                  )}
+                  ) : null}
                 </View>
               </View>
 

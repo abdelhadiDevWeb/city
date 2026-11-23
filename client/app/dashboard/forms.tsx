@@ -113,3 +113,45 @@ export function SelectField({ label, children, ...props }: { label: string; chil
     </div>
   );
 }
+
+// Shown once after an account is created or its password reset: the password is never shown again.
+export function OneTimeCredentials({ email, password, onDone }: { email: string; password: string; onDone: () => void }) {
+  const { tText } = useI18n();
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${tText("Identifiant")} : ${email}\n${tText("Mot de passe temporaire")} : ${password}`);
+      setCopied(true);
+    } catch {
+      // Clipboard blocked: the user can still read and type it.
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        {tText("Notez ces identifiants maintenant : le mot de passe ne sera plus affiché. Il devra être changé à la première connexion.")}
+      </div>
+      <dl className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-4 text-sm">
+        <div className="flex justify-between gap-4">
+          <dt className="text-stone-500">{tText("Identifiant")}</dt>
+          <dd className="font-medium text-ink">{email}</dd>
+        </div>
+        <div className="flex justify-between gap-4">
+          <dt className="text-stone-500">{tText("Mot de passe temporaire")}</dt>
+          <dd className="font-mono font-semibold text-ink">{password}</dd>
+        </div>
+      </dl>
+      <div className="flex justify-end gap-3">
+        <button type="button" onClick={() => void copy()} className={button("secondary")}>
+          <KeyRound className="h-4 w-4" aria-hidden />
+          {copied ? tText("Copié") : tText("Copier")}
+        </button>
+        <button type="button" onClick={onDone} className={button("primary")}>
+          {tText("Terminé")}
+        </button>
+      </div>
+    </div>
+  );
+}

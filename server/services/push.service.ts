@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
+import { httpLogger } from "../middleware/logger";
 import { User } from "../models/User";
+import { trustedFilter } from "../utils/mongo";
+
+const log = httpLogger.logger;
 
 export interface PushNotificationPayload {
   title: string;
@@ -91,7 +95,7 @@ export async function sendPushNotifications(
       });
 
       if (!response.ok) {
-        console.error(`[PushService] HTTP Error from Expo: ${response.status} ${response.statusText}`);
+        log.error({ status: response.status }, "expo push HTTP error");
         totalFailed += chunk.length;
         continue;
       }
@@ -105,14 +109,14 @@ export async function sendPushNotifications(
           totalSent += 1;
         } else {
           totalFailed += 1;
-          console.warn(`[PushService] Failed to send push to token: ${ticket.message}`);
+          log.warn({ reason: ticket.message }, "expo push ticket failed");
           if (ticket.details?.error === "DeviceNotRegistered") {
             staleTokens.push(token);
           }
         }
       });
     } catch (err) {
-      console.error("[PushService] Network error sending push notification batch:", err);
+      log.error({ err }, "network error sending push batch");
       totalFailed += chunk.length;
     }
   }
@@ -120,14 +124,14 @@ export async function sendPushNotifications(
   // Purge any tokens that Expo reported as unregistered (app uninstalled / token expired)
   if (staleTokens.length > 0) {
     try {
-      await User.updateMany({ pushTokens: { $in: staleTokens } }, { $pull: { pushTokens: { $in: staleTokens } } });
-      console.log(`[PushService] Cleaned up ${staleTokens.length} unregistered push tokens from database.`);
+      await User.updateMany(trustedFilter({ pushTokens: { $in: staleTokens } }), { $pull: { pushTokens: { $in: staleTokens } } });
+      log.info({ count: staleTokens.length }, "removed unregistered push tokens");
     } catch (cleanErr) {
-      console.error("[PushService] Error cleaning up stale push tokens:", cleanErr);
+      log.error({ err: cleanErr }, "failed to remove stale push tokens");
     }
   }
 
-  console.log(`[PushService] Sent ${totalSent} push notifications (${totalFailed} failed).`);
+  log.info({ sent: totalSent, failed: totalFailed }, "push notifications sent");
   return { sent: totalSent, failed: totalFailed };
 }
 
@@ -142,20 +146,26 @@ export async function dispatchMobilePushForResidence(
     detail: string;
     isAlerte?: boolean;
     isRappel?: boolean;
-    kind?: "annonce" | "alerte" | "maintenance";
+    kind?: "annonce" | "alerte" | "maintenance" | "paiement";
     route?: string;
   },
+  // Narrow the audience: one building's residents, or specific residents.
+  target: { idBatiment?: string | null; userIds?: string[] } = {},
 ): Promise<{ sent: number; failed: number }> {
   try {
-    const resId = new mongoose.Types.ObjectId(idResidence);
-    const users = await User.find(
-      { idResidence: resId, pushTokens: { $exists: true, $not: { $size: 0 } } },
-      { pushTokens: 1 },
-    ).lean();
+    const filter: Record<string, unknown> = {
+      idResidence: new mongoose.Types.ObjectId(idResidence),
+      "pushTokens.0": { $exists: true },
+    };
+    if (target.idBatiment) filter.idBatiment = new mongoose.Types.ObjectId(target.idBatiment);
+    if (target.userIds) filter._id = { $in: target.userIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    // The connection runs with `sanitizeFilter`, which would neutralise these `$` operators
+    // (and match nobody) unless the filter is marked as built by the server.
+    const users = await User.find(trustedFilter(filter), { pushTokens: 1 }).lean();
 
     const tokens = users.flatMap((u) => u.pushTokens || []);
     if (tokens.length === 0) {
-      console.log(`[PushService] No mobile push tokens registered for residence ${idResidence}`);
+      log.debug({ idResidence }, "no push tokens for residence");
       return { sent: 0, failed: 0 };
     }
 
@@ -179,7 +189,7 @@ export async function dispatchMobilePushForResidence(
       sound: "default",
     });
   } catch (pushErr) {
-    console.error("[PushService] Error dispatching push notifications:", pushErr);
+    log.error({ err: pushErr }, "failed to dispatch push notifications");
     return { sent: 0, failed: 0 };
   }
 }

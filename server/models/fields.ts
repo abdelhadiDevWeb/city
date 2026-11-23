@@ -26,12 +26,15 @@ export interface AuthFields {
   motDePasseHash: string;
   tentativesEchouees: number;
   verrouilleJusqua?: Date | null;
+  // True while the account still uses a password someone else chose; cleared on first change.
+  mustChangePassword?: boolean;
 }
 
 export const authFields = {
   motDePasseHash: { type: String, required: true, select: false },
   tentativesEchouees: { type: Number, default: 0, select: false },
   verrouilleJusqua: { type: Date, default: null, select: false },
+  mustChangePassword: { type: Boolean, default: false },
 };
 
 export const publicJson: ToObjectOptions = {

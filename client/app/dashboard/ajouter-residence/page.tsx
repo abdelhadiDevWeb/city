@@ -32,6 +32,7 @@ import {
   etageLabel,
   getResidence,
   listResidences,
+  resetAdminPassword,
   updateAccount,
   updateBatiment,
   updateResidence,
@@ -64,7 +65,7 @@ import {
   type Column,
 } from "../ui";
 import { useI18n } from "@/lib/i18n";
-import { ModalActions, PasswordField, formText as text, useSubmit } from "../forms";
+import { ModalActions, OneTimeCredentials, formText as text, useSubmit } from "../forms";
 
 type ModalState =
   | { kind: "residence" }
@@ -291,7 +292,14 @@ function AjouterResidenceContent() {
               ? "le bâtiment"
               : "le compte"
           }`}
-          message={`Êtes-vous sûr de vouloir supprimer « ${confirmDelete.nom} » ? Cette action est irréversible.`}
+          message={
+            confirmDelete.kind === "residence"
+              ? `Tous les bâtiments, appartements, résidents, charges, incidents, annonces, documents et assemblées de « ${confirmDelete.nom} » seront supprimés définitivement. Cette action est irréversible.`
+              : confirmDelete.kind === "batiment"
+              ? `Les appartements, les résidents (et leurs comptes), les charges, les incidents et les annonces de « ${confirmDelete.nom} » seront supprimés définitivement. Cette action est irréversible.`
+              : `Êtes-vous sûr de vouloir supprimer « ${confirmDelete.nom} » ? Cette action est irréversible.`
+          }
+          confirmText={confirmDelete.kind === "account" ? undefined : confirmDelete.nom}
           confirmLabel="Supprimer définitivement"
           onCancel={() => setConfirmDelete(null)}
           onConfirm={async () => {
@@ -927,7 +935,8 @@ function AccountModal({
 }) {
   const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
-  const [password, setPassword] = useState("City@2026!Sec");
+  const [password, setPassword] = useState("");
+  const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -940,12 +949,20 @@ function AccountModal({
       wilaya: text(form, "wilaya"),
       daira: text(form, "daira"),
       baladia: text(form, "baladia"),
-      password: password || "City@2026!",
+      password: password.trim() || undefined,
     };
     void run(async () => {
-      await createAccount(role === "admin" ? { ...profile, role, idResidence: target.id } : { ...profile, role, idBatiment: target.id });
-      onCreated(profile.email);
+      const temporaryPassword = await createAccount(role === "admin" ? { ...profile, role, idResidence: target.id } : { ...profile, role, idBatiment: target.id });
+      setCreated({ email: profile.email, password: temporaryPassword });
     });
+  }
+
+  if (created) {
+    return (
+      <Modal title={tText("Compte créé")} description={tText("Transmettez ces identifiants à la personne de façon sécurisée.")} onClose={() => onCreated(created.email)}>
+        <OneTimeCredentials email={created.email} password={created.password} onDone={() => onCreated(created.email)} />
+      </Modal>
+    );
   }
 
   return (
@@ -974,9 +991,10 @@ function AccountModal({
           <Field label="Baladia" name="baladia" required maxLength={80} defaultValue="Alger Centre" />
         </div>
         <PasswordGeneratorInput
+          label="Mot de passe initial (optionnel)"
           value={password}
           onChange={setPassword}
-          hint="Copiez ce mot de passe pour le transmettre directement à l'administrateur avec ses accès."
+          hint="Laissez vide : un mot de passe à usage unique sera généré et affiché une seule fois. Il devra être changé à la première connexion."
         />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Créer le compte" onCancel={onClose} />
@@ -1079,27 +1097,28 @@ function EditAccountModal({
   const [nom, setNom] = useState(account.nom);
   const [email, setEmail] = useState(account.email);
   const [telephone, setTelephone] = useState(account.telephone);
-  const [password, setPassword] = useState("");
+  const [resetTo, setResetTo] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      const payload: { prenom: string; nom: string; email: string; telephone: string; password?: string } = {
-        prenom,
-        nom,
-        email: email.toLowerCase(),
-        telephone,
-      };
-      if (password.trim()) payload.password = password.trim();
-      await updateAccount(account.id, payload);
+      await updateAccount(account.id, { prenom, nom, email: email.toLowerCase(), telephone });
       onUpdated(`${prenom} ${nom}`);
     });
+  }
+
+  if (resetTo) {
+    return (
+      <Modal title={tText("Mot de passe réinitialisé")} description={tText("La personne a été déconnectée de toutes ses sessions.")} onClose={onClose}>
+        <OneTimeCredentials email={account.email} password={resetTo} onDone={onClose} />
+      </Modal>
+    );
   }
 
   return (
     <Modal
       title={account.role === "admin" ? tText("Modifier l'Admin") : tText("Modifier le Sub Admin")}
-      description={`${tText("Compte :")} ${account.email}. ${tText("Laissez le mot de passe vide si vous ne souhaitez pas le changer.")}`}
+      description={`${tText("Compte :")} ${account.email}`}
       onClose={onClose}
     >
       <form onSubmit={onSubmit} className="space-y-4">
@@ -1111,7 +1130,17 @@ function EditAccountModal({
           <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
           <Field label="Téléphone" type="tel" value={telephone} onChange={(e) => setTelephone(e.target.value)} required pattern="\\+?[0-9]{8,15}" title="8 à 15 chiffres, + facultatif" />
         </div>
-        <PasswordField value={password} onChange={setPassword} />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3 text-sm">
+          <span className="text-stone-600">{tText("Mot de passe oublié ? Générez un nouveau mot de passe à usage unique.")}</span>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void run(async () => setResetTo(await resetAdminPassword(account.id)))}
+            className={button("secondary", "sm")}
+          >
+            {tText("Réinitialiser")}
+          </button>
+        </div>
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer les modifications" onCancel={onClose} />
       </form>

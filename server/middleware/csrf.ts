@@ -36,6 +36,10 @@ export const issueCsrfToken: RequestHandler = (req, res) => {
 };
 
 export const csrfProtection: RequestHandler = (req, res, next) => {
+  // CSRF only matters when the browser attaches a credential by itself (a cookie). Requests in
+  // mobile mode never authenticate with cookies: the controllers read the refresh token from
+  // the body (auth.controller.ts) and everything else uses a bearer token. So anyone sending
+  // this header gains nothing from it, and CSRF can be skipped.
   if (req.headers["x-mobile-app"] === "true") {
     return next();
   }

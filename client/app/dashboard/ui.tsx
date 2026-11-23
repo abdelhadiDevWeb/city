@@ -178,18 +178,47 @@ export function DataTable<T>({
   rowKey,
   empty = "Aucun élément à afficher.",
   toolbar,
+  pageSize = 25,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   empty?: ReactNode;
   toolbar?: ReactNode;
+  // Rows per page; long lists are paginated so pages stay fast and scannable.
+  pageSize?: number;
 }) {
   const { tText } = useI18n();
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  // Filters upstream can shrink the list: never sit on a page that no longer exists.
+  const current = Math.min(page, pageCount - 1);
+  const visible = rows.slice(current * pageSize, current * pageSize + pageSize);
+  const emptyContent = typeof empty === "string" ? tText(empty) : empty;
+
   return (
     <div className={`${card} overflow-hidden`}>
       {toolbar && <div className="border-b border-stone-200 bg-stone-50/50 p-3 sm:p-3.5 overflow-x-auto">{toolbar}</div>}
-      <div className="overflow-x-auto">
+
+      {/* Phones: one card per row instead of a table that scrolls sideways. */}
+      <ul className="divide-y divide-stone-100 sm:hidden">
+        {visible.length === 0 ? (
+          <li className="px-4 py-10 text-center text-sm text-stone-500">{emptyContent}</li>
+        ) : (
+          visible.map((row) => (
+            <li key={rowKey(row)} className="space-y-2 px-4 py-4">
+              {columns.map((col) => (
+                <div key={col.header} className={`flex gap-3 text-sm ${col.align === "right" ? "justify-between" : "flex-col"}`}>
+                  {col.header && <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText(col.header)}</span>}
+                  <div className="min-w-0 text-stone-700">{col.cell(row)}</div>
+                </div>
+              ))}
+            </li>
+          ))
+        )}
+      </ul>
+
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[640px] text-start text-sm">
           <thead className="border-b border-stone-200 bg-stone-50/80">
             <tr>
@@ -205,14 +234,14 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
-            {rows.length === 0 ? (
+            {visible.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-5 py-10 text-center text-sm text-stone-500">
-                  {typeof empty === "string" ? tText(empty) : empty}
+                  {emptyContent}
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
+              visible.map((row) => (
                 <tr key={rowKey(row)} className="transition hover:bg-stone-50/70">
                   {columns.map((col) => (
                     <td
@@ -228,6 +257,25 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
+
+      {pageCount > 1 && (
+        <nav aria-label={tText("Pagination")} className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-4 py-3 text-sm text-stone-600">
+          <span>
+            {current * pageSize + 1}–{Math.min(rows.length, (current + 1) * pageSize)} {tText("sur")} {rows.length}
+          </span>
+          <span className="flex items-center gap-2">
+            <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className={button("secondary", "sm")}>
+              {tText("Précédent")}
+            </button>
+            <span className="tabular-nums">
+              {current + 1} / {pageCount}
+            </span>
+            <button type="button" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)} className={button("secondary", "sm")}>
+              {tText("Suivant")}
+            </button>
+          </span>
+        </nav>
+      )}
     </div>
   );
 }
@@ -330,14 +378,22 @@ export function PasswordGeneratorInput({
   const { tText } = useI18n();
   const [copied, setCopied] = useState(false);
 
+  // Cryptographically random (Math.random is predictable); no look-alike characters.
   const generatePassword = () => {
-    const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%";
-    let pwd = "";
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    const sets = ["abcdefghjkmnpqrstuvwxyz", "ABCDEFGHJKMNPQRSTUVWXYZ", "23456789", "!@#$%"];
+    const all = sets.join("");
+    const random = (n: number) => {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0]! % n;
+    };
+    const chars = sets.map((s) => s[random(s.length)]!);
+    while (chars.length < 14) chars.push(all[random(all.length)]!);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = random(i + 1);
+      [chars[i], chars[j]] = [chars[j]!, chars[i]!];
     }
-    pwd += "@2026";
-    onChange(pwd);
+    onChange(chars.join(""));
   };
 
   const copyPassword = () => {
@@ -674,11 +730,15 @@ export function ConfirmModal({
   loading = false,
   open = true,
   isOpen = true,
+  confirmText,
 }: {
   title: string;
   description?: string;
   message?: string;
   confirmLabel?: string;
+  // For destructive actions on large data (a residence, a building): the user must type this
+  // exact text before the button unlocks.
+  confirmText?: string;
   onConfirm: () => void | Promise<void>;
   onClose?: () => void;
   onCancel?: () => void;
@@ -687,14 +747,29 @@ export function ConfirmModal({
   isOpen?: boolean;
 }) {
   const { tText } = useI18n();
+  const [typed, setTyped] = useState("");
   const isVisible = open && isOpen;
   if (!isVisible) return null;
 
   const handleClose = onCancel || onClose || (() => {});
   const desc = description || message || "Cette action est irréversible.";
+  const locked = !!confirmText && typed.trim() !== confirmText.trim();
 
   return (
     <Modal title={typeof title === "string" ? tText(title) : title} description={typeof desc === "string" ? tText(desc) : desc} onClose={handleClose}>
+      {confirmText && (
+        <label className="block pt-2 text-sm text-stone-600">
+          {tText("Pour confirmer, tapez")} <strong className="font-semibold text-ink">{confirmText}</strong>
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            className={`${inputClass} mt-2`}
+            autoComplete="off"
+            autoFocus
+            aria-label={tText("Texte de confirmation")}
+          />
+        </label>
+      )}
       <div className="flex items-center justify-end gap-3 pt-4">
         <button type="button" onClick={handleClose} disabled={loading} className={button("secondary")}>
           {tText("Annuler")}
@@ -702,7 +777,7 @@ export function ConfirmModal({
         <button
           type="button"
           onClick={() => void onConfirm()}
-          disabled={loading}
+          disabled={loading || locked}
           className={button("danger")}
         >
           {loading ? tText("Suppression...") : tText(confirmLabel)}

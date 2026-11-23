@@ -570,32 +570,8 @@ function SignalerIncidentModal({
             label="Preuve Visuelle / Photo de l'incident (URL)"
             value={photoUrl}
             onChange={(e) => setPhotoUrl(e.target.value)}
-            placeholder="Ex: https://images.unsplash.com/... ou lien de photo"
+            placeholder="https://… (lien vers la photo)"
           />
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
-            <span>{tText("Photos d'exemple rapides :")}</span>
-            <button
-              type="button"
-              onClick={() => setPhotoUrl("https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=600&auto=format&fit=crop&q=80")}
-              className="rounded border border-stone-200 bg-stone-50 px-2 py-0.5 hover:bg-stone-100 font-medium"
-            >
-              {tText("Fuite d'eau")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPhotoUrl("https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&auto=format&fit=crop&q=80")}
-              className="rounded border border-stone-200 bg-stone-50 px-2 py-0.5 hover:bg-stone-100 font-medium"
-            >
-              {tText("Éclairage palier")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPhotoUrl("https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop&q=80")}
-              className="rounded border border-stone-200 bg-stone-50 px-2 py-0.5 hover:bg-stone-100 font-medium"
-            >
-              {tText("Câbles / Tableau")}
-            </button>
-          </div>
           {photoUrl && (
             <div className="mt-2 h-24 w-36 overflow-hidden rounded-lg border border-stone-200">
               <img src={photoUrl} alt="Aperçu preuve" className="h-full w-full object-cover" />

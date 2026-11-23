@@ -5,11 +5,11 @@ import { Admin, type AdminDocument } from "../models/Admin";
 import { Batiment } from "../models/Batiment";
 import { Residence } from "../models/Residence";
 import { AppError } from "../utils/AppError";
-import { isDuplicateKeyError } from "../utils/mongo";
+import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
 import { activeAccountIds } from "./accountStatus.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these values are built server-side.
-const trusted = <T extends object>(filter: T) => mongoose.trusted(filter) as T;
+const trusted = trustedFilter;
 const inIds = (ids: Types.ObjectId[]) => trusted({ $in: ids });
 
 // Adds calendar months in UTC, clamping to the last day of the target month (31 Jan + 1 month = 28/29 Feb).
@@ -243,10 +243,12 @@ export async function updatePlan(id: string, input: Partial<{ nom: string; prix:
 export async function deletePlan(id: string) {
   const plan = await Abonnement.findById(id);
   if (!plan) throw new AppError(404, "Formule introuvable");
-  await Promise.all([
-    Abonnement.findByIdAndDelete(id),
-    AbonnementUser.deleteMany({ idAbonnement: plan._id }),
-  ]);
+  // Deleting the subscriptions with it could lock admins out on the spot.
+  const used = await AbonnementUser.countDocuments({ idAbonnement: plan._id });
+  if (used > 0) {
+    throw new AppError(409, `Cette formule est utilisée par ${used} abonnement(s) : elle ne peut pas être supprimée. Créez une nouvelle formule à la place.`);
+  }
+  await Abonnement.findByIdAndDelete(id);
   return { ok: true };
 }
 

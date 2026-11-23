@@ -1,0 +1,3 @@
+[test]
+# Gives tests the configuration the server validates at import time (no real database is used).
+preload = ["./tests/setup.ts"]

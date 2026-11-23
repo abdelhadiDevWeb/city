@@ -46,7 +46,8 @@ export type Paiement = {
   categorie: 'charges' | 'abonnement' | 'travaux';
   montant: number;
   date: string;
-  methode: 'CIB' | 'Edahabia' | 'Espèces' | 'Virement';
+  // As recorded by the syndic ("Carte CIB", "Espèces", ...).
+  methode: string;
   reference: string;
   statut: PaiementStatut;
 };
@@ -64,6 +65,7 @@ export type Comment = {
   author: Author;
   text: string;
   createdAt: string;
+  canDelete?: boolean;
 };
 
 export type Post = {
@@ -76,6 +78,8 @@ export type Post = {
   likes: number;
   liked: boolean;
   comments: Comment[];
+  // Set by the server: the viewer wrote it (or moderates).
+  canDelete?: boolean;
   event?: { titre: string; date: string; lieu: string; imageUrl?: string };
 };
 
@@ -87,6 +91,10 @@ export type ChatMessage = {
   channelId?: string;
   recipientId?: string;
   batimentId?: string;
+  // Sent from this device, waiting for the server's copy.
+  pending?: boolean;
+  // Set when sending failed (reason shown to the user).
+  failed?: string;
 };
 
 export type NotificationKind = 'like' | 'comment' | 'annonce' | 'alerte' | 'paiement' | 'chat' | 'abonnement' | 'maintenance';

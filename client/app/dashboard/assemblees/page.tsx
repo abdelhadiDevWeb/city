@@ -55,192 +55,52 @@ import {
 
 type TabId = "sessions" | "resolutions";
 
-export type MajoriteType = "Art. 24 (Majorité simple)" | "Art. 25 (Majorité absolue)" | "Art. 26 (Double majorité)";
+import {
+  addResolution,
+  createAssemblee,
+  getAssemblees,
+  recordVote,
+  type AssembleeSession,
+  type MajoriteType,
+  type Resolution,
+} from "@/lib/assemblees-api";
+import { ResidencePicker, useResidenceScope } from "../residence-picker";
+import { ReadOnlyNotice, useCanManageResidence } from "../permissions";
+import { describeError } from "../ui";
 
-export type AssembleeSession = {
-  id: string;
-  titre: string;
-  type: "AGO" | "AGE";
-  date: string;
-  heure: string;
-  lieu: string;
-  quorumTantiemes: number;
-  quorumTotal: number;
-  presidentsSeance: string;
-  scrutateurs: string;
-  secretaire: string;
-  statut: "Convoquée" | "En cours" | "Clôturée";
-  ordreDuJour: string[];
-};
-
-export type Resolution = {
-  id: string;
-  sessionId: string;
-  numero: number;
-  titre: string;
-  description: string;
-  majoriteRequise: MajoriteType;
-  pourTantiemes: number;
-  contreTantiemes: number;
-  abstentionTantiemes: number;
-  pourVotes: number;
-  contreVotes: number;
-  abstentionVotes: number;
-  totalVotants: number;
-  statut: "Approuvée" | "Rejetée" | "En cours";
-};
-
-const INITIAL_SESSIONS: AssembleeSession[] = [
-  {
-    id: "ag-2026",
-    titre: "Assemblée Générale Ordinaire Annuelle (Exercice 2026)",
-    type: "AGO",
-    date: "2026-11-20",
-    heure: "18:00",
-    lieu: "Hall d'Honneur & Salle Polyvalente - Bloc A",
-    quorumTantiemes: 745,
-    quorumTotal: 1000,
-    presidentsSeance: "M. Salim Amrani (Copropriétaire Apt A-12)",
-    scrutateurs: "Mme Karima Benali (B-04) & M. Reda Mansouri (C-08)",
-    secretaire: "Direction du Syndic City",
-    statut: "En cours",
-    ordreDuJour: [
-      "1. Vérification des présences, pouvoirs et validation du quorum des tantièmes",
-      "2. Élection du bureau de séance (Président, 2 scrutateurs et secrétaire)",
-      "3. Rapport d'activité du Syndic et compte de gestion de l'exercice N",
-      "4. Approbation des comptes de l'exercice et affectation du solde de trésorerie",
-      "5. Vote du budget prévisionnel pour l'exercice N+1",
-      "6. Travaux de modernisation de l'interphonie et digicode des halls",
-      "7. Fixation du montant de la provision pour le Fonds de Travaux obligatoire (10%)",
-      "8. Renouvellement du mandat des membres du Conseil Syndical",
-    ],
-  },
-  {
-    id: "ag-2025",
-    titre: "Assemblée Générale Extraordinaire - Remplacement Bâche à Eau",
-    type: "AGE",
-    date: "2025-06-15",
-    heure: "19:00",
-    lieu: "Esplanade Centrale de la Résidence",
-    quorumTantiemes: 810,
-    quorumTotal: 1000,
-    presidentsSeance: "M. Mohamed Touati (Apt C-02)",
-    scrutateurs: "Mme Leila Hadj (A-06) & M. Yacine Kaci (B-11)",
-    secretaire: "Direction du Syndic City",
-    statut: "Clôturée",
-    ordreDuJour: [
-      "1. Approbation du devis de remplacement de la pompe de relevage bâche à eau",
-      "2. Appel de fonds exceptionnel pour travaux urgents",
-    ],
-  },
-];
-
-const INITIAL_RESOLUTIONS: Resolution[] = [
-  {
-    id: "res-1",
-    sessionId: "ag-2026",
-    numero: 1,
-    titre: "Approbation des comptes de l'exercice écoulé et quitus au Syndic",
-    description: "Approbation du bilan financier, des dépenses courantes et des relevés de comptes présentés par le Syndic.",
-    majoriteRequise: "Art. 24 (Majorité simple)",
-    pourTantiemes: 685,
-    contreTantiemes: 40,
-    abstentionTantiemes: 20,
-    pourVotes: 32,
-    contreVotes: 2,
-    abstentionVotes: 1,
-    totalVotants: 35,
-    statut: "Approuvée",
-  },
-  {
-    id: "res-2",
-    sessionId: "ag-2026",
-    numero: 2,
-    titre: "Vote du budget prévisionnel N+1 d'un montant de 2 550 000 DZD",
-    description: "Fixation des charges communes ordinaires et appels trimestriels pour l'année à venir.",
-    majoriteRequise: "Art. 24 (Majorité simple)",
-    pourTantiemes: 650,
-    contreTantiemes: 65,
-    abstentionTantiemes: 30,
-    pourVotes: 30,
-    contreVotes: 3,
-    abstentionVotes: 2,
-    totalVotants: 35,
-    statut: "Approuvée",
-  },
-  {
-    id: "res-3",
-    sessionId: "ag-2026",
-    numero: 3,
-    titre: "Modernisation des platines d'interphonie et digicodes des Blocs A, B et C",
-    description: "Devis sélectionné auprès de la société SécuriTech Algérie pour un montant total de 420 000 DZD.",
-    majoriteRequise: "Art. 25 (Majorité absolue)",
-    pourTantiemes: 580,
-    contreTantiemes: 110,
-    abstentionTantiemes: 55,
-    pourVotes: 26,
-    contreVotes: 6,
-    abstentionVotes: 3,
-    totalVotants: 35,
-    statut: "Approuvée",
-  },
-  {
-    id: "res-4",
-    sessionId: "ag-2026",
-    numero: 4,
-    titre: "Installation de caméras supplémentaires de vidéosurveillance sur le parking",
-    description: "Renforcement de la couverture surveillance de la rampe de parking sous-sol et abords.",
-    majoriteRequise: "Art. 25 (Majorité absolue)",
-    pourTantiemes: 470,
-    contreTantiemes: 220,
-    abstentionTantiemes: 55,
-    pourVotes: 19,
-    contreVotes: 12,
-    abstentionVotes: 4,
-    totalVotants: 35,
-    statut: "En cours",
-  },
-  {
-    id: "res-5",
-    sessionId: "ag-2026",
-    numero: 5,
-    titre: "Dotation du Fonds de Travaux légal obligatoire à hauteur de 10%",
-    description: "Constitution de la réserve financière pluriannuelle pour gros travaux et toiture conformément aux règlements.",
-    majoriteRequise: "Art. 24 (Majorité simple)",
-    pourTantiemes: 710,
-    contreTantiemes: 25,
-    abstentionTantiemes: 10,
-    pourVotes: 33,
-    contreVotes: 1,
-    abstentionVotes: 1,
-    totalVotants: 35,
-    statut: "Approuvée",
-  },
-  {
-    id: "res-6",
-    sessionId: "ag-2026",
-    numero: 6,
-    titre: "Interdiction de stationnement des véhicules non autorisés dans l'allée centrale",
-    description: "Mise en fourrière ou sabot pour tout véhicule encombrant les voies d'accès pompiers et ambulance.",
-    majoriteRequise: "Art. 24 (Majorité simple)",
-    pourTantiemes: 735,
-    contreTantiemes: 10,
-    abstentionTantiemes: 0,
-    pourVotes: 34,
-    contreVotes: 1,
-    abstentionVotes: 0,
-    totalVotants: 35,
-    statut: "Approuvée",
-  },
-];
+export type { AssembleeSession, MajoriteType, Resolution };
 
 export default function AssembleesPage() {
   const { t, tText, locale, isRTL } = useI18n();
   const notify = useToast();
   const [tab, setTab] = useState<TabId>("sessions");
 
-  const [sessions, setSessions] = useState<AssembleeSession[]>(INITIAL_SESSIONS);
-  const [resolutions, setResolutions] = useState<Resolution[]>(INITIAL_RESOLUTIONS);
+  const scope = useResidenceScope();
+  const canManage = useCanManageResidence();
+  const [sessions, setSessions] = useState<AssembleeSession[]>([]);
+  const [resolutions, setResolutions] = useState<Resolution[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  // Voting weight entered for the flat currently voting (its quote-part in tantièmes).
+  const [voteTantiemes, setVoteTantiemes] = useState(25);
+
+  useEffect(() => {
+    if (!scope.ready) return;
+    let active = true;
+    getAssemblees(scope.query)
+      .then((data) => {
+        if (!active) return;
+        setSessions(data.sessions);
+        setResolutions(data.resolutions);
+        setLoadError(null);
+      })
+      .catch((err) => active && setLoadError(describeError(err).message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [scope.ready, scope.query, version]);
 
   const [selectedSessionForPv, setSelectedSessionForPv] = useState<AssembleeSession | null>(null);
   const [votingResolution, setVotingResolution] = useState<Resolution | null>(null);
@@ -285,40 +145,24 @@ export default function AssembleesPage() {
   const totalResolutionsApprouvees = resolutions.filter((r) => r.statut === "Approuvée").length;
   const totalResolutionsEnCours = resolutions.filter((r) => r.statut === "En cours").length;
 
-  function handleVote(resId: string, type: "pour" | "contre" | "abstention", tantiemesVote: number) {
-    setResolutions((prev) =>
-      prev.map((r) => {
-        if (r.id !== resId) return r;
-        const newPour = type === "pour" ? r.pourTantiemes + tantiemesVote : r.pourTantiemes;
-        const newContre = type === "contre" ? r.contreTantiemes + tantiemesVote : r.contreTantiemes;
-        const newAbs = type === "abstention" ? r.abstentionTantiemes + tantiemesVote : r.abstentionTantiemes;
-        const newPourVotes = type === "pour" ? r.pourVotes + 1 : r.pourVotes;
-        const newContreVotes = type === "contre" ? r.contreVotes + 1 : r.contreVotes;
-        const newAbsVotes = type === "abstention" ? r.abstentionVotes + 1 : r.abstentionVotes;
-        const totalTantiemesVotes = newPour + newContre;
-
-        let statut: "Approuvée" | "Rejetée" | "En cours" = r.statut;
-        if (r.majoriteRequise.includes("Art. 24")) {
-          statut = newPour > newContre ? "Approuvée" : "Rejetée";
-        } else if (r.majoriteRequise.includes("Art. 25")) {
-          statut = newPour > 500 ? "Approuvée" : "En cours";
-        }
-
-        return {
-          ...r,
-          pourTantiemes: newPour,
-          contreTantiemes: newContre,
-          abstentionTantiemes: newAbs,
-          pourVotes: newPourVotes,
-          contreVotes: newContreVotes,
-          abstentionVotes: newAbsVotes,
-          totalVotants: r.totalVotants + 1,
-          statut,
-        };
-      }),
-    );
-    notify(`Votre vote « ${type.toUpperCase()} » (${tantiemesVote} tantièmes) a été comptabilisé avec succès.`);
-    setVotingResolution(null);
+  // The server records the vote, enforces one vote per flat and the residence's total
+  // tantièmes, and applies the majority rule (Art. 24 / 25 / 26).
+  async function handleVote(resId: string, type: "pour" | "contre" | "abstention", tantiemesVote: number) {
+    const target = resolutions.find((r) => r.id === resId);
+    if (!target) return;
+    if (!Number.isInteger(tantiemesVote) || tantiemesVote < 1) {
+      notify("Indiquez les tantièmes du copropriétaire (nombre entier positif).");
+      return;
+    }
+    try {
+      const updated = await recordVote(target.sessionId, resId, { choix: type, tantiemes: tantiemesVote }, scope.query);
+      setResolutions((prev) => prev.map((r) => (r.id === resId ? updated : r)));
+      setSessions((prev) => prev.map((s) => (s.id === target.sessionId && s.statut === "Convoquée" ? { ...s, statut: "En cours" } : s)));
+      notify(`Vote « ${type.toUpperCase()} » (${tantiemesVote} tantièmes) enregistré. Statut : ${updated.statut}.`);
+      setVotingResolution(null);
+    } catch (err) {
+      notify(describeError(err).message);
+    }
   }
 
   function handleExportCsv() {
@@ -487,6 +331,7 @@ export default function AssembleesPage() {
         subtitle={tText("Convocations des copropriétaires, calcul du quorum en tantièmes, vote des résolutions et PV certifié")}
         actions={
           <>
+            <ResidencePicker scope={scope} />
             <button
               type="button"
               onClick={() => setProjectionMode(true)}
@@ -496,17 +341,30 @@ export default function AssembleesPage() {
               <Tv className="h-4 w-4 text-indigo-600" aria-hidden />
               {t.assemblees.modeProjection}
             </button>
-            <button type="button" onClick={() => setAddingSession(true)} className={button("secondary")}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {tText("Convoquer une AG")}
-            </button>
-            <button type="button" onClick={() => setAddingResolution(true)} className={button("primary")}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {tText("Nouvelle Résolution")}
-            </button>
+            {canManage && (
+              <>
+                <button type="button" onClick={() => setAddingSession(true)} className={button("secondary")}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {tText("Convoquer une AG")}
+                </button>
+                <button type="button" onClick={() => setAddingResolution(true)} disabled={!sessions.some((s) => s.statut !== "Clôturée")} className={button("primary")}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {tText("Nouvelle Résolution")}
+                </button>
+              </>
+            )}
           </>
         }
       />
+
+      {!canManage && <ReadOnlyNotice />}
+      {loadError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>}
+      {loading && !loadError && <p className="text-sm text-stone-500">{tText("Chargement des assemblées...")}</p>}
+      {!loading && !loadError && sessions.length === 0 && (
+        <div className={`${card} p-6 text-center text-sm text-stone-500`}>
+          {tText("Aucune Assemblée Générale pour le moment.")} {canManage && tText("Commencez par « Convoquer une AG ».")}
+        </div>
+      )}
 
       {/* AG Executive KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -726,37 +584,48 @@ export default function AssembleesPage() {
               </div>
             </div>
 
-            <p className="font-bold text-ink text-sm">Sélectionnez votre vote en tant que copropriétaire :</p>
+            <label className="flex flex-wrap items-center gap-3 text-sm font-bold text-ink">
+              Tantièmes du copropriétaire qui vote :
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={voteTantiemes}
+                onChange={(e) => setVoteTantiemes(Math.max(1, Math.floor(Number(e.target.value) || 0)))}
+                className="w-24 rounded-lg border border-stone-300 px-2 py-1 font-mono text-sm"
+              />
+            </label>
+            <p className="font-bold text-ink text-sm">Choix du copropriétaire :</p>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <button
                 type="button"
-                onClick={() => handleVote(votingResolution.id, "pour", 25)}
+                onClick={() => void handleVote(votingResolution.id, "pour", voteTantiemes)}
                 className="flex flex-col items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-900 hover:bg-emerald-100 transition shadow-xs"
               >
                 <ThumbsUp className="h-6 w-6 text-emerald-600" />
                 <span className="font-bold text-sm">Voter POUR</span>
-                <span className="text-[10px] text-emerald-700 font-mono">+25 tantièmes</span>
+                <span className="text-[10px] text-emerald-700 font-mono">+{voteTantiemes} tantièmes</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleVote(votingResolution.id, "contre", 25)}
+                onClick={() => void handleVote(votingResolution.id, "contre", voteTantiemes)}
                 className="flex flex-col items-center gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900 hover:bg-red-100 transition shadow-xs"
               >
                 <ThumbsDown className="h-6 w-6 text-red-600" />
                 <span className="font-bold text-sm">Voter CONTRE</span>
-                <span className="text-[10px] text-red-700 font-mono">+25 tantièmes</span>
+                <span className="text-[10px] text-red-700 font-mono">+{voteTantiemes} tantièmes</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleVote(votingResolution.id, "abstention", 25)}
+                onClick={() => void handleVote(votingResolution.id, "abstention", voteTantiemes)}
                 className="flex flex-col items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 p-4 text-stone-800 hover:bg-stone-100 transition shadow-xs"
               >
                 <Hourglass className="h-6 w-6 text-stone-500" />
                 <span className="font-bold text-sm">S&apos;ABSTENIR</span>
-                <span className="text-[10px] text-stone-500 font-mono">+25 tantièmes</span>
+                <span className="text-[10px] text-stone-500 font-mono">+{voteTantiemes} tantièmes</span>
               </button>
             </div>
           </div>
@@ -774,24 +643,22 @@ export default function AssembleesPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
-              const newSess: AssembleeSession = {
-                id: `ag-${Date.now()}`,
-                titre: formText(form, "titre"),
-                type: formText(form, "type") === "AGE" ? "AGE" : "AGO",
-                date: formText(form, "date"),
-                heure: formText(form, "heure") || "18:00",
-                lieu: formText(form, "lieu") || "Hall d'honneur",
-                quorumTantiemes: 0,
-                quorumTotal: 1000,
-                presidentsSeance: "À désigner en début de séance",
-                scrutateurs: "À élire en séance",
-                secretaire: "Syndic de copropriété",
-                statut: "Convoquée",
-                ordreDuJour: ["1. Vérification du quorum", "2. Élection du bureau", "3. Approbation des résolutions"],
-              };
-              setSessions([newSess, ...sessions]);
-              setAddingSession(false);
-              notify("Assemblée Générale convoquée avec succès.");
+              void createAssemblee(
+                {
+                  titre: formText(form, "titre"),
+                  type: formText(form, "type") === "AGE" ? "AGE" : "AGO",
+                  date: formText(form, "date"),
+                  heure: formText(form, "heure") || "18:00",
+                  lieu: formText(form, "lieu") || "Hall d'honneur",
+                },
+                scope.query,
+              )
+                .then((created) => {
+                  setSessions((prev) => [created, ...prev]);
+                  setAddingSession(false);
+                  notify("Assemblée Générale convoquée avec succès.");
+                })
+                .catch((err) => notify(describeError(err).message));
             }}
             className="space-y-4"
           >
@@ -823,25 +690,27 @@ export default function AssembleesPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
-              const newRes: Resolution = {
-                id: `res-${Date.now()}`,
-                sessionId: sessions[0]?.id || "ag-2026",
-                numero: resolutions.length + 1,
-                titre: formText(form, "titre"),
-                description: formText(form, "description") || formText(form, "titre"),
-                majoriteRequise: formText(form, "majorite") as MajoriteType,
-                pourTantiemes: 0,
-                contreTantiemes: 0,
-                abstentionTantiemes: 0,
-                pourVotes: 0,
-                contreVotes: 0,
-                abstentionVotes: 0,
-                totalVotants: 0,
-                statut: "En cours",
-              };
-              setResolutions([...resolutions, newRes]);
-              setAddingResolution(false);
-              notify("Résolution ajoutée à l'ordre du jour avec succès.");
+              // Added to the most recent assembly that is still open.
+              const session = sessions.find((s) => s.statut !== "Clôturée");
+              if (!session) {
+                notify("Convoquez d'abord une Assemblée Générale.");
+                return;
+              }
+              void addResolution(
+                session.id,
+                {
+                  titre: formText(form, "titre"),
+                  description: formText(form, "description") || formText(form, "titre"),
+                  majoriteRequise: formText(form, "majorite") as MajoriteType,
+                },
+                scope.query,
+              )
+                .then((created) => {
+                  setResolutions((prev) => [...prev, created]);
+                  setAddingResolution(false);
+                  notify("Résolution ajoutée à l'ordre du jour avec succès.");
+                })
+                .catch((err) => notify(describeError(err).message));
             }}
             className="space-y-4"
           >
@@ -973,12 +842,12 @@ export default function AssembleesPage() {
                   {/* Direct Voting Buttons for the Presiding Bureau */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 pt-4">
                     <span className="text-xs text-stone-400 font-mono">
-                      {tText("Comptabiliser un vote en direct (+25 tantièmes) :")}
+                      {tText("Comptabiliser un vote en direct (+{voteTantiemes} tantièmes) :")}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleVote(currentRes.id, "pour", 25)}
+                        onClick={() => void handleVote(currentRes.id, "pour", voteTantiemes)}
                         className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
                       >
                         <ThumbsUp className="h-4 w-4" />
@@ -986,7 +855,7 @@ export default function AssembleesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleVote(currentRes.id, "contre", 25)}
+                        onClick={() => void handleVote(currentRes.id, "contre", voteTantiemes)}
                         className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 transition"
                       >
                         <ThumbsDown className="h-4 w-4" />
@@ -994,7 +863,7 @@ export default function AssembleesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleVote(currentRes.id, "abstention", 25)}
+                        onClick={() => void handleVote(currentRes.id, "abstention", voteTantiemes)}
                         className="inline-flex items-center gap-2 rounded-xl bg-stone-700 px-4 py-2 text-xs font-bold text-white hover:bg-stone-600 transition"
                       >
                         <Hourglass className="h-4 w-4" />
