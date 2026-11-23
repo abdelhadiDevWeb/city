@@ -3,6 +3,7 @@ import { Post, type PostDocument } from "../models/Post";
 import { User } from "../models/User";
 import { getIO } from "../socket";
 import { AppError } from "../utils/AppError";
+import { assertImageOwnedBy, deleteImage } from "./postImages.service";
 import { authorsById, type ChatAuthor } from "./chat.service";
 import { trustedFilter } from "../utils/mongo";
 
@@ -69,8 +70,12 @@ function emitUpdate(idResidence: string, event: "post_created" | "post_updated" 
 
 export async function createPost(
   viewer: Viewer,
-  input: { text: string; imageUrl?: string; event?: { titre: string; date: string; lieu: string } },
+  input: { text: string; imageUrl?: string; event?: { titre: string; date: string; lieu: string; imageUrl?: string } },
 ) {
+  // Uploaded photos are referenced by their server path; check they belong to this author.
+  for (const path of [input.imageUrl, input.event?.imageUrl]) {
+    if (path?.startsWith("/api/")) await assertImageOwnedBy(path, viewer);
+  }
   const post = await Post.create({
     idResidence: viewer.idResidence,
     idAuthor: viewer.userId,
@@ -91,6 +96,8 @@ export async function deletePost(viewer: Viewer, postId: string) {
     throw new AppError(403, "Vous ne pouvez supprimer que vos propres publications");
   }
   await post.deleteOne();
+  await deleteImage(post.imageUrl);
+  await deleteImage(post.event?.imageUrl);
   emitUpdate(viewer.idResidence, "post_deleted", { id: postId });
 }
 

@@ -14,7 +14,7 @@ export interface IPost {
   idAuthor: Types.ObjectId;
   text: string;
   imageUrl?: string;
-  event?: { titre: string; date: string; lieu: string } | null;
+  event?: { titre: string; date: string; lieu: string; imageUrl?: string } | null;
   likes: Types.ObjectId[];
   comments: IPostComment[];
   createdAt: Date;
@@ -30,7 +30,7 @@ const postSchema = new Schema<IPost>(
     text: { type: String, required: true, trim: true, maxlength: 3000 },
     imageUrl: { type: String, trim: true, maxlength: 2048 },
     event: {
-      type: new Schema({ titre: String, date: String, lieu: String }, { _id: false }),
+      type: new Schema({ titre: String, date: String, lieu: String, imageUrl: String }, { _id: false }),
       default: null,
     },
     likes: { type: [Schema.Types.ObjectId], default: [] },

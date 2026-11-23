@@ -165,6 +165,10 @@ export async function createSouscription(
   const [admin, plan] = await Promise.all([Admin.findById(input.idAdmin), Abonnement.findById(input.idAbonnement)]);
   if (!admin) throw new AppError(404, "Gestionnaire introuvable");
   if (!plan) throw new AppError(404, "Formule introuvable");
+  // A plan is priced for one role: a sub-admin plan must never be given to an admin (or vice versa).
+  if ((plan.cible ?? "admin") !== admin.role) {
+    throw new AppError(400, `La formule « ${plan.nom} » est réservée aux ${plan.cible === "sub_admin" ? "sous-admins" : "admins"}.`);
+  }
 
   if (!isSuperAdmin) {
     if (admin.role !== "sub_admin") {

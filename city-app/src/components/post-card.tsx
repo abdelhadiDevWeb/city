@@ -10,6 +10,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import type { Post } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
+import { resolveImageUrl } from '@/services/api';
 import { fullName, timeAgo } from '@/utils/format';
 
 function Action({ icon, label, color, onPress, children }: { icon?: IconName; label: string; color: string; onPress: () => void; children?: ReactNode }) {
@@ -107,7 +108,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
       {post.imageUrl && (
         <View style={styles.imageContainer}>
           <Image
-            source={{ uri: post.imageUrl }}
+            source={{ uri: resolveImageUrl(post.imageUrl) }}
             style={styles.postImage}
             contentFit="cover"
             transition={250}
@@ -119,7 +120,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
         <View style={[styles.event, { backgroundColor: theme.backgroundElement }]}>
           {post.event.imageUrl ? (
             <Image
-              source={{ uri: post.event.imageUrl }}
+              source={{ uri: resolveImageUrl(post.event.imageUrl) }}
               style={styles.eventImage}
               contentFit="cover"
               transition={200}

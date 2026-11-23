@@ -212,3 +212,34 @@ export const PASSWORD_RULE = 'Au moins 8 caractères, dont une lettre et un chif
 export function passwordProblem(password: string): string | null {
   return /^(?=.*[a-zA-Z])(?=.*\d).{8,128}$/.test(password) ? null : PASSWORD_RULE;
 }
+
+// Uploads a photo picked on the device (file://, blob: or data: URI) and returns the server
+// path to put in a post. The server checks the real format (JPEG, PNG, WEBP) and size (5 MB).
+export async function uploadPostImage(localUri: string): Promise<string> {
+  const blob = await (await fetch(localUri)).blob();
+  if (blob.size > 5 * 1024 * 1024) throw new ApiError(413, 'Image trop volumineuse (5 Mo maximum).');
+  if (!accessToken) await refreshSession();
+  const send = () =>
+    fetch(`${getSocketUrl()}/api/posts/images`, {
+      method: 'PUT',
+      headers: {
+        'x-mobile-app': 'true',
+        'content-type': blob.type && blob.type.startsWith('image/') ? blob.type : 'application/octet-stream',
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: blob,
+      credentials: 'omit',
+    });
+  let res = await send().catch(() => null);
+  if (res?.status === 401 && (await refreshSession())) res = await send().catch(() => null);
+  if (!res) throw new ApiError(0, 'Envoi de la photo impossible : vérifiez votre connexion.');
+  const body = await parse(res);
+  if (!res.ok) throw new ApiError(res.status, String(body.message ?? 'Envoi de la photo impossible.'));
+  return String(body.imageUrl);
+}
+
+// Images stored by the server are referenced by path ("/api/…"); make them loadable.
+export function resolveImageUrl(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  return url.startsWith('/api/') ? `${getSocketUrl()}${url}` : url;
+}

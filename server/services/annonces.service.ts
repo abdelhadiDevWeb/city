@@ -112,12 +112,19 @@ export async function createAnnonce(
   },
 ) {
   const idBatiment = await resolveBatiment(scope, input.idBatiment);
+  // The audience label must say who really receives it: a building-scoped message never
+  // reads "all residents", whatever default the form sent.
+  let audience = input.audience?.trim() || "Tous les résidents";
+  if (idBatiment && (!input.audience?.trim() || /^(tous les résidents|all residents|جميع السكان)$/i.test(audience))) {
+    const batiment = await Batiment.findById(idBatiment);
+    audience = `Résidents du bâtiment ${batiment?.nom ?? ""}`.trim();
+  }
   const annonce = await Annonce.create({
     idResidence: scope.idResidence,
     idBatiment,
     titre: input.titre,
     contenu: input.contenu,
-    audience: input.audience || (idBatiment ? "Résidents du bâtiment" : "Tous les résidents"),
+    audience,
     canaux: input.canaux?.length ? input.canaux : ["Application", "Affichage"],
     date: new Date().toLocaleDateString("fr-FR"),
     epinglee: input.epinglee ?? false,

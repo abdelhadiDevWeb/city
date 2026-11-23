@@ -12,6 +12,7 @@ import {
   logout as apiLogout,
   resumeSession,
   setSessionListeners,
+  uploadPostImage,
   type ServerAccount,
 } from '@/services/api';
 import { registerForPushNotificationsAsync, removePushTokenFromBackend, syncPushTokenWithBackend } from '@/services/notifications';
@@ -61,7 +62,7 @@ type AppState = {
   signOut: () => Promise<void>;
   updateProfile: (update: ProfileUpdate) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
-  publishPost: (text: string, options?: { imageUrl?: string; event?: { titre: string; date: string; lieu: string } }) => Promise<void>;
+  publishPost: (text: string, options?: { imageUrl?: string; event?: { titre: string; date: string; lieu: string; imageUrl?: string } }) => Promise<void>;
   deletePost: (postId: string) => Promise<void>;
   toggleLike: (postId: string) => void;
   addComment: (postId: string, text: string) => Promise<void>;
@@ -448,7 +449,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
 
     async publishPost(text, options) {
-      const { post } = await api<{ post: Post }>('/posts', { method: 'POST', body: { text, imageUrl: options?.imageUrl?.startsWith('http') ? options.imageUrl : undefined, event: options?.event } });
+      // Photos picked on the device are uploaded first; the post then references them.
+      const upload = async (uri?: string) => (uri ? (uri.startsWith('https://') ? uri : await uploadPostImage(uri)) : undefined);
+      const imageUrl = await upload(options?.imageUrl);
+      const event = options?.event ? { ...options.event, imageUrl: await upload(options.event.imageUrl) } : undefined;
+      const { post } = await api<{ post: Post }>('/posts', { method: 'POST', body: { text, imageUrl, event } });
       setPosts((prev) => [post, ...prev.filter((p) => p.id !== post.id)]);
     },
 

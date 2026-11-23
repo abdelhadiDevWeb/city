@@ -237,7 +237,7 @@ export default function DocumentsPage() {
     {
       header: "Action",
       align: "right",
-      cell: (c) => (
+      cell: (c) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -278,7 +278,7 @@ export default function DocumentsPage() {
     {
       header: "Action",
       align: "right",
-      cell: (d) => (
+      cell: (d) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"

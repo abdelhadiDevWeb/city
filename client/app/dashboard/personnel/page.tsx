@@ -166,12 +166,12 @@ export default function PersonnelPage() {
           >
             {t.statut === "Terminée" ? tText("Réouvrir") : tText("Marquer terminée")}
           </button>
-          <ActionGroup
+          {canManage && (<ActionGroup
             editLabel={tText("Modifier la tâche")}
             deleteLabel={tText("Supprimer la tâche")}
             onEdit={() => setEditingTache(t)}
             onDelete={() => setConfirmDelete({ kind: "tache", id: t.id, nom: t.titre })}
-          />
+          />)}
         </span>
       ),
     },
@@ -285,12 +285,12 @@ export default function PersonnelPage() {
                     <Avatar name={e.nom} size="lg" />
                     <div className="flex flex-col items-end gap-1.5">
                       <Pill tone={EMPLOYE_TONE[e.statut]}>{e.statut}</Pill>
-                      <ActionGroup
+                      {canManage && (<ActionGroup
                         editLabel="Modifier employé"
                         deleteLabel="Supprimer employé"
                         onEdit={() => setEditingEmploye(e)}
                         onDelete={() => setConfirmDelete({ kind: "personnel", id: e.id, nom: e.nom })}
-                      />
+                      />)}
                     </div>
                   </div>
                   <p className="mt-4 font-bold text-ink">{e.nom}</p>

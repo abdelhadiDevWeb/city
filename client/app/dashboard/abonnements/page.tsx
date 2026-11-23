@@ -58,7 +58,7 @@ type Etat = "Actif" | "À venir" | "Expiré";
 type ModalState =
   | { kind: "formule" }
   | { kind: "edit_formule"; formule: Formule }
-  | { kind: "attribuer"; target: { id: string; nom: string; detail?: string } }
+  | { kind: "attribuer"; target: { id: string; nom: string; detail?: string; role: "admin" | "sub_admin" } }
   | { kind: "historique"; target: { id: string; nom: string; email: string; souscriptions: Souscription[] } }
   | null;
 
@@ -208,7 +208,7 @@ export default function AbonnementsPage() {
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => setModal({ kind: "attribuer", target: { id: a.id, nom: fullName(a), detail: a.residence ? `Résidence ${a.residence.nom}` : undefined } })}
+            onClick={() => setModal({ kind: "attribuer", target: { id: a.id, nom: fullName(a), detail: a.residence ? `Résidence ${a.residence.nom}` : undefined, role: "admin" } })}
             className={button("secondary", "sm")}
           >
             <CalendarRange className="h-3.5 w-3.5" aria-hidden />
@@ -283,7 +283,7 @@ export default function AbonnementsPage() {
             onClick={() =>
               setModal({
                 kind: "attribuer",
-                target: { id: sa.id, nom: fullName(sa), detail: `Sous-Admin ${sa.batiment?.nom ?? ""}` },
+                target: { id: sa.id, nom: fullName(sa), detail: `Sous-Admin ${sa.batiment?.nom ?? ""}`, role: "sub_admin" },
               })
             }
             className={button("secondary", "sm")}
@@ -561,7 +561,7 @@ export default function AbonnementsPage() {
       {modal?.kind === "attribuer" && formules && (
         <AttribuerModal
           target={modal.target}
-          formules={formules}
+          formules={formules.filter((f) => (f.cible ?? "admin") === modal.target.role)}
           onClose={closeModal}
           onCreateFormule={() => setModal({ kind: "formule" })}
           onCreated={() => onCreated("Abonnement attribué.")}
@@ -589,7 +589,7 @@ export default function AbonnementsPage() {
           title={confirmDelete.kind === "formule" ? "Supprimer la formule ?" : "Supprimer la souscription ?"}
           message={
             confirmDelete.kind === "formule"
-              ? `La formule « ${confirmDelete.nom} » sera supprimée ainsi que toutes les souscriptions qui y sont associées.`
+              ? `La formule « ${confirmDelete.nom} » sera supprimée. Une formule déjà attribuée à un abonnement ne peut pas l'être : créez-en une nouvelle à la place.`
               : `Voulez-vous supprimer ${confirmDelete.nom} ? Cette action est irréversible.`
           }
           confirmLabel="Supprimer définitivement"
@@ -678,7 +678,7 @@ function AttribuerModal({
   onCreateFormule,
   onCreated,
 }: {
-  target: { id: string; nom: string; detail?: string };
+  target: { id: string; nom: string; detail?: string; role: "admin" | "sub_admin" };
   formules: Formule[];
   onClose: () => void;
   onCreateFormule: () => void;

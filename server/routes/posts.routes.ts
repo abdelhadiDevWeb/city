@@ -1,12 +1,13 @@
-import { Router, type Request } from "express";
+import express, { Router, type Request } from "express";
 import Joi from "joi";
 
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
 import { validate } from "../middleware/validate";
+import { MAX_IMAGE_BYTES, openImage, storeImage } from "../services/postImages.service";
 import * as posts from "../services/posts.service";
 import { staffScope } from "../services/scope.service";
-import { asyncHandler } from "../utils/AppError";
+import { AppError, asyncHandler } from "../utils/AppError";
 import { objectId, paramsOnly } from "./schemas";
 
 // Residents post, like and comment; the residence's staff can read and remove anything (moderation).
@@ -16,14 +17,20 @@ async function viewerOf(req: Request): Promise<posts.Viewer> {
   return { userId: req.user!.sub, idResidence: scope.idResidence, isStaff: true };
 }
 
+// A photo uploaded through PUT /posts/images (server path), or an external https link.
+const imageRef = Joi.alternatives()
+  .try(Joi.string().pattern(/^\/api\/posts\/images\/[a-f0-9]{24}\/[A-Za-z0-9_-]{32}$/), Joi.string().trim().uri({ scheme: ["https"] }).max(2048))
+  .allow("");
+
 const createSchema = Joi.object({
   body: Joi.object({
     text: Joi.string().trim().min(1).max(3000).required(),
-    imageUrl: Joi.string().trim().uri({ scheme: ["http", "https"] }).max(2048).allow(""),
+    imageUrl: imageRef,
     event: Joi.object({
       titre: Joi.string().trim().min(1).max(120).required(),
       date: Joi.string().trim().min(1).max(60).required(),
       lieu: Joi.string().trim().min(1).max(120).required(),
+      imageUrl: imageRef,
     }).optional(),
   }).required(),
 });
@@ -33,9 +40,45 @@ const commentSchema = Joi.object({
   body: Joi.object({ text: Joi.string().trim().min(1).max(1000).required() }).required(),
 });
 
+const imageParams = Joi.object({
+  params: Joi.object({ id: objectId.required(), key: Joi.string().pattern(/^[A-Za-z0-9_-]{32}$/).required() }).required(),
+});
+
 export const postsRouter = Router();
 
+// Public by design: the link itself carries a 32-character secret, so <img> tags and the
+// mobile image component can load it without a token.
+postsRouter.get(
+  "/images/:id/:key",
+  validate(imageParams),
+  asyncHandler(async (req, res) => {
+    const image = await openImage(req.params.id as string, req.params.key as string);
+    res.setHeader("Content-Type", image.type);
+    res.setHeader("Content-Length", String(image.length));
+    res.setHeader("Cache-Control", "private, max-age=86400, immutable");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // The mobile web build runs on another origin than the API.
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    image.stream.on("error", () => res.end());
+    image.stream.pipe(res);
+  }),
+);
+
 postsRouter.use(requireAuth, csrfProtection);
+
+// Residents upload a photo first (raw JPEG / PNG / WEBP body), then reference it in the post.
+// The type is checked from the file's bytes, not from what the client claims.
+postsRouter.put(
+  "/images",
+  requireRole("resident"),
+  express.raw({ type: ["image/jpeg", "image/png", "image/webp", "application/octet-stream"], limit: MAX_IMAGE_BYTES }),
+  asyncHandler(async (req, res) => {
+    if (!Buffer.isBuffer(req.body)) throw new AppError(400, "Envoyez l'image en JPEG, PNG ou WEBP");
+    const viewer = await viewerOf(req);
+    const imageUrl = await storeImage(viewer, req.body);
+    res.status(201).json({ ok: true, imageUrl });
+  }),
+);
 
 postsRouter.get(
   "/",

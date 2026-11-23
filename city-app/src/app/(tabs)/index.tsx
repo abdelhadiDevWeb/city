@@ -35,7 +35,7 @@ function Highlight({ icon, label, value, tint, href }: { icon: IconName; label: 
 
 // Post photos need an upload endpoint (a phone-local file path is useless to neighbours).
 // Until it exists, the photo pickers stay hidden instead of silently dropping the image.
-const PHOTO_UPLOAD_AVAILABLE = false;
+const PHOTO_UPLOAD_AVAILABLE = true;
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -46,6 +46,7 @@ export default function HomeScreen() {
 
   // Photo & Event attachments
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [eventData, setEventData] = useState<{ titre: string; date: string; lieu: string; imageUrl?: string } | null>(null);
   const [eventTitre, setEventTitre] = useState('');
@@ -101,22 +102,26 @@ export default function HomeScreen() {
     setShowEventModal(false);
   }
 
-  function publish() {
+  async function publish() {
     const text = draft.trim();
-    if (!text && !eventData) return;
-    const saved = { text, eventData };
-    setDraft("");
-    setSelectedImage(null);
-    setEventData(null);
-    setFilter("tout");
-    publishPost(text || `Événement : ${saved.eventData?.titre ?? ""}`, { event: saved.eventData ? { titre: saved.eventData.titre, date: saved.eventData.date, lieu: saved.eventData.lieu } : undefined }).catch(
-      (err: unknown) => {
-        // Give the text back so nothing typed is lost.
-        setDraft(saved.text);
-        setEventData(saved.eventData);
-        Alert.alert("Publication impossible", err instanceof Error ? err.message : "Réessayez plus tard.");
-      },
-    );
+    if ((!text && !selectedImage && !eventData) || publishing) return;
+    const saved = { text, eventData, selectedImage };
+    setPublishing(true);
+    try {
+      await publishPost(text || (saved.eventData ? `Événement : ${saved.eventData.titre}` : "📷"), {
+        imageUrl: saved.selectedImage ?? undefined,
+        event: saved.eventData ?? undefined,
+      });
+      setDraft("");
+      setSelectedImage(null);
+      setEventData(null);
+      setFilter("tout");
+    } catch (err) {
+      // Nothing typed or picked is lost: the composer keeps it for another try.
+      Alert.alert("Publication impossible", err instanceof Error ? err.message : "Réessayez plus tard.");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   function refresh() {
@@ -125,7 +130,7 @@ export default function HomeScreen() {
 
   const residenceName = resident.logement?.residence || 'Ma Résidence';
 
-  const canPublish = Boolean(draft.trim() || selectedImage || eventData);
+  const canPublish = !publishing && Boolean(draft.trim() || selectedImage || eventData);
 
   const header = (
     <View style={styles.headerBlock}>
@@ -236,10 +241,10 @@ export default function HomeScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={publish}
+            onPress={() => void publish()}
             disabled={!canPublish}
             style={[styles.publish, { backgroundColor: canPublish ? theme.brand : theme.backgroundSelected }]}>
-            <Text style={[styles.publishLabel, { color: canPublish ? '#FFFFFF' : theme.textMuted }]}>Publier</Text>
+            <Text style={[styles.publishLabel, { color: canPublish ? '#FFFFFF' : theme.textMuted }]}>{publishing ? 'Envoi…' : 'Publier'}</Text>
           </Pressable>
         </View>
       </Card>

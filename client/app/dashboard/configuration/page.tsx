@@ -142,7 +142,7 @@ export default function ConfigurationPage() {
     {
       header: "Action",
       align: "right",
-      cell: (c) => (
+      cell: (c) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -168,7 +168,7 @@ export default function ConfigurationPage() {
     {
       header: "Action",
       align: "right",
-      cell: (i) => (
+      cell: (i) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -193,7 +193,7 @@ export default function ConfigurationPage() {
     {
       header: "Action",
       align: "right",
-      cell: (m) => (
+      cell: (m) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -438,7 +438,7 @@ function NouveauTypeIncidentModal({
   onCreated: () => void;
 }) {
   const { submitting, error, run } = useSubmit();
-  const [delai, setDelai] = useState("24h");
+  const [delai, setDelai] = useState("Moyen (24h)");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

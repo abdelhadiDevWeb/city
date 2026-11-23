@@ -694,10 +694,16 @@ export function Field({ label, hint, className = "", ...inputProps }: { label: s
 
 export function describeError(err: unknown): { message: string; details: string[] } {
   if (err instanceof ApiError) {
-    if (err.status === 400) return { message: "Certains champs sont invalides.", details: err.details };
-    if (err.status === 403) return { message: "Action réservée au Super Admin.", details: [] };
+    // The server explains most refusals precisely (quota reached, read-only for sub-admins,
+    // wrong plan...): show that. The generic texts only replace its bare technical messages.
+    if (err.status === 400 && (!err.message || err.message === "Validation error")) {
+      return { message: "Certains champs sont invalides.", details: err.details };
+    }
+    if (err.status === 403 && (!err.message || err.message === "Forbidden")) {
+      return { message: "Vous n'avez pas les droits pour cette action.", details: [] };
+    }
     if (err.status === 429) return { message: "Trop de requêtes. Réessayez dans une minute.", details: [] };
-    return { message: err.message, details: [] };
+    return { message: err.message, details: err.status === 400 ? err.details : [] };
   }
   return { message: "Serveur injoignable. Vérifiez votre connexion.", details: [] };
 }
