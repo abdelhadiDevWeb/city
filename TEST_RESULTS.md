@@ -131,8 +131,12 @@ Done with real clicks on the live website, version `5a1aa60`, inside two made-up
 | Display for the Sub-admin | HERE, PASS in the three languages on computer; phone width in Arabic |
 | Unpaid subscription | PASS. The Admin is blocked at once and gets back in after payment. Residents keep their app |
 | Too many wrong passwords | PASS. The account was locked |
+| Deleting a building | PASS. Its residents go with it, the other building keeps its own. The exact name must be typed |
+| Admin whose residence was deleted | PASS. Keeps the account and subscription, and can be given another residence |
+| Signing out | PASS. Old pages lead to the sign-in and the server refuses access |
+| Cleanup | PASS. All test data deleted; the totals are the same as before the test. Only the activity log lines remain |
 
-### Bugs found and fixed (not online yet)
+### Bugs found and fixed (online since version `57a0350`)
 
 | Bug | Checked after the fix |
 |---|---|
@@ -165,7 +169,7 @@ sign-in rule, before the 60-second grace. The 42 server tests also pass.
 
 ### Not tested live
 
-- Not done yet: deleting a building, giving an Admin another residence, signing out.
+- The Admin side of the improvements above (closing an incident, repair cost, building list, payment modes): tested on a computer only.
 - The sub-admin's own sign-in.
 - Creating or deleting a Super Admin, server restart, many users at once, reminders over several days.
 - On a phone: camera, locked-screen notifications, "Comment payer ?", delete and sign-out messages. They do not open in the web copy.
