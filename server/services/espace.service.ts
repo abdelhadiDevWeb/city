@@ -26,16 +26,19 @@ async function currentPaidSubscription(idAdmin: string) {
 export async function getEspace(account: AdminDocument) {
   if (!account.idResidence) return { role: account.role, residence: null, admin: null, batiments: [], abonnement: null };
 
-  const details = await getResidenceDetails(String(account.idResidence));
+  const estAdmin = account.role === "admin";
+  const [details, monAbonnement] = await Promise.all([
+    getResidenceDetails(String(account.idResidence)),
+    estAdmin ? currentPaidSubscription(account.id as string) : null,
+  ]);
   const batiments =
     account.role === "sub_admin" ? details.batiments.filter((b) => b.id === String(account.idBatiment)) : details.batiments;
-  const payerId = account.role === "admin" ? (account.id as string) : details.admin?.id;
 
   return {
     role: account.role,
     residence: details.residence,
     admin: details.admin,
     batiments,
-    abonnement: payerId ? await currentPaidSubscription(payerId) : null,
+    abonnement: estAdmin || !details.admin ? monAbonnement : await currentPaidSubscription(details.admin.id),
   };
 }

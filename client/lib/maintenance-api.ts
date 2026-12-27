@@ -1,6 +1,9 @@
 import { apiRequest } from "./api";
 import { cachedFetch, invalidateTags } from "./cache";
 
+// Closing an incident also finishes its tasks and records its cost as an expense.
+const TOUCHED = ["maintenance", "personnel", "finances", "dashboard"];
+
 export type Priorite = "Haute" | "Moyenne" | "Basse";
 
 export type Incident = {
@@ -61,25 +64,26 @@ export async function createIncident(input: {
   isPanneEquipement?: boolean;
   equipement?: string;
   cout?: number;
+  coutPaye?: boolean;
   statut?: "Nouveau" | "En cours" | "Résolu" | "Planifié";
   photoUrl?: string;
   clotureLe?: string;
 }): Promise<void> {
   await apiRequest("/maintenance/incidents", { method: "POST", body: input });
-  invalidateTags(["maintenance", "dashboard"]);
+  invalidateTags(TOUCHED);
 }
 
 export async function updateIncidentStatut(id: string, statut: "Nouveau" | "En cours" | "Résolu" | "Planifié"): Promise<void> {
   await apiRequest(`/maintenance/incidents/${encodeURIComponent(id)}/statut`, { method: "PATCH", body: { statut } });
-  invalidateTags(["maintenance", "dashboard"]);
+  invalidateTags(TOUCHED);
 }
 
-export async function updateIncident(id: string, input: { titre?: string; description?: string; lieu?: string; priorite?: Priorite; prestataire?: string; statut?: string; cout?: number; photoUrl?: string; clotureLe?: string }): Promise<void> {
+export async function updateIncident(id: string, input: { titre?: string; description?: string; lieu?: string; priorite?: Priorite; prestataire?: string; statut?: string; cout?: number; coutPaye?: boolean; photoUrl?: string; clotureLe?: string }): Promise<void> {
   await apiRequest(`/maintenance/incidents/${encodeURIComponent(id)}`, { method: "PUT", body: input });
-  invalidateTags(["maintenance", "dashboard"]);
+  invalidateTags(TOUCHED);
 }
 
 export async function deleteIncident(id: string): Promise<void> {
   await apiRequest(`/maintenance/incidents/${encodeURIComponent(id)}`, { method: "DELETE" });
-  invalidateTags(["maintenance", "dashboard"]);
+  invalidateTags(TOUCHED);
 }

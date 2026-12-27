@@ -651,6 +651,7 @@ function ConsignerInterventionModal({
         priorite: "Moyenne",
         statut: "Résolu",
         cout: Number(formText(form, "cout")),
+        coutPaye: formText(form, "coutPaye") !== "non",
         clotureLe: formText(form, "clotureLe") || new Date().toLocaleDateString("fr-FR"),
       });
       onCreated();
@@ -669,10 +670,28 @@ function ConsignerInterventionModal({
           <Field label="Coût de l'intervention (DZD)" name="cout" type="number" step={0.01} required placeholder="Ex: 18500" min={0} />
           <Field label="Date d'achèvement" name="clotureLe" required defaultValue={new Date().toLocaleDateString("fr-FR")} />
         </div>
+        <PaiementDuCout />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer dans l'historique" onCancel={onClose} />
       </form>
     </Modal>
+  );
+}
+
+// The cost is added to the expenses in Finances. Only the residence's admin can say it is paid.
+function PaiementDuCout() {
+  const { tText } = useI18n();
+  const canManage = useCanManageResidence();
+  return (
+    <div className="space-y-2">
+      {canManage && (
+        <SelectField label="Ce coût est-il déjà payé ?" name="coutPaye" defaultValue="oui">
+          <option value="oui">{tText("Oui, déjà payé")}</option>
+          <option value="non">{tText("Non, à payer")}</option>
+        </SelectField>
+      )}
+      <p className="text-xs text-stone-500">{tText("Ce coût sera ajouté aux dépenses. Mettez 0 si vous l'avez déjà noté dans Finances.")}</p>
+    </div>
   );
 }
 
@@ -695,6 +714,7 @@ function CloturerIncidentModal({
         statut: "Résolu",
         prestataire: formText(form, "prestataire") || incident.prestataire,
         cout: Number(formText(form, "cout") || 0),
+        coutPaye: formText(form, "coutPaye") !== "non",
         clotureLe: new Date().toLocaleDateString("fr-FR"),
       });
       onClosed();
@@ -706,6 +726,7 @@ function CloturerIncidentModal({
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Prestataire ayant effectué la réparation" name="prestataire" defaultValue={incident.prestataire} required />
         <Field label="Coût final de l'intervention (DZD)" name="cout" type="number" step={0.01} required defaultValue="0" min={0} autoFocus />
+        <PaiementDuCout />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Valider et clôturer" onCancel={onClose} />
       </form>
@@ -801,6 +822,7 @@ function AssignerPersonnelModal({
       const finalAssigneA = assigneA.trim() || incident.prestataire || "Agent polyvalent";
       await createTache({
         titre,
+        idIncident: incident.id,
         assigneA: finalAssigneA,
         lieu,
         echeance,

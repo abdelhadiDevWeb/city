@@ -802,7 +802,7 @@ function AttribuerModal({
   }
 
   return (
-    <Modal title="Attribuer un abonnement" description={`À ${target.nom}${target.detail ? ` (${target.detail})` : ""}.`} onClose={onClose}>
+    <Modal title="Attribuer un abonnement" description={<>{tText("Pour")} {target.nom}{target.detail ? ` (${tText(target.detail)})` : ""}</>} onClose={onClose}>
       {formules.length === 0 ? (
         <div className="space-y-4 text-sm text-stone-600">
           <p>{tText("Aucune formule n'existe encore. Créez-en une avant d'attribuer un abonnement.")}</p>
@@ -818,7 +818,7 @@ function AttribuerModal({
           <SelectField label="Formule" value={formuleId} onChange={(e) => setFormuleId(e.target.value)} required>
             {formules.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.nom} — {formatDZD(f.prix)} / {dureeLabel(f.duree)} ({tText(f.cible === "sub_admin" ? "Sous-Admin" : "Admin")})
+                {f.nom} — {formatDZD(f.prix)} / {tText(dureeLabel(f.duree))} ({tText(f.cible === "sub_admin" ? "Sous-Admin" : "Admin")})
               </option>
             ))}
           </SelectField>

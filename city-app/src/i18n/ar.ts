@@ -8,6 +8,7 @@ export const AR: Record<string, string> = {
   Notifications: 'الإشعارات',
   'Notifications, {0} non lues': 'الإشعارات، {0} غير مقروءة',
   'Modifier le profil': 'تعديل الحساب',
+  'Chargement…': 'جار التحميل…',
   'Mes signalements': 'بلاغاتي',
   'Signaler un problème': 'الإبلاغ عن مشكل',
   'Votre résidence, connectée.': 'إقامتكم، متصلة.',
@@ -146,7 +147,7 @@ export const AR: Record<string, string> = {
   'Groupe Bâtiment': 'مجموعة العمارة',
   'Échanges réservés aux résidents du {0}. Restez courtois 🙏': 'هذه المجموعة مخصصة لسكان {0}. نرجو الاحترام 🙏',
   'Masquer le message épinglé': 'إخفاء الرسالة المثبتة',
-  'Vos voisins & contacts': 'الجيران والمسيّر',
+  'Vos voisins & contacts': 'جيرانك وجهات الاتصال',
   '{0} contact': 'جهة اتصال واحدة',
   '{0} contacts': '{0} جهة اتصال',
   'Envoyer un premier message 👋': 'أرسل أول رسالة 👋',
@@ -157,7 +158,7 @@ export const AR: Record<string, string> = {
   'Message au groupe {0}…': 'رسالة إلى مجموعة {0}…',
   'Écrire à {0}…': 'اكتب إلى {0}…',
   'Nouvelle discussion privée': 'محادثة خاصة جديدة',
-  'Choisissez un voisin ou le syndic pour échanger en tête-à-tête': 'اختر جارا أو المسيّر للتحدث معه',
+  'Choisissez un voisin pour échanger en tête-à-tête': 'اختر جارا للتحدث معه',
 
   // Payments
   Payé: 'مدفوع',

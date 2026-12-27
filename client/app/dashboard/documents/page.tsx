@@ -132,7 +132,7 @@ export default function DocumentsPage() {
 
   const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
   const totalBudgetContrats = sum(contrats.filter((c) => c.statut !== "Expiré").map((c) => c.montantAnnuel));
-  const contratsActifsCount = contrats.filter((c) => c.statut === "Actif").length;
+  const contratsActifsCount = contrats.filter((c) => c.statut !== "Expiré").length;
   const contratsExpireBientotCount = contrats.filter((c) => c.statut === "Expire bientôt" || c.statut === "Expiré").length;
 
   const needleContrats = queryContrats.trim().toLowerCase();

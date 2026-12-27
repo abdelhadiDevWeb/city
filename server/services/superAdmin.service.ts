@@ -1,3 +1,4 @@
+import { oublierSuperAdmin } from "../middleware/auth";
 import { SuperAdmin } from "../models/SuperAdmin";
 import { AppError } from "../utils/AppError";
 import { isDuplicateKeyError } from "../utils/mongo";
@@ -62,5 +63,6 @@ export async function deleteSuperAdmin(id: string, currentId?: string) {
   }
   const deleted = await SuperAdmin.findByIdAndDelete(id);
   if (!deleted) throw new AppError(404, "Super Admin introuvable");
+  oublierSuperAdmin(id);
   return { ok: true };
 }

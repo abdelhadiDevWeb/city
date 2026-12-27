@@ -37,14 +37,19 @@ function chargeScope(idResidence: string, idBatiment?: string): Record<string, u
 // Reminders must reach the owner today, not the number they had when the month was billed.
 export async function currentPhones(charges: ChargeDocument[]): Promise<(c: ChargeDocument) => string> {
   const owners = await User.find(trusted({ _id: { $in: charges.flatMap((c) => (c.idUser ? [c.idUser] : [])) } })).select("telephone");
+  return phonesFrom(owners);
+}
+
+function phonesFrom(owners: { _id: unknown; telephone: string }[]): (c: ChargeDocument) => string {
   const byOwner = new Map(owners.map((u) => [String(u._id), u.telephone]));
   return (c) => (c.idUser && byOwner.get(String(c.idUser))) || c.telephone;
 }
 
 export async function getFinances(idResidence: string, idBatiment?: string) {
-  const [charges, allDepenses] = await Promise.all([
+  const [charges, allDepenses, residents] = await Promise.all([
     Charge.find(chargeScope(idResidence, idBatiment)).sort({ createdAt: -1 }),
     Depense.find({ idResidence: oid(idResidence) }).sort({ createdAt: -1 }),
+    User.find({ idResidence: oid(idResidence) }).select("telephone"),
   ]);
 
   // Arrears per flat = number of its unpaid months (computed, not stored on one row).
@@ -56,7 +61,7 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
     }
   }
 
-  const phoneOf = await currentPhones(charges);
+  const phoneOf = phonesFrom(residents);
 
   const impayes = charges
     .filter((c) => c.statut === "impaye")
@@ -451,7 +456,7 @@ export async function updateDepense(
 export async function deleteDepense(idResidence: string, id: string) {
   const depense = await Depense.findOneAndDelete({ _id: id, idResidence });
   if (!depense) throw new AppError(404, "Dépense ou facture introuvable");
-  return { ok: true };
+  return { ok: true, depense };
 }
 
 async function findScopedCharge(idResidence: string, id: string, idBatiment?: string): Promise<ChargeDocument> {

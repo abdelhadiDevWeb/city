@@ -22,14 +22,15 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { canAccess } from "./nav";
 import { useSession } from "./session";
-import { listResidents, type Resident } from "@/lib/residences-api";
+import { listResidences, listResidents, type ResidenceSummary, type Resident } from "@/lib/residences-api";
 import { primaryRole } from "@/lib/roles";
 import { useI18n } from "@/lib/i18n";
 
 type CommandItem = {
   id: string;
-  category: "Navigation" | "Actions Rapides" | "Copropriétaires & Lots";
+  category: "Navigation" | "Actions Rapides" | "Copropriétaires & Lots" | "Résidences";
   title: string;
   subtitle: string;
   icon: LucideIcon;
@@ -40,6 +41,7 @@ type CommandItem = {
 };
 
 const MAX_RESIDENTS = 8;
+const MAX_RESIDENCES = 8;
 
 export function CommandPalette({
   isOpen,
@@ -58,6 +60,7 @@ export function CommandPalette({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const [residents, setResidents] = useState<Resident[]>([]);
+  const [residences, setResidences] = useState<ResidenceSummary[]>([]);
 
   // Loaded (from cache when fresh) each time the search opens; the API returns only the residents
   // this account may see. Without them the pages and actions stay searchable.
@@ -67,10 +70,15 @@ export function CommandPalette({
     listResidents()
       .then((list) => active && setResidents(list))
       .catch(() => {});
+    if (role === "super_admin") {
+      listResidences()
+        .then((list) => active && setResidences(list))
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, [isOpen, role]);
 
   const items: CommandItem[] = useMemo(() => {
     const list: CommandItem[] = [
@@ -209,7 +217,8 @@ export function CommandPalette({
       },
     ];
 
-    return list;
+    // Only the pages this account can open.
+    return list.filter((item) => !item.href || canAccess(item.href, role));
   }, [role, onClose, onOpenEmergency]);
 
   const filteredItems = useMemo(() => {
@@ -235,8 +244,19 @@ export function CommandPalette({
         icon: User,
         href: "/dashboard/residents",
       }));
-    return [...pages, ...people];
-  }, [items, query, residents]);
+    const places = residences
+      .filter((r) => [r.nom, r.localisation, r.admin ? `${r.admin.prenom} ${r.admin.nom}` : ""].some((v) => v.toLowerCase().includes(q)))
+      .slice(0, MAX_RESIDENCES)
+      .map<CommandItem>((r) => ({
+        id: `residence-${r.id}`,
+        category: "Résidences",
+        title: r.nom,
+        subtitle: [r.localisation, r.admin && `${r.admin.prenom} ${r.admin.nom}`].filter(Boolean).join(" · "),
+        icon: Building2,
+        href: `/dashboard/ajouter-residence?id=${encodeURIComponent(r.id)}`,
+      }));
+    return [...pages, ...places, ...people];
+  }, [items, query, residents, residences]);
 
   useEffect(() => {
     setSelectedIndex(0);

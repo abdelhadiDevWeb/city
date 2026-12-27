@@ -1,12 +1,15 @@
 import mongoose from "mongoose";
 import { Appartement } from "../models/Appartement";
 import { Batiment } from "../models/Batiment";
+import { Depense } from "../models/Depense";
 import { Incident, type IncidentDocument } from "../models/Incident";
+import { Tache } from "../models/Tache";
 import { User } from "../models/User";
 import { broadcastNotification, notifyStaff, notifyUser } from "../socket";
 import { AppError } from "../utils/AppError";
 import { dispatchMobilePushForResidence } from "./push.service";
 import { assertImageOwnedBy, deleteImage } from "./postImages.service";
+import { trustedFilter } from "../utils/mongo";
 import { assertCanEditRecord, visibleToScope, type StaffScope } from "./scope.service";
 
 type Priorite = "Haute" | "Moyenne" | "Basse";
@@ -15,8 +18,10 @@ type Statut = "Nouveau" | "En cours" | "Résolu" | "Planifié";
 const today = () => new Date().toLocaleDateString("fr-FR");
 
 export async function getMaintenance(scope: StaffScope) {
-  const allIncidents = await Incident.find(visibleToScope(scope)).sort({ createdAt: -1 });
-  const batiments = await Batiment.find({ idResidence: scope.idResidence });
+  const [allIncidents, batiments] = await Promise.all([
+    Incident.find(visibleToScope(scope)).sort({ createdAt: -1 }),
+    Batiment.find({ idResidence: scope.idResidence }),
+  ]);
   const batimentNom = new Map(batiments.map((b) => [String(b._id), b.nom]));
   const batimentOf = (i: IncidentDocument) => (i.idBatiment ? { id: String(i.idBatiment), nom: batimentNom.get(String(i.idBatiment)) ?? "" } : null);
 
@@ -111,6 +116,36 @@ function announce(idResidence: string, idBatiment: string | null, incident: Inci
   );
 }
 
+export type FraisReparation = { montant: number; fournisseur: string };
+
+// The cost of a finished repair is an expense of the residence, so it counts in Finances, the
+// reports and the residents' accounts. One expense per incident: a corrected cost updates it.
+// A sub-admin does not manage the residence's money: their cost waits for the admin as "À payer".
+async function enregistrerFrais(scope: StaffScope, incident: IncidentDocument, dejaPaye = true): Promise<FraisReparation | null> {
+  const lien = { idIncident: incident._id };
+  if (!(incident.cout > 0)) {
+    await Depense.deleteOne(lien);
+    return null;
+  }
+  const paye = dejaPaye && scope.role !== "sub_admin";
+  const frais = { montant: incident.cout, fournisseur: incident.prestataire && incident.prestataire !== "À désigner" ? incident.prestataire : "Non précisé" };
+  await Depense.updateOne(
+    lien,
+    {
+      $set: { ...frais, description: incident.titre },
+      // No `payeLe`: the expense belongs to the month of its own date, even for an old repair.
+      $setOnInsert: { idResidence: incident.idResidence, date: incident.clotureLe || today(), echeance: incident.clotureLe || today(), categorie: "Entretien & Réparations", periode: "Courante", typeDepense: "depense", statut: paye ? "Payée" : "À payer" },
+    },
+    { upsert: true, runValidators: true },
+  );
+  return frais;
+}
+
+// A closed incident finishes the tasks that were created for it.
+async function terminerTaches(incident: IncidentDocument) {
+  await Tache.updateMany(trustedFilter({ idIncident: incident._id, idResidence: incident.idResidence, statut: { $ne: "Terminée" as const } }), { $set: { statut: "Terminée" } });
+}
+
 export async function createIncident(
   scope: StaffScope,
   input: {
@@ -127,6 +162,7 @@ export async function createIncident(
     photoUrl?: string;
     clotureLe?: string;
     idBatiment?: string | null;
+    coutPaye?: boolean;
   },
 ) {
   const idBatiment = await resolveBatiment(scope, input.idBatiment);
@@ -148,8 +184,9 @@ export async function createIncident(
     photoUrl: input.photoUrl || "",
     clotureLe: input.clotureLe || (input.statut === "Résolu" ? now : undefined),
   });
+  const frais = incident.statut === "Résolu" ? await enregistrerFrais(scope, incident, input.coutPaye) : null;
   announce(scope.idResidence, idBatiment, incident);
-  return incident.toJSON();
+  return { incident: incident.toJSON(), frais };
 }
 
 async function findEditable(scope: StaffScope, incidentId: string): Promise<IncidentDocument> {
@@ -209,8 +246,16 @@ export async function updateIncidentStatut(scope: StaffScope, incidentId: string
   const previous = incident.statut;
   applyStatut(incident, statut);
   await incident.save();
+  const frais = await apresCloture(scope, incident, previous, false);
   await notifyReporter(incident, previous);
-  return incident.toJSON();
+  return { incident: incident.toJSON(), frais };
+}
+
+async function apresCloture(scope: StaffScope, incident: IncidentDocument, previous: Statut, coutModifie: boolean, coutPaye?: boolean) {
+  if (incident.statut !== "Résolu") return null;
+  const vientDEtreClos = previous !== "Résolu";
+  if (vientDEtreClos) await terminerTaches(incident);
+  return vientDEtreClos || coutModifie ? enregistrerFrais(scope, incident, coutPaye) : null;
 }
 
 export async function updateIncident(
@@ -224,11 +269,13 @@ export async function updateIncident(
     prestataire: string;
     statut: Statut;
     cout: number;
+    coutPaye: boolean;
     photoUrl: string;
   }>,
 ) {
   const incident = await findEditable(scope, incidentId);
   const previous = incident.statut;
+  const coutModifie = input.cout !== undefined && input.cout !== incident.cout;
   if (input.titre !== undefined) incident.titre = input.titre;
   if (input.description !== undefined) incident.description = input.description;
   if (input.lieu !== undefined) incident.lieu = input.lieu;
@@ -238,8 +285,9 @@ export async function updateIncident(
   if (input.photoUrl !== undefined) incident.photoUrl = input.photoUrl;
   if (input.statut !== undefined) applyStatut(incident, input.statut);
   await incident.save();
+  const frais = await apresCloture(scope, incident, previous, coutModifie, input.coutPaye);
   await notifyReporter(incident, previous);
-  return incident.toJSON();
+  return { incident: incident.toJSON(), frais };
 }
 
 export async function deleteIncident(scope: StaffScope, incidentId: string) {
@@ -310,6 +358,7 @@ function residentIncidentJson(i: IncidentDocument) {
     signaleLe: i.signaleLe,
     clotureLe: i.clotureLe ?? null,
     createdAt: i.createdAt?.toISOString(),
+    updatedAt: i.updatedAt?.toISOString(),
   };
 }
 

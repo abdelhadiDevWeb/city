@@ -189,7 +189,7 @@ export default function ConfigurationPage() {
   ];
 
   const paiementColumns: Column<ModePaiement>[] = [
-    { header: "Mode de paiement", cell: (m) => <span className="font-semibold text-ink">{m.nom}</span> },
+    { header: "Mode de paiement", cell: (m) => <span className="font-semibold text-ink">{tText(m.nom)}</span> },
     { header: "Frais", cell: (m) => tText(m.frais) },
     { header: "Statut", cell: (m) => <StatusPill actif={m.actif} /> },
     {

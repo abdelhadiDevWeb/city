@@ -39,7 +39,7 @@ personnelRouter.delete("/:id", validate(paramsOnly), personnel.deletePersonnel);
 
 personnelRouter.post(
   "/taches",
-  validate(withBody(Joi.object({ ...tache, titre: tache.titre.required(), lieu: tache.lieu.required(), echeance: tache.echeance.required() }))),
+  validate(withBody(Joi.object({ ...tache, titre: tache.titre.required(), lieu: tache.lieu.required(), echeance: tache.echeance.required(), idIncident: objectId.allow(null, "") }))),
   personnel.createTache,
 );
 personnelRouter.patch("/taches/:id/statut", validate(withId(Joi.object({ statut: tache.statut.required() }))), personnel.updateTacheStatut);

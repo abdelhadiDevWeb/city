@@ -698,7 +698,7 @@ export function Modal({
   children,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -736,7 +736,7 @@ export function Modal({
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 m-0! flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button type="button" aria-label={tText("Fermer")} onClick={onClose} className="print:hidden absolute inset-0 h-full w-full cursor-default bg-ink/40" />
       <div ref={panel} tabIndex={-1} data-print-window className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[10px] sm:rounded-[10px] bg-white p-5 sm:p-6 shadow-2xl">
         {/* Mobile handle indicator */}
@@ -943,7 +943,7 @@ export function downloadCsv(data: Record<string, unknown>[], filename: string): 
   const cell = (val: unknown) => {
     // French Excel only reads "3500,5" as a number.
     const text = typeof val === "number" ? String(val).replace(".", ",") : String(val ?? "");
-    const safe = typeof val === "string" && /^(?:[=@\t\r]|[+-](?![\d\s().-]+$))/.test(text) ? `'${text}` : text;
+    const safe = typeof val === "string" && /^(?:[=@\t\r]|[+-](?![\d\s().-]*$))/.test(text) ? `'${text}` : text;
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const lines = [headers.map(cell).join(";"), ...data.map((item) => headers.map((h) => cell(item[h])).join(";"))];

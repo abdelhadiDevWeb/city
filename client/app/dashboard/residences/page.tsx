@@ -9,7 +9,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { formatDZD, nomBatiment } from "@/lib/format";
+import { formatDZD, nbEtages, nomBatiment } from "@/lib/format";
 import {
   createSouscription,
   listFormules,
@@ -204,7 +204,7 @@ export default function ResidencesPage() {
       cell: (b) => (
         <div>
             <span className="block font-semibold text-ink">{nomBatiment(b.nom, tText)}</span>
-            <span className="block text-xs font-normal text-stone-500">{b.etages} {tText("étages")}</span>
+            <span className="block text-xs font-normal text-stone-500">{nbEtages(b.etages, tText)}</span>
           </div>
       ),
     },

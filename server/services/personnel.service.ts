@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { Incident } from "../models/Incident";
 import { Personnel } from "../models/Personnel";
 import { Tache } from "../models/Tache";
 import { AppError } from "../utils/AppError";
@@ -51,16 +52,19 @@ export async function createTache(
     titre: string;
     assigneA?: string;
     idPersonnel?: string | null;
+    idIncident?: string | null;
     lieu: string;
     echeance: string;
     urgente?: boolean;
   },
 ) {
   const staff = await assignee(idResidence, input.idPersonnel, input.assigneA);
+  if (input.idIncident && !(await Incident.exists({ _id: input.idIncident, idResidence }))) throw new AppError(404, "Incident introuvable");
   const tache = await Tache.create({
     idResidence,
     titre: input.titre,
     ...staff,
+    idIncident: input.idIncident || null,
     lieu: input.lieu,
     echeance: input.echeance,
     urgente: input.urgente ?? false,

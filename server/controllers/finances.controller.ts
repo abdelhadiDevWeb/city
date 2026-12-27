@@ -121,13 +121,13 @@ export const updateDepense = asyncHandler(async (req, res) => {
 export const deleteDepense = asyncHandler(async (req, res) => {
   const scope = await staffScope(req);
   assertResidenceWriter(scope);
-  await financesService.deleteDepense(scope.idResidence, req.params.id as string);
+  const { depense } = await financesService.deleteDepense(scope.idResidence, req.params.id as string);
   await audit(req, {
     action: "depense.delete",
     targetType: "Depense",
     targetId: req.params.id as string,
     idResidence: scope.idResidence,
-    summary: "Dépense ou facture supprimée",
+    summary: `${depense.typeDepense === "facture" ? "Facture" : "Dépense"} supprimée : ${depense.fournisseur} — ${formatMontant(depense.montant)}`,
   });
   res.status(200).json({ ok: true });
 });
@@ -148,7 +148,7 @@ export const updateCharge = asyncHandler(async (req, res) => {
     targetType: "Charge",
     targetId: req.params.id as string,
     idResidence: scope.idResidence,
-    summary: `Charge modifiée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
+    summary: `Charge modifiée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut === "paye" ? "payée" : "à payer"})`,
     details: { changes: req.body },
   });
   res.status(200).json({ ok: true, charge });
@@ -169,7 +169,7 @@ export const deleteCharge = asyncHandler(async (req, res) => {
     idResidence: scope.idResidence,
     summary: detteRetablie
       ? `Paiement annulé, somme de nouveau due : ${charge.logement} — ${formatMontant(charge.totalDu as number)}`
-      : `Charge supprimée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
+      : `Charge supprimée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut === "paye" ? "payée" : "à payer"})`,
   });
   res.status(200).json({ ok: true });
 });

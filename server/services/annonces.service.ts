@@ -48,16 +48,22 @@ async function batimentNames(idResidence: string) {
 
 // Staff view: an admin sees everything, a sub-admin residence-wide items plus their building's.
 export async function getAnnonces(scope: StaffScope) {
-  const items = await Annonce.find(visibleToScope(scope)).sort({ epinglee: -1, createdAt: -1 });
-  return toLists(items, await batimentNames(scope.idResidence));
+  const [items, noms] = await Promise.all([
+    Annonce.find(visibleToScope(scope)).sort({ epinglee: -1, createdAt: -1 }),
+    batimentNames(scope.idResidence),
+  ]);
+  return toLists(items, noms);
 }
 
 // Resident view: residence-wide items plus the ones for their own building.
 export async function getAnnoncesForResident(idResidence: string, idBatiment?: string | null) {
   const filter: Record<string, unknown> = { idResidence: new mongoose.Types.ObjectId(idResidence) };
   filter.$or = idBatiment ? [{ idBatiment: null }, { idBatiment: new mongoose.Types.ObjectId(idBatiment) }] : [{ idBatiment: null }];
-  const items = await Annonce.find(trustedFilter(filter)).sort({ epinglee: -1, createdAt: -1 }).limit(200);
-  return toLists(items, await batimentNames(idResidence));
+  const [items, noms] = await Promise.all([
+    Annonce.find(trustedFilter(filter)).sort({ epinglee: -1, createdAt: -1 }).limit(200),
+    batimentNames(idResidence),
+  ]);
+  return toLists(items, noms);
 }
 
 // A sub-admin always publishes for their building; an admin for the whole residence or a chosen building.

@@ -39,6 +39,11 @@ export async function activeAccountIds(accounts: StatusSubject[], now = new Date
   );
 }
 
+// Same rule for one admin, in a single query.
+export async function hasPaidSubscription(idAdmin: Types.ObjectId | string, now = new Date()): Promise<boolean> {
+  return !!(await AbonnementUser.exists({ idAdmin, statutPaiement: true, debut: trusted({ $lte: now }), fin: trusted({ $gt: now }) }));
+}
+
 export async function isAccountActive(account: StatusSubject): Promise<boolean> {
   return (await activeAccountIds([account])).has(String(account._id));
 }

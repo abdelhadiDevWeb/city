@@ -16,6 +16,7 @@ import {
   type PersonnelData,
   type Tache,
 } from "@/lib/personnel-api";
+import { jourMoisAn } from "@/lib/format";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -151,7 +152,7 @@ export default function PersonnelPage() {
     },
     { header: "Assignée à", cell: (t) => t.assigneA },
     { header: "Lieu", cell: (t) => t.lieu },
-    { header: "Échéance", cell: (t) => <span className="text-stone-500">{t.echeance}</span> },
+    { header: "Échéance", cell: (t) => <span className="text-stone-500">{jourMoisAn(t.echeance)}</span> },
     { header: "Statut", cell: (t) => <Pill tone={TACHE_TONE[t.statut]}>{t.statut}</Pill> },
     {
       header: "Actions",
@@ -222,7 +223,7 @@ export default function PersonnelPage() {
         Tâche: t.titre,
         "Assigné à": t.assigneA,
         Localisation: t.lieu,
-        Échéance: t.echeance,
+        Échéance: jourMoisAn(t.echeance),
         Statut: t.statut,
         Urgent: t.urgente ? "Oui" : "Non",
       }));

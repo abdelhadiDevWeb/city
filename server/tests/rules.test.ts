@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Request, Response } from "express";
 import Joi from "joi";
 
@@ -6,7 +6,10 @@ import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
 import { accountKey, loginKey } from "../middleware/rateLimiters";
 import { validate } from "../middleware/validate";
+import { SuperAdmin } from "../models/SuperAdmin";
+import { RefreshToken } from "../models/RefreshToken";
 import { money, periode, withBody } from "../routes/schemas";
+import { rotateSession } from "../services/auth.service";
 import { addMonths } from "../services/abonnement.service";
 import { chargesAEnvoyer, dernierePeriodeApres, heureAlger, prochainEnvoi } from "../services/automatisation.service";
 import { moisDepense } from "../services/comptes.service";
@@ -365,4 +368,47 @@ test("an expense counts in the month it was paid", () => {
   expect(moisDepense({ date: "3/9/2026", createdAt })).toBe("2026-09");
   expect(moisDepense({ date: "2026-08-15", createdAt })).toBe("2026-08");
   expect(moisDepense({ date: "hier", createdAt })).toBe("2026-10");
+});
+
+describe("renewing a session", () => {
+  type Token = { _id: string; tokenHash: string; family: string; accountId: string; accountType: string; expiresAt: Date; revokedAt: Date | null; replacedByHash: string | null };
+  const sha = (raw: string) => new Bun.CryptoHasher("sha256").update(raw).digest("hex");
+  let store: Token[] = [];
+  const spies: { mockRestore(): void }[] = [];
+
+  beforeEach(() => {
+    store = [{ _id: "1", tokenHash: sha("first"), family: "f", accountId: "a", accountType: "SuperAdmin", expiresAt: new Date(Date.now() + 86_400_000), revokedAt: null, replacedByHash: null }];
+    const find = (f: Partial<Token>) => store.find((t) => Object.entries(f).every(([k, v]) => t[k as keyof Token] === v)) ?? null;
+    const set = (t: Token | null, u: { $set: Partial<Token> }) => {
+      const before = t && { ...t };
+      if (t) Object.assign(t, u.$set);
+      return before;
+    };
+    const fake = (name: string, fn: (...args: never[]) => unknown) => spies.push(spyOn(RefreshToken, name as "findOne").mockImplementation(fn as never));
+    fake("findOne", async (f: Partial<Token>) => find(f));
+    fake("findOneAndUpdate", async (f: Partial<Token>, u: { $set: Partial<Token> }) => set(find(f), u));
+    fake("updateOne", async (f: Partial<Token>, u: { $set: Partial<Token> }) => set(find(f), u));
+    fake("updateMany", async (f: { family: string }, u: { $set: Partial<Token> }) => store.filter((t) => t.family === f.family && !t.revokedAt).forEach((t) => set(t, u)));
+    fake("create", async (t: Token) => void store.push({ ...t, _id: String(store.length + 1), revokedAt: null, replacedByHash: null }));
+    const admin = { _id: "a", id: "a" };
+    spies.push(spyOn(SuperAdmin, "findById").mockImplementation((() => Object.assign(Promise.resolve(admin), { select: async () => admin })) as never));
+  });
+  afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()));
+
+  test("an answer that never arrived does not sign the person out", async () => {
+    await rotateSession("first", {});
+    const again = await rotateSession("first", {});
+    expect((await rotateSession(again.refreshToken, {})).refreshToken).toBeString();
+  });
+  test("an old token used after its replacement was used closes the session", async () => {
+    const { refreshToken } = await rotateSession("first", {});
+    await rotateSession(refreshToken, {});
+    await expect(rotateSession("first", {})).rejects.toThrow("Invalid session");
+    expect(store.every((t) => t.revokedAt)).toBe(true);
+  });
+  test("an old token is refused after a minute", async () => {
+    await rotateSession("first", {});
+    store[0]!.revokedAt = new Date(Date.now() - 61_000);
+    await expect(rotateSession("first", {})).rejects.toThrow("Invalid session");
+  });
 });

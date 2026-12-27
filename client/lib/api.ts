@@ -180,7 +180,11 @@ async function doRefresh(): Promise<Account | null> {
     accessToken = null;
     // Only a clear refusal means "signed out". A server that is down or busy says nothing about
     // the session, so the caller gets the error and can try again.
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null;
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      // Signed out or blocked while a page is open: its empty tables would look like real figures.
+      if (window.location.pathname.startsWith("/dashboard")) window.location.replace("/login");
+      return null;
+    }
     throw err;
   }
 }

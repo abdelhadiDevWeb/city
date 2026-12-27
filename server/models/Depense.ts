@@ -15,6 +15,8 @@ export interface DepenseDocument extends Document {
   typeDepense: "depense" | "facture";
   // When it was marked as paid.
   payeLe?: Date;
+  // Repair cost of this incident (at most one expense per incident).
+  idIncident?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +40,7 @@ const depenseSchema = new Schema<DepenseDocument>(
     montant: { type: Number, required: true },
     typeDepense: { type: String, enum: ["depense", "facture"], default: "depense", index: true },
     payeLe: { type: Date },
+    idIncident: { type: Schema.Types.ObjectId, ref: "Incident" },
   },
   {
     timestamps: true,
@@ -45,5 +48,7 @@ const depenseSchema = new Schema<DepenseDocument>(
     toObject: publicJson,
   },
 );
+
+depenseSchema.index({ idIncident: 1 }, { unique: true, partialFilterExpression: { idIncident: { $exists: true } } });
 
 export const Depense = model<DepenseDocument>("Depense", depenseSchema);

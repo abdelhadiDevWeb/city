@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { formatDZD, nomBatiment } from "@/lib/format";
+import { formatDZD, nbEtages, nomBatiment } from "@/lib/format";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -521,7 +521,7 @@ function ResidenceDetailsView({
         <span>
           <span className="block font-semibold text-ink">{b.nom}</span>
           <span className="block text-xs text-stone-600">
-            {b.etages} {tText("étages")}
+            {nbEtages(b.etages, tText)}
           </span>
         </span>
       ),
@@ -685,7 +685,7 @@ function ResidenceDetailsView({
                   </h4>
                 </div>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  {selectedBatiment.etages}{" "}{tText("étages ·")}{" "}{selectedBatiment.appartements.length} / {selectedBatiment.maxAppartements ?? 50}{" "}{tText("logements autorisés")}
+                  {nbEtages(selectedBatiment.etages, tText)} · {selectedBatiment.appartements.length} / {selectedBatiment.maxAppartements ?? 50}{" "}{tText("logements autorisés")}
                   {tText(selectedBatiment.sousAdmin ? ` · Sous-Admin : ${fullName(selectedBatiment.sousAdmin)} (${selectedBatiment.sousAdmin.telephone})` : " · Aucun Sous-Admin assigné")}
                 </p>
               </div>
@@ -897,7 +897,7 @@ function AccountModal({
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-2.5 text-sm">
-          <span className="text-stone-500">{target.label}</span>
+          <span className="text-stone-500">{tText(target.label)}</span>
           <span className="font-semibold text-ink">{target.nom}</span>
           <Pill tone="dark">{ROLE_LABELS[role]}</Pill>
         </div>

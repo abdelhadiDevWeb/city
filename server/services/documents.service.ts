@@ -179,7 +179,7 @@ export async function deleteDocument(idResidence: string, id: string) {
   const doc = await DocumentSyndic.findOneAndDelete({ _id: id, idResidence });
   if (!doc) throw new AppError(404, "Document introuvable");
   await removeFile(doc.fichierId);
-  return { ok: true };
+  return { ok: true, doc };
 }
 
 export async function attachFile(idResidence: string, id: string, file: { buffer: Buffer; mimeType: string; nomFichier: string }) {

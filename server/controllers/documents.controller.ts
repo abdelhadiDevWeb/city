@@ -27,8 +27,9 @@ export const updateDocument = asyncHandler(async (req, res) => {
 export const deleteDocument = asyncHandler(async (req, res) => {
   const scope = await staffScope(req);
   assertResidenceWriter(scope);
-  await documentsService.deleteDocument(scope.idResidence, req.params.id as string);
-  await audit(req, { action: "document.delete", targetType: "DocumentSyndic", targetId: req.params.id as string, idResidence: scope.idResidence, summary: "Document supprimé" });
+  const { doc } = await documentsService.deleteDocument(scope.idResidence, req.params.id as string);
+  // A document whose file was refused is removed at once by the screen: nothing worth recording.
+  if (doc.fichierId || doc.typeDoc === "contrat") await audit(req, { action: "document.delete", targetType: "DocumentSyndic", targetId: req.params.id as string, idResidence: scope.idResidence, summary: `${doc.typeDoc === "contrat" ? "Contrat" : "Document"} supprimé : ${doc.nom}` });
   res.status(200).json({ ok: true });
 });
 

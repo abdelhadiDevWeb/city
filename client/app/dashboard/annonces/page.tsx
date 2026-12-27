@@ -51,6 +51,7 @@ import { SkeletonGenericPage } from "../skeletons";
 type TabId = "annonces" | "alertes" | "publications";
 
 export default function AnnoncesPage() {
+  usePreloadBatiments();
   const { tText } = useI18n();
   const notify = useToast();
   const [data, setData] = useState<AnnoncesData | null>(null);
@@ -534,6 +535,15 @@ function AudienceField() {
       ))}
     </SelectField>
   );
+}
+
+// Read as soon as the page opens, so the list of buildings is ready when a window opens.
+function usePreloadBatiments() {
+  const { account } = useSession();
+  const canChoose = account.type === "Admin" && account.role === "admin";
+  useEffect(() => {
+    if (canChoose) void getMonEspace().catch(() => {});
+  }, [canChoose]);
 }
 
 function NouvelleAnnonceModal({

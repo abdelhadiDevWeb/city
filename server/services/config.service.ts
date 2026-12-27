@@ -67,6 +67,12 @@ export async function updateAutomatisation(
   return automatisationJson(config);
 }
 
+// The same charge twice would bill every resident twice.
+function assertNomLibre(items: { id: string; nom: string }[], nom: string | undefined, saufId?: string) {
+  const plain = (s: string) => s.trim().toLocaleLowerCase("fr");
+  if (nom !== undefined && items.some((i) => i.id !== saufId && plain(i.nom) === plain(nom))) throw new AppError(409, "Ce nom existe déjà dans la liste.");
+}
+
 export async function addChargeType(idResidence: string, input: { nom: string; montantMensuel: number; appliqueA: string }) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   let config = await ConfigResidence.findOne({ idResidence: resId });
@@ -75,6 +81,7 @@ export async function addChargeType(idResidence: string, input: { nom: string; m
     config = await ConfigResidence.findOne({ idResidence: resId });
   }
   if (!config) return;
+  assertNomLibre(config.typesCharges, input.nom);
   const newItem: TypeChargeItem = {
     id: `c_${Date.now()}`,
     nom: input.nom,
@@ -107,6 +114,7 @@ export async function updateChargeType(
   if (!config) throw new AppError(404, "Configuration introuvable");
   const item = config.typesCharges.find((c) => c.id === chargeId);
   if (!item) throw new AppError(404, "Type de charge introuvable");
+  assertNomLibre(config.typesCharges, input.nom, chargeId);
   if (input.nom !== undefined) item.nom = input.nom;
   if (input.montantMensuel !== undefined) item.montantMensuel = input.montantMensuel;
   if (input.appliqueA !== undefined) item.appliqueA = input.appliqueA;
@@ -138,6 +146,7 @@ export async function addIncidentType(
     config = await ConfigResidence.findOne({ idResidence: resId });
   }
   if (!config) return;
+  assertNomLibre(config.typesIncidents, input.nom);
   const newItem: TypeIncidentItem = {
     id: `inc_${Date.now()}`,
     nom: input.nom,
@@ -170,6 +179,7 @@ export async function updateIncidentType(
   if (!config) throw new AppError(404, "Configuration introuvable");
   const item = config.typesIncidents.find((i) => i.id === incidentId);
   if (!item) throw new AppError(404, "Type d'incident introuvable");
+  assertNomLibre(config.typesIncidents, input.nom, incidentId);
   if (input.nom !== undefined) item.nom = input.nom;
   if (input.delaiIntervention !== undefined) item.delaiIntervention = input.delaiIntervention;
   if (input.prestataire !== undefined) item.prestataire = input.prestataire;
@@ -201,6 +211,7 @@ export async function addPaymentMode(
     config = await ConfigResidence.findOne({ idResidence: resId });
   }
   if (!config) return;
+  assertNomLibre(config.modesPaiement, input.nom);
   const newItem: ModePaiementItem = {
     id: `pay_${Date.now()}`,
     nom: input.nom,
@@ -232,6 +243,7 @@ export async function updatePaymentMode(
   if (!config) throw new AppError(404, "Configuration introuvable");
   const item = config.modesPaiement.find((p) => p.id === paymentId);
   if (!item) throw new AppError(404, "Mode de paiement introuvable");
+  assertNomLibre(config.modesPaiement, input.nom, paymentId);
   if (input.nom !== undefined) item.nom = input.nom;
   if (input.frais !== undefined) item.frais = input.frais;
   if (input.actif !== undefined) item.actif = input.actif;

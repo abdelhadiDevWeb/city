@@ -8,6 +8,8 @@ export async function connectMongo(): Promise<void> {
   mongoose.set("sanitizeFilter", true);
   await mongoose.connect(env.mongoUri, {
     autoIndex: env.nodeEnv !== "production",
+    // Kept open: a new connection to a distant database costs several round trips.
+    minPoolSize: 5,
   });
 
   // MongoDB only shows a database after the first write.

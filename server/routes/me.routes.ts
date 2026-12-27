@@ -33,8 +33,10 @@ async function currentSubscription(admin: AdminDocument) {
   ).sort({ fin: -1 });
   if (!sub) return null;
   // Any already-paid subscription starting after this one means renewal is taken care of.
-  const next = await AbonnementUser.exists(trustedFilter({ idAdmin: payerId, statutPaiement: true, debut: { $gte: sub.fin } }));
-  const plan = await Abonnement.findById(sub.idAbonnement);
+  const [next, plan] = await Promise.all([
+    AbonnementUser.exists(trustedFilter({ idAdmin: payerId, statutPaiement: true, debut: { $gte: sub.fin } })),
+    Abonnement.findById(sub.idAbonnement),
+  ]);
   const joursRestants = Math.max(0, Math.ceil((sub.fin.getTime() - now.getTime()) / DAY));
   return {
     nom: plan?.nom ?? null,
@@ -56,9 +58,12 @@ meRouter.get(
   asyncHandler(async (req, res) => {
     const account = await findAccountById(accountTypeFromRoles(req.user!.roles), req.user!.sub);
     if (!account) throw new AppError(401, "Invalid token");
-    await assertActive(account);
-    const abonnement = account.type === "Admin" ? await currentSubscription(account.doc) : undefined;
-    res.status(200).json({ ok: true, account: await publicAccount(account), ...(abonnement !== undefined ? { abonnement } : {}) });
+    const [, abonnement, publicJson] = await Promise.all([
+      assertActive(account),
+      account.type === "Admin" ? currentSubscription(account.doc) : undefined,
+      publicAccount(account),
+    ]);
+    res.status(200).json({ ok: true, account: publicJson, ...(abonnement !== undefined ? { abonnement } : {}) });
   }),
 );
 

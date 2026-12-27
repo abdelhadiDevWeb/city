@@ -5,7 +5,7 @@ import { requireAuth, requireRole } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { buildRapport, RAPPORT_TYPES, toCsv, type RapportType } from "../services/rapports.service";
 import { staffScope } from "../services/scope.service";
-import { asyncHandler } from "../utils/AppError";
+import { AppError, asyncHandler } from "../utils/AppError";
 import { objectId } from "./schemas";
 
 export const rapportsRouter = Router();
@@ -32,6 +32,7 @@ rapportsRouter.get(
     const type = req.params.type as RapportType;
     const rows = await buildRapport(scope, type, { from: q.from, to: q.to });
     if (q.format === "json") return res.status(200).json({ ok: true, rows });
+    if (rows.length === 0) throw new AppError(404, "Aucune donnée à exporter pour cette période.");
 
     const stamp = new Date().toISOString().slice(0, 10);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");

@@ -117,12 +117,12 @@ export function SelectField({ label, children, ...props }: { label: string; chil
 // Shown once after an account is created or its password reset: the password is never shown again.
 export function OneTimeCredentials({ email, password, onDone }: { email: string; password: string; onDone: () => void }) {
   const { tText } = useI18n();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"tout" | "mdp" | null>(null);
 
-  async function copy() {
+  async function copy(what: "tout" | "mdp") {
     try {
-      await navigator.clipboard.writeText(`${tText("Identifiant")} : ${email}\n${tText("Mot de passe temporaire")} : ${password}`);
-      setCopied(true);
+      await navigator.clipboard.writeText(what === "mdp" ? password : `${tText("Identifiant")} : ${email}\n${tText("Mot de passe temporaire")} : ${password}`);
+      setCopied(what);
     } catch {
       // Clipboard blocked: the user can still read and type it.
     }
@@ -143,10 +143,13 @@ export function OneTimeCredentials({ email, password, onDone }: { email: string;
           <dd className="font-mono font-semibold text-ink">{password}</dd>
         </div>
       </dl>
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={() => void copy()} className={button("secondary")}>
+      <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" onClick={() => void copy("tout")} className={button("secondary")}>
+          {copied === "tout" ? tText("Copié") : tText("Copier tout")}
+        </button>
+        <button type="button" onClick={() => void copy("mdp")} className={button("secondary")}>
           <KeyRound className="h-4 w-4" aria-hidden />
-          {copied ? tText("Copié") : tText("Copier")}
+          {copied === "mdp" ? tText("Copié") : tText("Copier le mot de passe")}
         </button>
         <button type="button" onClick={onDone} className={button("primary")}>
           {tText("Terminé")}

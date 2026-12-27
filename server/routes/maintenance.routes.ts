@@ -23,6 +23,8 @@ const fields = {
   prestataire: optionalText(150),
   statut: Joi.string().valid(...STATUTS),
   cout: money,
+  // Whether the repair cost is already paid, or still owed to the supplier.
+  coutPaye: Joi.boolean(),
   photoUrl,
 };
 

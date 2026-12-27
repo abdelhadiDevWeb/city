@@ -33,9 +33,9 @@ const RAPPORTS: Rapport[] = [
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 // Opens a clean printable page; the browser's "Save as PDF" produces the PDF.
-function openPrintable(titre: string, sousTitre: string, rows: Record<string, unknown>[]) {
+function openPrintable(titre: string, sousTitre: string, rows: Record<string, unknown>[]): boolean {
   const win = window.open("", "_blank", "noopener=no,width=1000,height=800");
-  if (!win) throw new Error("Autorisez les fenêtres pop-up pour imprimer le rapport.");
+  if (!win) return false;
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   const body = rows.length
     ? `<table><thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>${rows
@@ -48,6 +48,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid 
 tr:nth-child(even) td{background:#fafaf9}@media print{body{margin:12mm}}</style></head>
 <body><h1>${escapeHtml(titre)}</h1><p class="sub">${escapeHtml(sousTitre)}</p>${body}<script>window.onload=()=>window.print()</script></body></html>`);
   win.document.close();
+  return true;
 }
 
 export default function RapportsPage() {
@@ -80,7 +81,8 @@ export default function RapportsPage() {
         const { rows } = await apiRequest<{ rows: Record<string, unknown>[] }>(path(r, "json"));
         const residence = scope.residences.find((x) => x.id === scope.idResidence)?.nom;
         const periode = r.periode ? ` · du ${new Date(from).toLocaleDateString("fr-FR")} au ${new Date(to).toLocaleDateString("fr-FR")}` : "";
-        openPrintable(tText(r.titre), `${residence ? `${residence} · ` : ""}Édité le ${new Date().toLocaleDateString("fr-FR")}${periode}`, rows);
+        const opened = openPrintable(tText(r.titre), `${residence ? `${residence} · ` : ""}Édité le ${new Date().toLocaleDateString("fr-FR")}${periode}`, rows);
+        if (!opened) notify("Autorisez les fenêtres pop-up pour imprimer le rapport.");
       }
     } catch (err) {
       notify(describeError(err).message);

@@ -61,6 +61,7 @@ export const update = asyncHandler(async (req, res) => {
     req.body as { nom?: string; localisation?: string; maxBatiments?: number },
     isSuperAdmin,
   );
+  await audit(req, { action: "residence.update", targetType: "Residence", targetId: req.params.id as string, idResidence: req.params.id as string, summary: `Résidence modifiée : ${residence.nom}`, details: { changes: req.body } });
   res.status(200).json({ ok: true, residence });
 });
 
@@ -84,6 +85,7 @@ export const updateBatiment = asyncHandler(async (req, res) => {
     req.params.batimentId as string,
     req.body as { nom?: string; etages?: number; maxAppartements?: number },
   );
+  await audit(req, { action: "batiment.update", targetType: "Batiment", targetId: req.params.batimentId as string, idResidence: req.params.id as string, summary: `Bâtiment modifié : ${batiment.nom}`, details: { changes: req.body } });
   res.status(200).json({ ok: true, batiment });
 });
 

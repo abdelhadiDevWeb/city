@@ -191,7 +191,7 @@ export function MonEspace() {
             {mois.logements > 0 && (
               <div className="mt-5">
                 <ProgressBar value={(mois.payes / mois.logements) * 100} label={tText("Charges de ce mois")} />
-                <p className="mt-2 text-sm text-stone-600">{tText(`Charges de ce mois : ${mois.payes} logements sur ${mois.logements} ont payé`)}</p>
+                <p className="mt-2 text-sm text-stone-600">{tText(mois.payes === 1 ? `Charges de ce mois : 1 logement sur ${mois.logements} a payé` : `Charges de ce mois : ${mois.payes} logements sur ${mois.logements} ont payé`)}</p>
               </div>
             )}
           </section>

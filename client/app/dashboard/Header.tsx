@@ -33,7 +33,7 @@ type QuickAction = { href: string; label: string; icon: LucideIcon };
 const SUPER_ADMIN_ACTIONS: QuickAction[] = [
   { href: "/dashboard/ajouter-residence", label: "Ajouter une résidence", icon: Building2 },
   { href: "/dashboard/abonnements", label: "Attribuer un abonnement", icon: CreditCard },
-  { href: "/dashboard/profil", label: "Nouveau Super Admin", icon: ShieldPlus },
+  { href: "/dashboard/profil#super-admins", label: "Nouveau Super Admin", icon: ShieldPlus },
 ];
 
 const MANAGER_ACTIONS: QuickAction[] = [

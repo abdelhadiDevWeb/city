@@ -46,13 +46,14 @@ export async function publicAccount(account: Account) {
 }
 
 export async function findAccountByEmail(email: string, withSecrets = false): Promise<Account | null> {
-  const superAdmin = await (withSecrets ? SuperAdmin.findOne({ email }).select(SECRET_FIELDS) : SuperAdmin.findOne({ email }));
+  const fields = withSecrets ? SECRET_FIELDS : "";
+  const [superAdmin, admin, user] = await Promise.all([
+    SuperAdmin.findOne({ email }).select(fields),
+    Admin.findOne({ email }).select(fields),
+    User.findOne({ email }).select(fields),
+  ]);
   if (superAdmin) return { type: "SuperAdmin", doc: superAdmin };
-
-  const admin = await (withSecrets ? Admin.findOne({ email }).select(SECRET_FIELDS) : Admin.findOne({ email }));
   if (admin) return { type: "Admin", doc: admin };
-
-  const user = await (withSecrets ? User.findOne({ email }).select(SECRET_FIELDS) : User.findOne({ email }));
   if (user) return { type: "User", doc: user };
 
   return null;

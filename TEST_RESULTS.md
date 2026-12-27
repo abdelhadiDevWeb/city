@@ -108,3 +108,65 @@ Cents in amounts, commas for French Excel, export by period, print layout, faint
 - Print windows opened from documents and reports; paper output on a real printer.
 - The sub-admin pages at phone width (they use the same parts as the admin pages).
 - The app's in-app banner wording was corrected but not seen on screen.
+
+## Live test (27 December 2026)
+
+Done with real clicks on the live website, version `5a1aa60`, inside two made-up test residences. No real data was changed.
+
+**PASS** = the expected result was seen. **HERE** = tested on this computer only, with the same code and a throwaway database.
+
+| Part | Result |
+|---|---|
+| Before signing in | PASS. 106 private addresses refuse visitors, private pages lead to the sign-in, unknown page gives a 404, foreign websites refused |
+| Super Admin | PASS. All pages, residences, buildings and their limits, admins, plans, subscriptions, statistics, log, exports, printing |
+| Setup by the Admin | PASS. Buildings, sub-admin, charge and incident types, payment modes, automatic charges settings |
+| Residents | PASS. Add, edit, search, import, delete, new password; duplicate email, ID number or flat refused; limit respected |
+| Money | PASS. Monthly charges without doubles, part and full payments, receipt, letters, expenses, invoices. Same totals on Finances, Bilan and Reports |
+| Daily work | PASS. Incidents, breakdowns, tasks, staff, contracts, documents (fake PDF refused, same file downloaded), announcements, alerts, log |
+| Separation of residences | PASS. The Admin of A sees nothing of B, even with B's direct addresses |
+| Resident app | PASS in a web copy connected to the live server. Payments, reports with photo, posts, group and private messages, profile, live alerts, Arabic |
+| Sub-admin | HERE, PASS. Only their building, read-only pages without edit buttons, forbidden pages refused. The live sign-in was not completed |
+| Display for the Admin | PASS in French, English and Arabic on computer, French and Arabic at phone width |
+| Display for the Super Admin | PASS in the three languages on computer; phone width HERE, in French |
+| Display for the Sub-admin | HERE, PASS in the three languages on computer; phone width in Arabic |
+| Unpaid subscription | PASS. The Admin is blocked at once and gets back in after payment. Residents keep their app |
+| Too many wrong passwords | PASS. The account was locked |
+
+### Bugs found and fixed (not online yet)
+
+| Bug | Checked after the fix |
+|---|---|
+| A reload or lost connection at the wrong moment could sign a person out | 3 new automatic tests |
+| After "sign out everywhere", an open dashboard page stayed there with errors | On screen: it goes to the sign-in |
+| Finances showed zeros and "all up to date" when the server gave no data | On screen |
+| In the app, notices about a report disappeared after a reload | On screen |
+| The app said "no post" while still loading | On screen |
+| New password window said "account created" | On screen |
+| An empty report gave an empty file; a blocked print window said "server unreachable" | Not seen on screen |
+| Two charge types, incident types or payment modes could have the same name | Automatic script |
+| Some messages were not translated; "1 floors"; "1 flats" | Building message and "1 floor" on screen, the rest not |
+| Empty cells in the subscriptions file showed `'-`; contracts ending soon were missing from a total | Not seen on screen |
+| Small window, log and link details | Not seen on screen |
+
+Checks after the fixes: types PASS, website build PASS, business rules 42 / 42 PASS, server script 1083 / 1085. The 2 others are expected: an old session key now works for 60 more seconds if the new one never arrived, which is what fixes the first bug.
+
+### Improvements made after the test
+
+Tested on a computer with a test database: 1083 of 1085 API checks pass. The other 2 expect the old
+sign-in rule, before the 60-second grace. The 42 server tests also pass.
+
+- Ctrl+K finds residences for the Super Admin and opens the chosen one.
+- Editing a residence or a building is written in the activity log.
+- Closing an incident finishes the tasks created for it from now on. Older tasks have no link and stay as they are.
+- The cost of a closed repair becomes an expense, paid or to pay, with the same totals on Home, Finances, Balance and Reports. Incidents closed before this change are not added.
+- The server asks the database several things at once instead of one after another.
+- The building list is ready when the announcement window opens.
+- Default payment modes and activity log lines are shown in French, English and Arabic.
+
+### Not tested live
+
+- Not done yet: deleting a building, giving an Admin another residence, signing out.
+- The sub-admin's own sign-in.
+- Creating or deleting a Super Admin, server restart, many users at once, reminders over several days.
+- On a phone: camera, locked-screen notifications, "Comment payer ?", delete and sign-out messages. They do not open in the web copy.
+- Paper printing.

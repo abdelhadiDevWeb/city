@@ -37,6 +37,7 @@ export type Incident = {
   clotureLe: string | null;
   photoUrl?: string | null;
   createdAt: string;
+  updatedAt?: string;
 };
 
 export type NewIncident = { titre: string; description?: string; lieu?: string; priorite?: Incident['priorite']; partiesCommunes?: boolean; photoUri?: string };
@@ -62,6 +63,8 @@ type AppState = {
   activeBanner: AppNotification | null;
   // True while a full refresh (pull-to-refresh) is running.
   refreshing: boolean;
+  /** False until the first answer of the server: an empty list is not "no posts" yet. */
+  loaded: boolean;
   // Last network problem, shown as a discreet banner; cleared on the next success.
   offlineMessage: string | null;
   dismissBanner: () => void;
@@ -182,6 +185,21 @@ function chargeNotices(paiements: Paiement[], since: number): AppNotification[] 
   return [...rappels, ...autres];
 }
 
+const STATUT_NOTICE: Record<Exclude<Incident['statut'], 'Nouveau'>, string> = {
+  Planifié: 'Votre signalement est planifié.',
+  'En cours': 'Votre signalement est en cours de traitement.',
+  Résolu: 'Votre signalement est résolu.',
+};
+
+// Progress of the resident's reports, rebuilt the same way: one notice per report, with its latest status.
+function incidentNotices(incidents: Incident[], since: number): AppNotification[] {
+  return incidents.flatMap((i) => {
+    const createdAt = i.updatedAt ?? i.createdAt;
+    if (i.statut === 'Nouveau' || new Date(createdAt).getTime() < since) return [];
+    return [{ id: `inc-${i.id}-${i.statut}`, kind: 'maintenance' as const, titre: t('🔧 Votre signalement « {0} »', i.titre), detail: t(STATUT_NOTICE[i.statut]), createdAt, lu: false }];
+  });
+}
+
 type ServerAnnonce = { id: string; titre: string; contenu?: string; detail?: string; date?: string; createdAt?: string; epinglee?: boolean };
 
 const syndic = (): Author => ({
@@ -225,6 +243,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [activeBanner, setActiveBanner] = useState<AppNotification | null>(null);
   const [noticesSince] = useState(() => Date.now() - 30 * 86_400_000);
   const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTokenRef = useRef<string | null>(null);
@@ -252,6 +271,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setPaiements([]);
     setComptesVisibles(false);
     setDues({ totalDu: 0, totalPaye: 0 });
+    setLoaded(false);
   }, []);
 
   // ---- Data loading -------------------------------------------------------------------
@@ -272,6 +292,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       api<{ visible: boolean }>('/me/comptes'),
     ]);
     const [annonces, feed, charges, mine, people, chat, comptes] = results;
+    setLoaded(true);
 
     if (annonces.status === 'fulfilled') {
       const { annonces: list, alertes } = annonces.value;
@@ -390,7 +411,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       };
       // A payment or a new charge: the amounts follow, and the notice is rebuilt from them.
       if (kind === 'paiement') api<ServerCharges>('/me/charges').then(applyCharges).catch(() => {});
-      else setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== id)]);
+      // The status of a report: its notice is rebuilt from the reports, loaded again below.
+      else if (kind !== 'maintenance') setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== id)]);
       // Sent again by the syndic: unread again.
       setReadIds((prev) => (prev.has(id) ? new Set([...prev].filter((r) => r !== id)) : prev));
       if (notif.kind === 'annonce' || notif.kind === 'alerte') {
@@ -491,8 +513,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const allNotifications = useMemo(
-    () => [...notifications, ...chargeNotices(paiements, noticesSince)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [notifications, paiements, noticesSince],
+    () => [...notifications, ...chargeNotices(paiements, noticesSince), ...incidentNotices(incidents, noticesSince)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [notifications, paiements, incidents, noticesSince],
   );
 
   const markAllRead = useCallback(() => {
@@ -529,6 +551,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     unreadCount: notificationsWithRead.filter((n) => !n.lu).length,
     activeBanner,
     refreshing,
+    loaded,
     offlineMessage,
     dismissBanner,
 

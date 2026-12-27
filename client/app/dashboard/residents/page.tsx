@@ -2,7 +2,7 @@
 
 import { Building2, Check, Copy, FileSpreadsheet, KeyRound, Mail, Phone, UserPlus } from "lucide-react";
 import { encaisserCharge, getFinances, type Impaye } from "@/lib/finances-api";
-import { formatDZD, nomBatiment } from "@/lib/format";
+import { formatDZD, nbEtages, nomBatiment } from "@/lib/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   createResident,
@@ -83,7 +83,7 @@ export default function ResidentsPage() {
   const [importing, setImporting] = useState(false);
   const [editingResident, setEditingResident] = useState<Resident | null>(null);
   const [deletingResident, setDeletingResident] = useState<Resident | null>(null);
-  const [createdCredentials, setCreatedCredentials] = useState<{ resident: Resident; password: string } | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<{ resident: Resident; password: string; reset?: boolean } | null>(null);
   const [resettingResident, setResettingResident] = useState<Resident | null>(null);
   const [query, setQuery] = useState("");
   const [statutFilter, setStatutFilter] = useState<"all" | "paye" | "impaye">("all");
@@ -423,7 +423,7 @@ export default function ResidentsPage() {
             setResettingResident(null);
             try {
               const password = await resetResidentPassword(target.id);
-              setCreatedCredentials({ resident: target, password });
+              setCreatedCredentials({ resident: target, password, reset: true });
             } catch (err) {
               notify(describeError(err).message);
             }
@@ -447,13 +447,13 @@ function ResidentCredentialsModal({
   residenceNom,
   onClose,
 }: {
-  credentials: { resident: Resident; password: string };
+  credentials: { resident: Resident; password: string; reset?: boolean };
   residenceNom: string;
   onClose: () => void;
 }) {
   const { tText } = useI18n();
   const [copied, setCopied] = useState(false);
-  const { resident, password } = credentials;
+  const { resident, password, reset } = credentials;
 
   const copyText = `Bonjour ${resident.prenom},\nVoici vos identifiants pour accéder à l'application mobile City :\n- Email : ${resident.email}\n- Mot de passe : ${password}\n- Résidence : ${residenceNom} (${resident.batiment?.nom ?? ""} · Appt ${resident.appartement?.nom ?? ""})\nConnectez-vous pour suivre les annonces et régler vos charges.`;
 
@@ -469,8 +469,8 @@ function ResidentCredentialsModal({
 
   return (
     <Modal
-      title="Accès résident créé !"
-      description="Le compte du résident est prêt. Transmettez-lui ces identifiants pour qu'il puisse se connecter à l'application mobile."
+      title={reset ? "Mot de passe réinitialisé" : "Accès résident créé !"}
+      description={reset ? "La personne a été déconnectée de toutes ses sessions." : "Le compte du résident est prêt. Transmettez-lui ces identifiants pour qu'il puisse se connecter à l'application mobile."}
       onClose={onClose}
     >
       <div className="space-y-4">
@@ -584,7 +584,7 @@ function ResidentModal({
             >
               {batiments.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.nom} ({b.etages} {tText("étages")})
+                  {b.nom} ({nbEtages(b.etages, tText)})
                 </option>
               ))}
             </SelectField>
@@ -727,7 +727,7 @@ function EditResidentModal({
             >
               {batiments.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.nom} ({b.etages} {tText("étages")})
+                  {b.nom} ({nbEtages(b.etages, tText)})
                 </option>
               ))}
             </SelectField>

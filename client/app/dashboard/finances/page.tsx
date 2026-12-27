@@ -242,7 +242,7 @@ export default function FinancesPage() {
       {},
     ),
   )
-    .map((r) => ({ ...r, justification: [...r.fournisseurs].slice(0, 4).join(", ") }))
+    .map((r) => ({ ...r, justification: [...r.fournisseurs].slice(0, 4).map((f) => tText(f)).join(", ") }))
     .sort((a, b) => b.budgetVote - a.budgetVote);
   const budgetItems = budgetPour(() => true);
 
@@ -411,7 +411,7 @@ export default function FinancesPage() {
         <div className="flex items-center gap-2">
           <div>
             <span className="block font-medium text-ink">{p.resident}</span>
-            <span className="block text-xs text-stone-600">{tText("Encaissé par :")}{" "}{p.encaissePar || "Syndic"}</span>
+            <span className="block text-xs text-stone-600">{tText("Encaissé par :")}{" "}{tText(p.encaissePar || "Syndic")}</span>
           </div>
         </div>
       ),
@@ -445,7 +445,7 @@ export default function FinancesPage() {
   const depenseColumns: Column<Depense>[] = [
     { header: "Date", cell: (d) => <span className="text-stone-500">{d.date}</span> },
     { header: "Catégorie", cell: (d) => tText(d.categorie) },
-    { header: "Fournisseur", cell: (d) => <span className="font-semibold text-ink">{d.fournisseur}</span> },
+    { header: "Fournisseur", cell: (d) => <span className="font-semibold text-ink">{tText(d.fournisseur)}</span> },
     { header: "Description", cell: (d) => d.description },
     { header: "Statut", cell: (d) => <Pill tone={d.statut === "Payée" ? "success" : "warning"}>{d.statut}</Pill> },
     { header: "Montant", align: "right", cell: (d) => <Mono strong>{formatDZD(d.montant)}</Mono> },
@@ -528,11 +528,8 @@ export default function FinancesPage() {
 
       {error && <FormError error={{ message: error, details: [] }} />}
 
-      {!data && !error ? (
-        <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
-        </div>
-      ) : (
+      {/* Without an answer from the server there are no figures: zeros would read as "all paid". */}
+      {data && (
         <>
           <Figures
             items={[

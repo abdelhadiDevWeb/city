@@ -350,7 +350,7 @@ export default function ChatScreen() {
               <View style={styles.headerText}>
                 <Text style={[styles.modalTitle, { color: theme.text }]}>{t('Nouvelle discussion privée')}</Text>
                 <Text style={[styles.modalSub, { color: theme.textSecondary }]}>
-                  {t('Choisissez un voisin ou le syndic pour échanger en tête-à-tête')}
+                  {t('Choisissez un voisin pour échanger en tête-à-tête')}
                 </Text>
               </View>
               <IconButton icon="close" label={t('Fermer')} onPress={() => setShowNewChatModal(false)} />

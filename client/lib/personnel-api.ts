@@ -49,6 +49,8 @@ export async function getPersonnel(forceRefresh = false, idResidence?: string): 
 export async function createTache(input: {
   titre: string;
   assigneA: string;
+  // The incident it was created for: closing the incident finishes the task.
+  idIncident?: string;
   lieu: string;
   echeance: string;
   urgente?: boolean;

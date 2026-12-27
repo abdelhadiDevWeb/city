@@ -13,7 +13,7 @@ import {
   updateAccount,
   type Account,
 } from "./account.service";
-import { INACTIVE_ACCOUNT_MESSAGE, isAccountActive } from "./accountStatus.service";
+import { INACTIVE_ACCOUNT_MESSAGE, isAccountActive, hasPaidSubscription } from "./accountStatus.service";
 import { generateOpaqueToken, hashToken, signAccessToken } from "./token.service";
 
 const MAX_FAILED_LOGINS = 5;
@@ -84,9 +84,12 @@ export async function assertActive(account: Account): Promise<void> {
 
 // For admin / sub_admin routes: the token may outlive the subscription, so the status is rechecked.
 export async function loadActiveAdmin(id: string): Promise<AdminDocument> {
-  const account = await findAccountById("Admin", id);
+  // Asked together: this runs on every admin request. A sub-admin depends on their residence's admin.
+  const [account, paid] = await Promise.all([findAccountById("Admin", id), hasPaidSubscription(id)]);
   if (!account || account.type !== "Admin") throw new AppError(401, "Invalid token");
-  await assertActive(account);
+  if (account.doc.role === "admin") {
+    if (!paid) throw new AppError(403, INACTIVE_ACCOUNT_MESSAGE);
+  } else await assertActive(account);
   return account.doc;
 }
 
@@ -157,17 +160,24 @@ async function revokeFamily(family: string): Promise<void> {
   await RefreshToken.updateMany({ family, revokedAt: null }, { $set: { revokedAt: new Date() } });
 }
 
+// A page closed or a connection lost during a renewal never receives the new token. For a short
+// time the old one is accepted again, as long as the token that replaced it was never used.
+const RENEWAL_GRACE_MS = 60_000;
+
+// Atomically claims a token so two concurrent refreshes cannot both succeed.
+const claimToken = (tokenHash: string) =>
+  RefreshToken.findOneAndUpdate({ tokenHash, revokedAt: null }, { $set: { revokedAt: new Date() } });
+
 export async function rotateSession(rawRefreshToken: string, meta: ClientMeta): Promise<Session> {
   const tokenHash = hashToken(rawRefreshToken);
 
-  // Atomically claim the token so two concurrent refreshes cannot both succeed.
-  const current = await RefreshToken.findOneAndUpdate(
-    { tokenHash, revokedAt: null },
-    { $set: { revokedAt: new Date() } },
-  );
+  let current = await claimToken(tokenHash);
+  const reused = current ? null : await RefreshToken.findOne({ tokenHash });
+  if (reused?.replacedByHash && reused.revokedAt && Date.now() - reused.revokedAt.getTime() < RENEWAL_GRACE_MS) {
+    current = await claimToken(reused.replacedByHash);
+  }
 
   if (!current) {
-    const reused = await RefreshToken.findOne({ tokenHash });
     if (reused) {
       await revokeFamily(reused.family);
       httpLogger.logger.warn({ accountId: String(reused.accountId) }, "refresh token reuse detected; session family revoked");

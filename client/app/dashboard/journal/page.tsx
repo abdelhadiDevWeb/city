@@ -3,7 +3,8 @@
 import { History } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getAudit, type AuditEntry } from "@/lib/audit-api";
-import { useI18n } from "@/lib/i18n";
+import { moisLabel } from "@/lib/finances-api";
+import { useI18n, type Locale } from "@/lib/i18n";
 import { ResidencePicker, useResidenceScope } from "../residence-picker";
 import { DataTable, EmptyState, PageHeader, SearchInput, button, describeError, type Column } from "../ui";
 
@@ -30,8 +31,19 @@ const FAMILY: Record<string, string> = {
 
 const ROLE: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", sub_admin: "Sous-Admin", system: "Réglage automatique" };
 
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const MOIS_ANNEE = new RegExp(`(${MOIS.join("|")}) (20\\d{2})`, "gi");
+
+// The server writes the log in French; the sentence and its months are shown in the chosen language.
+function phraseDuJournal(summary: string, locale: Locale, tText: (s: string) => string): string {
+  if (locale === "fr") return summary;
+  return tText(summary)
+    .replace(MOIS_ANNEE, (_, mois: string, annee: string) => moisLabel(`${annee}-${String(MOIS.indexOf(mois.toLowerCase()) + 1).padStart(2, "0")}`, locale))
+    .replace(/\(reste /g, `(${tText("reste")} `);
+}
+
 export default function JournalPage() {
-  const { tText } = useI18n();
+  const { tText, locale } = useI18n();
   const scope = useResidenceScope();
   // A Super Admin can view the whole platform or one residence.
   const [allResidences, setAllResidences] = useState(true);
@@ -76,8 +88,8 @@ export default function JournalPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q || !entries) return entries ?? [];
-    return entries.filter((e) => `${e.summary} ${e.actorName} ${e.action}`.toLowerCase().includes(q));
-  }, [entries, query]);
+    return entries.filter((e) => `${e.summary} ${phraseDuJournal(e.summary, locale, tText)} ${e.actorName} ${e.action}`.toLowerCase().includes(q));
+  }, [entries, query, locale, tText]);
 
   const columns: Column<AuditEntry>[] = [
     {
@@ -95,12 +107,12 @@ export default function JournalPage() {
         return <span className="text-stone-600">{tText(f)}</span>;
       },
     },
-    { header: "Action", cell: (e) => <span className="text-ink">{e.summary}</span> },
+    { header: "Action", cell: (e) => <span className="text-ink">{phraseDuJournal(e.summary, locale, tText)}</span> },
     {
       header: "Par",
       cell: (e) => (
         <span className="whitespace-nowrap">
-          <span className="font-medium text-ink">{e.actorName}</span>
+          <span className="font-medium text-ink">{e.actorRole === "system" ? tText(e.actorName) : e.actorName}</span>
           <span className="block text-xs text-stone-500">{tText(ROLE[e.actorRole] ?? e.actorRole)}</span>
         </span>
       ),

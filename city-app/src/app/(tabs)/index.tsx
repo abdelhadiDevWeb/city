@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -44,7 +44,7 @@ const PHOTO_UPLOAD_AVAILABLE = true;
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { resident, posts, paiements, publishPost, refresh: reload, refreshing, offlineMessage } = useAppState();
+  const { resident, posts, paiements, publishPost, refresh: reload, refreshing, loaded, offlineMessage } = useAppState();
   const [filter, setFilter] = useState<Filter>('tout');
   const [draft, setDraft] = useState('');
 
@@ -263,7 +263,7 @@ export default function HomeScreen() {
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <PostCard post={item} residence={residenceName} />}
         ListHeaderComponent={header}
-        ListEmptyComponent={
+        ListEmptyComponent={!loaded ? <ActivityIndicator color={theme.brand} accessibilityLabel={t('Chargement…')} /> :
           <Card style={styles.emptyCard}>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('Aucune publication pour le moment')}</Text>
             <Text reading style={[styles.emptySub, { color: theme.textSecondary }]}>

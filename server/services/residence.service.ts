@@ -21,7 +21,7 @@ import { round2 } from "../utils/format";
 import { isDuplicateKeyError, runAtomic, trustedFilter } from "../utils/mongo";
 import { removeDocumentFiles } from "./documents.service";
 import { deleteImagesOf } from "./postImages.service";
-import { activeAccountIds } from "./accountStatus.service";
+import { activeAccountIds, hasPaidSubscription } from "./accountStatus.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these ids come from our own queries.
 const trusted = trustedFilter;
@@ -46,15 +46,10 @@ function proprietaire(user: UserDocument | undefined) {
 }
 
 export async function listResidences() {
-  const residences = await Residence.find().sort({ createdAt: -1 });
-  const ids = residences.map((r) => r._id);
-
-  const [counts, admins] = await Promise.all([
-    Batiment.aggregate<{ _id: Types.ObjectId; batiments: number }>([
-      { $match: { idResidence: { $in: ids } } },
-      { $group: { _id: "$idResidence", batiments: { $sum: 1 } } },
-    ]),
-    Admin.find({ role: "admin", idResidence: inIds(ids) }),
+  const [residences, counts, admins] = await Promise.all([
+    Residence.find().sort({ createdAt: -1 }),
+    Batiment.aggregate<{ _id: Types.ObjectId; batiments: number }>([{ $group: { _id: "$idResidence", batiments: { $sum: 1 } } }]),
+    Admin.find({ role: "admin", idResidence: trusted({ $ne: null }) }),
   ]);
 
   const countByResidence = new Map(counts.map((c) => [String(c._id), c.batiments]));
@@ -71,24 +66,25 @@ export async function listResidences() {
 }
 
 export async function getResidenceDetails(id: string) {
-  const residence = await Residence.findById(id);
+  // Everything that belongs to the residence is read together, then what depends on it.
+  const [residence, batiments, admin, sousAdmins, charges, owners] = await Promise.all([
+    Residence.findById(id),
+    Batiment.find({ idResidence: id }).sort({ nom: 1 }).collation({ locale: "fr", numericOrdering: true }),
+    Admin.findOne({ role: "admin", idResidence: id }),
+    Admin.find({ role: "sub_admin", idResidence: id }),
+    Charge.find({ idResidence: id, statut: "impaye" }),
+    User.find({ idResidence: id }),
+  ]);
   if (!residence) throw new AppError(404, "Résidence introuvable");
 
-  const batiments = await Batiment.find({ idResidence: residence._id }).sort({ nom: 1 }).collation({ locale: "fr", numericOrdering: true });
-  const batimentIds = batiments.map((b) => b._id);
-
-  const [admin, sousAdmins, appartements, charges] = await Promise.all([
-    Admin.findOne({ role: "admin", idResidence: residence._id }),
-    Admin.find({ role: "sub_admin", idBatiment: inIds(batimentIds) }),
-    Appartement.find({ idBatiment: inIds(batimentIds) }).sort({ etage: 1, nom: 1 }).collation({ locale: "fr", numericOrdering: true }),
-    Charge.find({ idResidence: residence._id }),
+  const [appartements, adminActif] = await Promise.all([
+    Appartement.find({ idBatiment: inIds(batiments.map((b) => b._id)) }).sort({ etage: 1, nom: 1 }).collation({ locale: "fr", numericOrdering: true }),
+    admin ? hasPaidSubscription(admin._id) : false,
   ]);
-
-  const ownerIds = appartements.flatMap((a) => (a.idProprietaire ? [a.idProprietaire] : []));
-  const owners = ownerIds.length ? await User.find({ _id: inIds(ownerIds) }) : [];
   const ownerById = new Map(owners.map((u) => [u.id as string, u]));
   const sousAdminByBatiment = new Map(sousAdmins.map((a) => [String(a.idBatiment), a]));
-  const activeIds = await activeAccountIds(admin ? [admin, ...sousAdmins] : sousAdmins);
+  // Sub-admins are active when their residence's admin is.
+  const activeIds = new Set(admin && adminActif ? [admin, ...sousAdmins].map((a) => String(a._id)) : []);
 
   // Index charges by apartment ID
   const chargesByAppartement = new Map<string, typeof charges>();
