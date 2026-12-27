@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -180,7 +181,7 @@ export default function ProfileScreen() {
         </View>
 
         <Button label={t('Se déconnecter')} icon="logout" variant="danger" onPress={confirmSignOut} />
-        <Text style={[styles.version, { color: theme.textMuted }]}>City · v1.0.0</Text>
+        <Text style={[styles.version, { color: theme.textMuted }]}>City · v{Constants.expoConfig?.version}</Text>
       </View>
     </ScrollView>
   );

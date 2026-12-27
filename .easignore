@@ -1,0 +1,20 @@
+# What Expo receives when the resident app is built: the app alone.
+# This file replaces every .gitignore for that upload, so secrets are listed here too.
+/*
+!/city-app
+
+node_modules/
+/city-app/.expo/
+/city-app/android/
+/city-app/ios/
+/city-app/dist/
+/city-app/.vscode/
+.env*
+!/city-app/.env
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
