@@ -1,4 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { isArabic } from '@/i18n';
 import type { ColorValue, StyleProp, ViewStyle } from 'react-native';
 
 type SymbolName = Extract<SymbolViewProps['name'], object>;
@@ -27,6 +28,9 @@ const ICONS = {
   building: { ios: 'building.2.fill', android: 'apartment', web: 'apartment' },
   receipt: { ios: 'doc.text.fill', android: 'receipt_long', web: 'receipt_long' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  chevronLeft: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
+  camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
+  chart: { ios: 'chart.pie.fill', android: 'pie_chart', web: 'pie_chart' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   premium: { ios: 'crown.fill', android: 'workspace_premium', web: 'workspace_premium' },
   verified: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' },
@@ -50,6 +54,9 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+// They point where one reads next: the other way in Arabic.
+const DIRECTIONAL: IconName[] = ['chevronRight', 'chevronLeft', 'send'];
+
 export function Icon({
   name,
   size = 22,
@@ -61,5 +68,6 @@ export function Icon({
   color: ColorValue;
   style?: StyleProp<ViewStyle>;
 }) {
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color} style={style} />;
+  const flipped = isArabic() && DIRECTIONAL.includes(name);
+  return <SymbolView name={ICONS[name]} size={size} tintColor={color} style={flipped ? [{ transform: [{ scaleX: -1 }] }, style] : style} />;
 }

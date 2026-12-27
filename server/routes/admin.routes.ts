@@ -50,4 +50,5 @@ adminRouter.use(requireAuth, csrfProtection);
 adminRouter.post("/", requireRole("super_admin", "admin"), validate(createAdminSchema), admins.create);
 adminRouter.put("/:id", requireRole("super_admin", "admin"), validate(updateAdminSchema), admins.update);
 adminRouter.delete("/:id", requireRole("super_admin", "admin"), validate(paramsOnly), admins.remove);
+adminRouter.post("/:id/reassign", requireRole("super_admin"), validate(withId(Joi.object({ idResidence: objectId.required() }))), admins.reassign);
 adminRouter.post("/:id/reset-password", requireRole("super_admin", "admin"), validate(paramsOnly), admins.resetPassword);

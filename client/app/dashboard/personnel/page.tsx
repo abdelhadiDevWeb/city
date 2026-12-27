@@ -36,6 +36,9 @@ import {
   card,
   describeError,
   downloadCsv,
+  inPeriod,
+  periodRange,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
@@ -66,10 +69,8 @@ export default function PersonnelPage() {
   const [editingTache, setEditingTache] = useState<Tache | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ kind: "personnel" | "tache"; id: string; nom: string } | null>(null);
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  const [startDate, setStartDate] = useState(() => periodRange("month").start);
+  const [endDate, setEndDate] = useState(() => periodRange("month").end);
 
   // A Super Admin works on one residence at a time, chosen explicitly (the server no longer guesses).
   const { account } = useSession();
@@ -146,7 +147,7 @@ export default function PersonnelPage() {
       cell: (t) => (
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-ink">{t.titre}</span>
-          {t.urgente && <Pill tone="danger">Urgente</Pill>}
+          {t.urgente && <Pill tone="danger">{tText("Urgente")}</Pill>}
         </span>
       ),
     },
@@ -179,7 +180,7 @@ export default function PersonnelPage() {
 
   function handleExportCsv() {
     if (tab === "taches") {
-      const rows = taches.map((t) => ({
+      const rows = taches.filter((t) => inPeriod(t.echeance, startDate, endDate)).map((t) => ({
         Tâche: t.titre,
         "Assigné à": t.assigneA,
         Localisation: t.lieu,
@@ -187,8 +188,7 @@ export default function PersonnelPage() {
         Statut: t.statut,
         Urgent: t.urgente ? "Oui" : "Non",
       }));
-      downloadCsv(rows, `taches-personnel-${startDate}_${endDate}.csv`);
-      notify("Export CSV des tâches du personnel généré.");
+      notify(downloadCsv(rows, `taches-personnel-${startDate}_${endDate}.csv`) ? "Export CSV des tâches du personnel généré." : NOTHING_TO_EXPORT);
     } else {
       const rows = personnel.map((p) => ({
         "Nom de l'employé": p.nom,
@@ -197,8 +197,7 @@ export default function PersonnelPage() {
         Téléphone: p.telephone,
         Horaires: p.horaire,
       }));
-      downloadCsv(rows, `liste-personnel.csv`);
-      notify("Export CSV de l'équipe généré.");
+      notify(downloadCsv(rows, `liste-personnel.csv`) ? "Export CSV de l'équipe généré." : NOTHING_TO_EXPORT);
     }
   }
 

@@ -190,11 +190,11 @@ function AjouterResidenceContent() {
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-brand">
             <Building2 className="h-6 w-6" aria-hidden />
           </span>
-          <h2 className="mt-4 text-lg font-bold text-ink">Aucune résidence pour le moment</h2>
-          <p className="mt-1 max-w-sm text-sm text-stone-500">Commencez par créer une résidence. Vous pourrez ensuite y ajouter des bâtiments et nommer les responsables.</p>
+          <h2 className="mt-4 text-lg font-bold text-ink">{tText("Aucune résidence pour le moment")}</h2>
+          <p className="mt-1 max-w-sm text-sm text-stone-500">{tText("Commencez par créer une résidence. Vous pourrez ensuite y ajouter des bâtiments et nommer les responsables.")}</p>
           <button type="button" onClick={() => setModal({ kind: "residence" })} className={`${button("primary")} mt-6`}>
             <Plus className="h-4 w-4" aria-hidden />
-            Créer la première résidence
+            {tText("Créer la première résidence")}
           </button>
         </section>
       ) : residences ? (
@@ -294,7 +294,7 @@ function AjouterResidenceContent() {
           }`}
           message={
             confirmDelete.kind === "residence"
-              ? `Tous les bâtiments, appartements, résidents, charges, incidents, annonces, documents et assemblées de « ${confirmDelete.nom} » seront supprimés définitivement. Cette action est irréversible.`
+              ? `Tous les bâtiments, appartements, résidents, charges, incidents, annonces et documents de « ${confirmDelete.nom} » seront supprimés définitivement. Cette action est irréversible.`
               : confirmDelete.kind === "batiment"
               ? `Les appartements, les résidents (et leurs comptes), les charges, les incidents et les annonces de « ${confirmDelete.nom} » seront supprimés définitivement. Cette action est irréversible.`
               : `Êtes-vous sûr de vouloir supprimer « ${confirmDelete.nom} » ? Cette action est irréversible.`
@@ -344,7 +344,7 @@ function ResidenceList({
   );
 
   return (
-    <nav aria-label="Résidences" className="space-y-3">
+    <nav aria-label={tText("Résidences")} className="space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{tText("Résidences")} ({residences.length})</p>
       </div>
@@ -645,7 +645,7 @@ function ResidenceDetailsView({
         />
         {admin && !admin.actif && (
           <p className="mt-3 text-xs text-stone-500">
-            L&apos;Admin et les Sub Admins de cette résidence ne peuvent pas se connecter tant qu&apos;un abonnement n&apos;est pas attribué et marqué payé dans « Gestion Abonnements ».
+            {tText("L'Admin et les Sub Admins de cette résidence ne peuvent pas se connecter tant qu'un abonnement n'est pas attribué et marqué payé dans « Gestion Abonnements ».")}
           </p>
         )}
       </section>
@@ -690,12 +690,12 @@ function ResidenceDetailsView({
                     <Building className="h-4 w-4" />
                   </span>
                   <h4 className="text-base font-bold text-ink">
-                    Bâtiment {selectedBatiment.nom} — Détail des Logements & Résidents
+                    {tText("Bâtiment")}{" "}{selectedBatiment.nom}{" "}{tText("— Détail des Logements & Résidents")}
                   </h4>
                 </div>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  {selectedBatiment.etages} étages · {selectedBatiment.appartements.length} / {selectedBatiment.maxAppartements ?? 50} logements autorisés
-                  {selectedBatiment.sousAdmin ? ` · Sous-Admin : ${fullName(selectedBatiment.sousAdmin)} (${selectedBatiment.sousAdmin.telephone})` : " · Aucun Sous-Admin assigné"}
+                  {selectedBatiment.etages}{" "}{tText("étages ·")}{" "}{selectedBatiment.appartements.length} / {selectedBatiment.maxAppartements ?? 50}{" "}{tText("logements autorisés")}
+                  {tText(selectedBatiment.sousAdmin ? ` · Sous-Admin : ${fullName(selectedBatiment.sousAdmin)} (${selectedBatiment.sousAdmin.telephone})` : " · Aucun Sous-Admin assigné")}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -704,7 +704,7 @@ function ResidenceDetailsView({
                   className={button("secondary", "sm")}
                 >
                   <Users className="h-3.5 w-3.5" aria-hidden />
-                  Gérer sur la page Résidents
+                  {tText("Gérer sur la page Résidents")}
                 </Link>
                 <button
                   type="button"
@@ -763,7 +763,7 @@ function ResidenceDetailsView({
                               {prop ? (
                                 <span className="font-semibold text-ink">{fullName(prop)}</span>
                               ) : (
-                                <span className="text-xs text-stone-400 italic">Logement vacant</span>
+                                <span className="text-xs text-stone-400 italic">{tText("Logement vacant")}</span>
                               )}
                             </td>
                             <td className="px-4 py-3 text-xs">
@@ -779,13 +779,13 @@ function ResidenceDetailsView({
                             </td>
                             <td className="px-4 py-3">
                               {!prop ? (
-                                <Pill tone="neutral">Vacant</Pill>
+                                <Pill tone="neutral">{tText("Vacant")}</Pill>
                               ) : isImpaye ? (
                                 <Pill tone="danger">
-                                  Impayé {p.totalDu > 0 ? `(${formatDZD(p.totalDu)})` : ""}
+                                  {tText("Impayé")}{" "}{tText(p.totalDu > 0 ? `(${formatDZD(p.totalDu)})` : "")}
                                 </Pill>
                               ) : (
-                                <Pill tone="success">À jour (Payé)</Pill>
+                                <Pill tone="success">{tText("À jour (Payé)")}</Pill>
                               )}
                             </td>
                             <td className="px-4 py-3 text-end">
@@ -793,10 +793,10 @@ function ResidenceDetailsView({
                                 <a
                                   href={`tel:${prop.telephone}`}
                                   className={button("secondary", "sm")}
-                                  title={`Appeler ${fullName(prop)}`}
+                                  title={`${tText("Appeler")} ${fullName(prop)}`}
                                 >
                                   <Phone className="h-3.5 w-3.5" />
-                                  Appeler
+                                  {tText("Appeler")}
                                 </a>
                               )}
                             </td>
@@ -862,7 +862,8 @@ function BatimentModal({
   const { submitting, error, run } = useSubmit();
   const [etages, setEtages] = useState(5);
   const [appartementsParEtage, setAppartementsParEtage] = useState(4);
-  const totalCalcule = etages * appartementsParEtage;
+  const [capacite, setCapacite] = useState<string | null>(null);
+  const totalCalcule = Math.max(1, etages) * appartementsParEtage;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -908,12 +909,13 @@ function BatimentModal({
           label="Capacité maximale d'appartements"
           name="maxAppartements"
           type="number"
-          value={totalCalcule}
+          value={capacite ?? totalCalcule}
+          onChange={(e) => setCapacite(e.target.value)}
           required
           min={1}
           max={2000}
           step={1}
-          hint={`${tText("Calcul estimé :")} ${etages} ${tText("étages")} × ${appartementsParEtage} ${tText("logements")} = ${totalCalcule} ${tText("appartements")}`}
+          hint={`${tText("Calcul estimé :")} ${Math.max(1, etages)} ${tText("étages")} × ${appartementsParEtage} ${tText("logements")} = ${totalCalcule} ${tText("appartements")}`}
         />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Ajouter le bâtiment" onCancel={onClose} />
@@ -986,9 +988,9 @@ function AccountModal({
           <Field label="Téléphone" name="telephone" type="tel" required pattern="\+?[0-9]{8,15}" title="8 à 15 chiffres, + facultatif" placeholder="0555123456" />
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Wilaya" name="wilaya" required maxLength={80} defaultValue="Alger" />
-          <Field label="Daïra" name="daira" required maxLength={80} defaultValue="Sidi M'Hamed" />
-          <Field label="Baladia" name="baladia" required maxLength={80} defaultValue="Alger Centre" />
+          <Field label="Wilaya" name="wilaya" required maxLength={80} placeholder="Ex: Alger" />
+          <Field label="Daïra" name="daira" required maxLength={80} placeholder="Ex: Sidi M'Hamed" />
+          <Field label="Baladia" name="baladia" required maxLength={80} placeholder="Ex: Alger Centre" />
         </div>
         <PasswordGeneratorInput
           label="Mot de passe initial (optionnel)"
@@ -1128,7 +1130,7 @@ function EditAccountModal({
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
-          <Field label="Téléphone" type="tel" value={telephone} onChange={(e) => setTelephone(e.target.value)} required pattern="\\+?[0-9]{8,15}" title="8 à 15 chiffres, + facultatif" />
+          <Field label="Téléphone" type="tel" value={telephone} onChange={(e) => setTelephone(e.target.value)} required pattern="\+?[0-9]{8,15}" title="8 à 15 chiffres, + facultatif" />
         </div>
         <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3 text-sm">
           <span className="text-stone-600">{tText("Mot de passe oublié ? Générez un nouveau mot de passe à usage unique.")}</span>

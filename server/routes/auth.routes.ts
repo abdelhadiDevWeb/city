@@ -4,7 +4,7 @@ import Joi from "joi";
 import * as auth from "../controllers/auth.controller";
 import { requireAuth } from "../middleware/auth";
 import { csrfProtection, issueCsrfToken } from "../middleware/csrf";
-import { authLimiter } from "../middleware/rateLimiters";
+import { authFailureLimiter, changePasswordLimiter, loginLimiter } from "../middleware/rateLimiters";
 import { validate } from "../middleware/validate";
 
 // No policy checks on login beyond an upper bound, so the policy isn't leaked and
@@ -34,8 +34,8 @@ authRouter.get("/csrf", issueCsrfToken);
 
 authRouter.use(csrfProtection);
 
-authRouter.post("/login", authLimiter, validate(loginSchema), auth.login);
-authRouter.post("/refresh", authLimiter, validate(refreshSchema), auth.refresh);
+authRouter.post("/login", authFailureLimiter, validate(loginSchema), loginLimiter, auth.login);
+authRouter.post("/refresh", authFailureLimiter, validate(refreshSchema), auth.refresh);
 authRouter.post("/logout", validate(refreshSchema), auth.logout);
 authRouter.post("/logout-all", requireAuth, auth.logoutAll);
-authRouter.post("/change-password", authLimiter, requireAuth, validate(changePasswordSchema), auth.changePassword);
+authRouter.post("/change-password", authFailureLimiter, requireAuth, changePasswordLimiter, validate(changePasswordSchema), auth.changePassword);

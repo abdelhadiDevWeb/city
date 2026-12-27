@@ -12,9 +12,11 @@ import { User } from "../models/User";
 import { accountTypeFromRoles, findAccountById, isLoginEmailTaken, publicAccount } from "../services/account.service";
 import { assertActive } from "../services/auth.service";
 import { chargesForResident } from "../services/finances.service";
+import { comptesPourResident } from "../services/comptes.service";
 import { incidentsOfResident, reportIncidentAsResident } from "../services/maintenance.service";
+import { IMAGE_PATH } from "../services/postImages.service";
 import { AppError, asyncHandler } from "../utils/AppError";
-import { optionalText, telephone } from "./schemas";
+import { optionalText, periode, telephone } from "./schemas";
 import { trustedFilter } from "../utils/mongo";
 
 const DAY = 86_400_000;
@@ -98,6 +100,15 @@ meRouter.get(
 );
 
 meRouter.get(
+  "/comptes",
+  requireRole("resident"),
+  validate(Joi.object({ query: Joi.object({ periode }).unknown(true) })),
+  asyncHandler(async (req, res) => {
+    res.status(200).json({ ok: true, ...(await comptesPourResident(req.user!.sub, req.query.periode as string | undefined)) });
+  }),
+);
+
+meRouter.get(
   "/incidents",
   requireRole("resident"),
   asyncHandler(async (req, res) => {
@@ -115,7 +126,8 @@ meRouter.post(
         description: optionalText(2000),
         lieu: optionalText(200),
         priorite: Joi.string().valid("Haute", "Moyenne", "Basse"),
-        photoUrl: Joi.string().trim().uri({ scheme: ["http", "https"] }).max(2048).allow(""),
+        // Uploaded first through PUT /posts/images.
+        photoUrl: Joi.string().pattern(IMAGE_PATH).allow(""),
         partiesCommunes: Joi.boolean(),
       }).required(),
     }),

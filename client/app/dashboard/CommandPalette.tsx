@@ -3,7 +3,6 @@
 import {
   ArrowRight,
   Building2,
-  CalendarDays,
   CreditCard,
   FileSignature,
   FileText,
@@ -15,7 +14,6 @@ import {
   Plus,
   Receipt,
   Scale,
-  ScrollText,
   Search,
   ShieldAlert,
   SlidersHorizontal,
@@ -23,7 +21,6 @@ import {
   UserCog,
   UserPlus,
   Users,
-  Vote,
   Wallet,
   Wrench,
   X,
@@ -32,6 +29,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSession } from "./session";
+import { listResidents, type Resident } from "@/lib/residences-api";
 import { primaryRole } from "@/lib/roles";
 import { useI18n } from "@/lib/i18n";
 
@@ -46,6 +44,8 @@ type CommandItem = {
   keywords?: string[];
   badge?: string;
 };
+
+const MAX_RESIDENTS = 8;
 
 export function CommandPalette({
   isOpen,
@@ -63,6 +63,20 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [residents, setResidents] = useState<Resident[]>([]);
+
+  // Loaded (from cache when fresh) each time the search opens; the API returns only the residents
+  // this account may see. Without them the pages and actions stay searchable.
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    listResidents()
+      .then((list) => active && setResidents(list))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const items: CommandItem[] = useMemo(() => {
     const list: CommandItem[] = [
@@ -102,16 +116,6 @@ export function CommandPalette({
         icon: Wallet,
         href: "/dashboard/finances",
         keywords: ["paiements", "charges", "cotisations", "edahabia", "budget", "recouvrement"],
-      },
-      {
-        id: "nav-assemblees",
-        category: "Navigation",
-        title: "Assemblées Générales (AG)",
-        subtitle: "Convocations, calcul du quorum en tantièmes et votes",
-        icon: ScrollText,
-        href: "/dashboard/assemblees",
-        keywords: ["ag", "vote", "résolution", "procès-verbal", "pv", "quorum"],
-        badge: "Nouveau",
       },
       {
         id: "nav-maintenance",
@@ -179,15 +183,6 @@ export function CommandPalette({
         keywords: ["retard", "recouvrement", "dette", "avocat", "sommation"],
       },
       {
-        id: "act-ag",
-        category: "Actions Rapides",
-        title: "Convoquer une Assemblée Générale (AG)",
-        subtitle: "Fixer la date, l'ordre du jour et lancer les convocations",
-        icon: CalendarDays,
-        href: "/dashboard/assemblees",
-        keywords: ["réunion", "copropriétaires", "résolutions"],
-      },
-      {
         id: "act-incident",
         category: "Actions Rapides",
         title: "Signaler un incident avec preuve photo",
@@ -209,7 +204,7 @@ export function CommandPalette({
         id: "act-urgence",
         category: "Actions Rapides",
         title: "Numéros d'Urgence 24h/24",
-        subtitle: "Sonelgaz (3303), Protection Civile (14), Astreinte Ascenseur",
+        subtitle: "Sonelgaz (3303), Protection Civile (14), SAMU (115)",
         icon: PhoneCall,
         action: () => {
           onClose();
@@ -217,44 +212,6 @@ export function CommandPalette({
         },
         keywords: ["secours", "pompiers", "urgence", "police", "samu", "gaz"],
         badge: "Urgence",
-      },
-
-      // Copropriétaires d'exemple / Lots
-      {
-        id: "copro-1",
-        category: "Copropriétaires & Lots",
-        title: "M. Salim Amrani",
-        subtitle: "Bloc A · Appartement A-12 (32 Tantièmes)",
-        icon: User,
-        href: "/dashboard/residents",
-        keywords: ["amrani", "salim", "a12", "a-12", "bloc a"],
-      },
-      {
-        id: "copro-2",
-        category: "Copropriétaires & Lots",
-        title: "Mme Karima Benali",
-        subtitle: "Bloc B · Appartement B-04 (28 Tantièmes)",
-        icon: User,
-        href: "/dashboard/residents",
-        keywords: ["benali", "karima", "b04", "b-04", "bloc b"],
-      },
-      {
-        id: "copro-3",
-        category: "Copropriétaires & Lots",
-        title: "M. Reda Mansouri",
-        subtitle: "Bloc C · Appartement C-08 (35 Tantièmes)",
-        icon: User,
-        href: "/dashboard/residents",
-        keywords: ["mansouri", "reda", "c08", "c-08", "bloc c"],
-      },
-      {
-        id: "copro-4",
-        category: "Copropriétaires & Lots",
-        title: "M. Mohamed Touati",
-        subtitle: "Bloc C · Appartement C-02 (25 Tantièmes)",
-        icon: User,
-        href: "/dashboard/residents",
-        keywords: ["touati", "mohamed", "c02", "c-02", "bloc c"],
       },
     ];
 
@@ -264,14 +221,28 @@ export function CommandPalette({
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter((item) => {
+    const pages = items.filter((item) => {
       const matchTitle = item.title.toLowerCase().includes(q);
       const matchSub = item.subtitle.toLowerCase().includes(q);
       const matchCat = item.category.toLowerCase().includes(q);
       const matchKeywords = item.keywords?.some((k) => k.toLowerCase().includes(q));
       return matchTitle || matchSub || matchCat || matchKeywords;
     });
-  }, [items, query]);
+    const people = residents
+      .filter((r) =>
+        [`${r.prenom} ${r.nom}`, `${r.nom} ${r.prenom}`, r.telephone, r.email, r.appartement?.nom ?? ""].some((v) => v.toLowerCase().includes(q)),
+      )
+      .slice(0, MAX_RESIDENTS)
+      .map<CommandItem>((r) => ({
+        id: `resident-${r.id}`,
+        category: "Copropriétaires & Lots",
+        title: `${r.prenom} ${r.nom}`,
+        subtitle: [r.batiment?.nom, r.appartement?.nom, r.telephone].filter(Boolean).join(" · "),
+        icon: User,
+        href: "/dashboard/residents",
+      }));
+    return [...pages, ...people];
+  }, [items, query, residents]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -368,7 +339,7 @@ export function CommandPalette({
             <div className="py-12 text-center text-xs text-stone-500">
               <Search className="mx-auto h-7 w-7 text-stone-300 mb-2" />
               <p className="font-semibold text-ink">{tText("Aucun résultat trouvé")}</p>
-              <p className="mt-1 text-stone-400">{tText("Essayez avec un autre mot-clé (ex: « finances », « ascenseur », « amrani »...)")}</p>
+              <p className="mt-1 text-stone-400">{tText("Essayez avec un autre mot-clé (ex: « finances », « ascenseur »...)")}</p>
             </div>
           ) : (
             <div className="space-y-1">

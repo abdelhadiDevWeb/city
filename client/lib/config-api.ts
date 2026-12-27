@@ -24,7 +24,18 @@ export type ModePaiement = {
   actif: boolean;
 };
 
+export type Automatisation = {
+  chargesAuto: boolean;
+  jourCharges: number;
+  rappelAuto: boolean;
+  rappelJours: number;
+  comptesVisibles: boolean;
+  // "2027-01-05", or null when the charges are sent by hand.
+  prochainEnvoi: string | null;
+};
+
 export type ConfigData = {
+  automatisation: Automatisation | null;
   typesCharges: TypeCharge[];
   typesIncidents: TypeIncident[];
   modesPaiement: ModePaiement[];
@@ -35,6 +46,12 @@ export async function getConfig(forceRefresh = false): Promise<ConfigData> {
     tags: ["configuration", "dashboard"],
     forceRefresh,
   });
+}
+
+export async function updateAutomatisation(input: Omit<Automatisation, "prochainEnvoi">): Promise<Automatisation> {
+  const res = await apiRequest<{ item: Automatisation }>("/configuration/automatisation", { method: "PUT", body: input });
+  invalidateTags(["configuration", "dashboard"]);
+  return res.item;
 }
 
 export async function addChargeType(input: { nom: string; montantMensuel: number; appliqueA: string }): Promise<void> {
@@ -96,10 +113,5 @@ export async function updatePaymentMode(id: string, input: { nom?: string; frais
 
 export async function deletePaymentMode(id: string): Promise<void> {
   await apiRequest(`/configuration/paiements/${encodeURIComponent(id)}`, { method: "DELETE" });
-  invalidateTags(["configuration", "dashboard"]);
-}
-
-export async function toggleModePaiement(id: string): Promise<void> {
-  await apiRequest(`/configuration/modes-paiement/${encodeURIComponent(id)}/toggle`, { method: "PATCH" });
   invalidateTags(["configuration", "dashboard"]);
 }

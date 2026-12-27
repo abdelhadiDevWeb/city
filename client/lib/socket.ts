@@ -1,5 +1,5 @@
 import { io, type Socket } from "socket.io-client";
-import { getAccessToken } from "./api";
+import { getAccessToken, refreshSession } from "./api";
 
 let socketInstance: Socket | null = null;
 
@@ -29,6 +29,17 @@ export function getSocket(): Socket {
       },
     });
 
+    // Refused (access token expired while the server was away): Socket.IO does not retry by
+    // itself in that case, so renew the token first. Without a session, nothing to do.
+    socketInstance.on("connect_error", () => {
+      if (socketInstance?.active || !getAccessToken()) return;
+      setTimeout(() => {
+        refreshSession()
+          .then((account) => account && socketInstance?.connect())
+          .catch(() => socketInstance?.connect());
+      }, 3000);
+    });
+
     socketInstance.on("connect", () => {
       const token = getAccessToken();
       if (token) {
@@ -42,7 +53,6 @@ export function getSocket(): Socket {
 export function refreshSocketAuth(): void {
   if (socketInstance) {
     const token = getAccessToken();
-    socketInstance.auth = { token };
     if (!socketInstance.connected) {
       socketInstance.connect();
     } else if (token) {

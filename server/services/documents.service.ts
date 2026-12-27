@@ -38,12 +38,18 @@ export function formatTaille(bytes: number): string {
 }
 
 // Accepts "2026-12-31" (date inputs) and "31/12/2026" (older entries).
+const MONTHS = ["jan", "fev", "mar", "avr", "mai", "juin", "juil", "aou", "sep", "oct", "nov", "dec"];
+
 function parseDate(value?: string): Date | null {
   if (!value) return null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (iso) return new Date(Date.UTC(+iso[1]!, +iso[2]! - 1, +iso[3]!));
   const fr = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
   if (fr) return new Date(Date.UTC(+fr[3]!, +fr[2]! - 1, +fr[1]!));
+  // "31 Déc 2026" / "31 Décembre 2026": what the contract form used to save.
+  const text = /^(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})$/.exec(value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  const month = text ? MONTHS.findIndex((m) => text[2]!.startsWith(m)) : -1;
+  if (text && month >= 0) return new Date(Date.UTC(+text[3]!, month, +text[1]!));
   return null;
 }
 
@@ -53,7 +59,8 @@ const EXPIRING_SOON_DAYS = 60;
 export function contractStatut(fin?: string, now = new Date()): "Actif" | "Expire bientôt" | "Expiré" {
   const end = parseDate(fin);
   if (!end) return "Actif";
-  const days = (end.getTime() - now.getTime()) / 86_400_000;
+  // Whole days left; 0 on the last day, which still counts.
+  const days = Math.floor((end.getTime() - now.getTime()) / 86_400_000) + 1;
   if (days < 0) return "Expiré";
   if (days <= EXPIRING_SOON_DAYS) return "Expire bientôt";
   return "Actif";
@@ -94,6 +101,12 @@ export async function getDocuments(idResidence: string) {
   return { contrats, documentsResidence };
 }
 
+function assertDates(debut?: string, fin?: string) {
+  const start = parseDate(debut);
+  const end = parseDate(fin);
+  if (start && end && end < start) throw new AppError(400, "La date de fin doit être après la date de début");
+}
+
 export async function createDocument(
   idResidence: string,
   input: {
@@ -107,6 +120,7 @@ export async function createDocument(
     categorie?: string;
   },
 ) {
+  assertDates(input.debut, input.fin);
   const doc = await DocumentSyndic.create({
     idResidence,
     typeDoc: input.typeDoc,
@@ -145,6 +159,7 @@ export async function updateDocument(
   if (input.prestataire !== undefined) doc.prestataire = input.prestataire;
   if (input.debut !== undefined) doc.debut = input.debut;
   if (input.fin !== undefined) doc.fin = input.fin;
+  if (input.debut !== undefined || input.fin !== undefined) assertDates(doc.debut, doc.fin);
   if (input.montantAnnuel !== undefined) doc.montantAnnuel = input.montantAnnuel;
   if (input.categorie !== undefined) doc.categorie = input.categorie;
   await doc.save();

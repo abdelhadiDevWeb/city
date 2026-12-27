@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState as DeviceState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { AppNotification, Author, ChatMessage, NotificationKind, Paiement, Post, Resident } from '@/data/types';
@@ -8,6 +9,7 @@ import {
   changePassword as apiChangePassword,
   clearSession,
   getAccessToken,
+  refreshSession,
   login as apiLogin,
   logout as apiLogout,
   resumeSession,
@@ -16,6 +18,8 @@ import {
   type ServerAccount,
 } from '@/services/api';
 import { registerForPushNotificationsAsync, removePushTokenFromBackend, syncPushTokenWithBackend } from '@/services/notifications';
+import { isArabic, t } from '@/i18n';
+import { formatDZD } from '@/utils/format';
 import { getAppSocket, getSocketUrl, loadSavedServerUrl, setSocketToken } from '@/utils/socket';
 
 type ProfileUpdate = { email: string; telephone: string };
@@ -31,13 +35,15 @@ export type Incident = {
   statut: 'Nouveau' | 'En cours' | 'Résolu' | 'Planifié';
   signaleLe: string;
   clotureLe: string | null;
+  photoUrl?: string | null;
   createdAt: string;
 };
 
-export type NewIncident = { titre: string; description?: string; lieu?: string; priorite?: Incident['priorite']; partiesCommunes?: boolean };
+export type NewIncident = { titre: string; description?: string; lieu?: string; priorite?: Incident['priorite']; partiesCommunes?: boolean; photoUri?: string };
 
-// 'loading' while the saved session is being restored at launch.
-type AuthStatus = 'loading' | 'signedOut' | 'mustChangePassword' | 'signedIn';
+// 'loading' while the saved session is being restored at launch, 'unreachable' when the server
+// did not answer (retried automatically; the resident stays signed in).
+type AuthStatus = 'loading' | 'unreachable' | 'signedOut' | 'mustChangePassword' | 'signedIn';
 
 type AppState = {
   authStatus: AuthStatus;
@@ -50,6 +56,8 @@ type AppState = {
   contacts: Author[];
   incidents: Incident[];
   notifications: AppNotification[];
+  // The syndic shares the accounts of the residence.
+  comptesVisibles: boolean;
   unreadCount: number;
   activeBanner: AppNotification | null;
   // True while a full refresh (pull-to-refresh) is running.
@@ -113,6 +121,7 @@ function toResident(acc: ServerAccount): Resident {
 
 type ServerCharge = {
   id: string;
+  periode: string | null;
   libelle: string;
   montant: number;
   statut: 'paye' | 'impaye';
@@ -120,7 +129,10 @@ type ServerCharge = {
   modePaiement: string | null;
   reference: string | null;
   createdAt: string;
+  rappelLe?: string | null;
 };
+
+type ServerCharges = { totalDu: number; totalPaye: number; charges: ServerCharge[] };
 
 function toPaiement(c: ServerCharge): Paiement {
   return {
@@ -129,20 +141,61 @@ function toPaiement(c: ServerCharge): Paiement {
     categorie: 'charges',
     montant: c.montant,
     date: c.datePaiement ?? c.createdAt,
-    methode: c.modePaiement ?? (c.statut === 'paye' ? 'Espèces' : '—'),
+    mois: c.periode ?? c.createdAt.slice(0, 7),
+    methode: c.modePaiement ?? '—',
     reference: c.reference ?? '—',
     statut: c.statut === 'paye' ? 'paye' : 'en_attente',
+    rappelLe: c.rappelLe,
   };
+}
+
+// Notices about the resident's money, rebuilt from their charges: they survive a restart and include
+// what happened while the app was closed. Same ids as the server's live notices (chargeNotices.service).
+function chargeNotices(paiements: Paiement[], since: number): AppNotification[] {
+  const notices = new Map<string, AppNotification & { total: number; libelles: string[] }>();
+  for (const p of paiements) {
+    const at = new Date(p.date).getTime();
+    if (at < since) continue;
+    const paid = p.statut === 'paye';
+    // Several months settled at once are one payment.
+    const id = paid ? `paid-${p.reference}-${at}` : `due-${p.id}`;
+    const n = notices.get(id) ?? { id, kind: 'paiement' as const, titre: paid ? t('Paiement enregistré') : t(p.libelle), detail: '', createdAt: p.date, lu: false, total: 0, libelles: [] };
+    n.total += p.montant;
+    n.libelles.unshift(t(p.libelle));
+    n.detail = paid ? t('{0} reçus : {1}', formatDZD(n.total), n.libelles.join(', ')) : t('{0} à payer.', formatDZD(n.total));
+    notices.set(id, n);
+  }
+  // One reminder covers every bill that was late that day, and disappears once all is paid.
+  const impayes = paiements.filter((p) => p.statut === 'en_attente');
+  const totalDu = formatDZD(impayes.reduce((sum, p) => sum + p.montant, 0));
+  const rappels = [...new Set(impayes.flatMap((p) => (p.rappelLe ? [p.rappelLe] : [])))]
+    .filter((le) => new Date(le).getTime() >= since)
+    .map((le) => ({
+      id: `rappel-${new Date(le).getTime()}`,
+      kind: 'paiement' as const,
+      titre: t('Rappel : charges à payer'),
+      detail: t('Il reste {0} à payer. Si vous venez de payer, ignorez ce message.', totalDu),
+      createdAt: le,
+      lu: false,
+    }));
+  const autres = [...notices.values()].map(({ id, kind, titre, detail, createdAt, lu }) => ({ id, kind, titre, detail, createdAt, lu }));
+  return [...rappels, ...autres];
 }
 
 type ServerAnnonce = { id: string; titre: string; contenu?: string; detail?: string; date?: string; createdAt?: string; epinglee?: boolean };
 
-const SYNDIC: Author = { id: 'syndic', prenom: 'Syndic', nom: 'de la résidence', role: 'syndic', logement: 'Administration' };
+const syndic = (): Author => ({
+  id: 'syndic',
+  prenom: isArabic() ? 'مسيّر' : 'Syndic',
+  nom: isArabic() ? 'الإقامة' : 'de la résidence',
+  role: 'syndic',
+  logement: 'Administration',
+});
 
 function annonceToPost(a: ServerAnnonce): Post {
   return {
     id: `ann-${a.id}`,
-    author: SYNDIC,
+    author: syndic(),
     kind: 'annonce',
     text: `${a.titre}\n\n${a.contenu ?? a.detail ?? ''}`.trim(),
     createdAt: a.createdAt ?? new Date().toISOString(),
@@ -153,7 +206,7 @@ function annonceToPost(a: ServerAnnonce): Post {
 }
 
 function describe(err: unknown): string {
-  return err instanceof Error ? err.message : 'Une erreur est survenue.';
+  return t(err instanceof Error ? err.message : 'Une erreur est survenue.');
 }
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
@@ -168,7 +221,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [paiements, setPaiements] = useState<Paiement[]>([]);
   const [dues, setDues] = useState<Dues>({ totalDu: 0, totalPaye: 0 });
+  const [comptesVisibles, setComptesVisibles] = useState(false);
   const [activeBanner, setActiveBanner] = useState<AppNotification | null>(null);
+  const [noticesSince] = useState(() => Date.now() - 30 * 86_400_000);
   const [refreshing, setRefreshing] = useState(false);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -195,36 +250,41 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setIncidents([]);
     setNotifications([]);
     setPaiements([]);
+    setComptesVisibles(false);
     setDues({ totalDu: 0, totalPaye: 0 });
   }, []);
 
   // ---- Data loading -------------------------------------------------------------------
 
+  const applyCharges = useCallback((c: ServerCharges) => {
+    setPaiements(c.charges.map(toPaiement));
+    setDues({ totalDu: c.totalDu, totalPaye: c.totalPaye });
+  }, []);
+
   const loadAll = useCallback(async () => {
     const results = await Promise.allSettled([
       api<{ annonces: ServerAnnonce[]; alertes: ServerAnnonce[] }>('/annonces'),
       api<{ posts: Post[] }>('/posts'),
-      api<{ totalDu: number; totalPaye: number; charges: ServerCharge[] }>('/me/charges'),
+      api<ServerCharges>('/me/charges'),
       api<{ incidents: Incident[] }>('/me/incidents'),
       api<{ contacts: Author[] }>('/chat/contacts'),
       api<{ messages: ChatMessage[] }>('/chat/messages?channel=batiment'),
+      api<{ visible: boolean }>('/me/comptes'),
     ]);
-    const [annonces, feed, charges, mine, people, chat] = results;
+    const [annonces, feed, charges, mine, people, chat, comptes] = results;
 
     if (annonces.status === 'fulfilled') {
       const { annonces: list, alertes } = annonces.value;
-      setAnnoncePosts(list.map(annonceToPost));
+      setAnnoncePosts([...list, ...alertes].map(annonceToPost));
       setNotifications([
         ...alertes.map((a) => ({ id: `alert-${a.id}`, kind: 'alerte' as const, titre: a.titre, detail: a.detail ?? a.contenu ?? '', createdAt: a.createdAt ?? new Date().toISOString(), lu: false })),
         ...list.map((a) => ({ id: `notif-${a.id}`, kind: 'annonce' as const, titre: a.titre, detail: a.contenu ?? '', createdAt: a.createdAt ?? new Date().toISOString(), lu: false })),
       ].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
     }
     if (feed.status === 'fulfilled') setPosts(feed.value.posts);
-    if (charges.status === 'fulfilled') {
-      setPaiements(charges.value.charges.map(toPaiement));
-      setDues({ totalDu: charges.value.totalDu, totalPaye: charges.value.totalPaye });
-    }
+    if (charges.status === 'fulfilled') applyCharges(charges.value);
     if (mine.status === 'fulfilled') setIncidents(mine.value.incidents);
+    if (comptes.status === 'fulfilled') setComptesVisibles(comptes.value.visible);
     if (people.status === 'fulfilled') setContacts(people.value.contacts);
     if (chat.status === 'fulfilled') {
       setMessages((prev) => {
@@ -235,7 +295,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     setOfflineMessage(failure && failure.reason instanceof ApiError && failure.reason.status === 0 ? failure.reason.message : null);
-  }, []);
+  }, [applyCharges]);
 
   const connectRealtime = useCallback(() => {
     const token = getAccessToken();
@@ -272,6 +332,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // Launch: restore the saved server URL, the read markers and the saved session.
   useEffect(() => {
     let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     setSessionListeners({
       onLost: () => {
         resetData();
@@ -288,13 +349,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       } catch {
         // No read markers yet.
       }
-      const account = await resumeSession().catch(() => null);
-      if (!active) return;
-      if (account) await enter(account);
-      else setAuthStatus('signedOut');
+      const restore = async () => {
+        try {
+          const account = await resumeSession();
+          if (!active) return;
+          if (account) await enter(account);
+          else setAuthStatus('signedOut');
+        } catch {
+          if (!active) return;
+          setAuthStatus('unreachable');
+          retry = setTimeout(() => void restore(), 4000);
+        }
+      };
+      await restore();
     })();
     return () => {
       active = false;
+      clearTimeout(retry);
     };
   }, [enter, resetData]);
 
@@ -304,18 +375,30 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const socket = getAppSocket();
 
     const onNotification = (data: { id?: string; titre: string; detail?: string; contenu?: string; isAlerte?: boolean; kind?: NotificationKind }) => {
-      const id = data.id ? `rt-${data.id}-${Date.now()}` : newId('notif');
+      const kind = data.kind || (data.isAlerte ? 'alerte' : 'annonce');
+      // Same id as after a reload, so a notification read now stays read later.
+      const prefix = kind === 'alerte' ? 'alert' : kind === 'annonce' ? 'notif' : 'rt';
+      const id = data.id && kind === 'paiement' ? data.id : data.id ? `${prefix}-${data.id}${prefix === 'rt' ? `-${Date.now()}` : ''}` : newId('notif');
       const notif: AppNotification = {
         id,
-        kind: data.kind || (data.isAlerte ? 'alerte' : 'annonce'),
-        titre: data.titre,
-        detail: data.detail || data.contenu || '',
+        kind,
+        // Announcements are the syndic's own words; the rest is written by the server.
+        titre: kind === 'paiement' || kind === 'maintenance' ? t(data.titre) : data.titre,
+        detail: kind === 'paiement' || kind === 'maintenance' ? t(data.detail ?? '') : data.detail || data.contenu || '',
         lu: false,
         createdAt: new Date().toISOString(),
       };
-      setNotifications((prev) => [notif, ...prev]);
+      // A payment or a new charge: the amounts follow, and the notice is rebuilt from them.
+      if (kind === 'paiement') api<ServerCharges>('/me/charges').then(applyCharges).catch(() => {});
+      else setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== id)]);
+      // Sent again by the syndic: unread again.
+      setReadIds((prev) => (prev.has(id) ? new Set([...prev].filter((r) => r !== id)) : prev));
       if (notif.kind === 'annonce' || notif.kind === 'alerte') {
         setAnnoncePosts((prev) => [annonceToPost({ id: data.id ?? id, titre: data.titre, contenu: notif.detail, createdAt: notif.createdAt }), ...prev.filter((p) => p.id !== `ann-${data.id}`)]);
+      }
+      // One of my reports changed status: the list follows without reopening the screen.
+      if (notif.kind === 'maintenance') {
+        api<{ incidents: Incident[] }>('/me/incidents').then((r) => setIncidents(r.incidents)).catch(() => {});
       }
       setActiveBanner(notif);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
@@ -336,7 +419,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setPosts((prev) => (prev.some((p) => p.id === post.id) ? prev : [post, ...prev]));
     };
     const onPostDeleted = ({ id }: { id: string }) => setPosts((prev) => prev.filter((p) => p.id !== id));
-    const onPostUpdated = (u: { id: string; likes?: number }) => {
+    const onPostUpdated = (u: { id: string; likes?: number; comments?: number }) => {
+      if (u.comments !== undefined) {
+        api<{ posts: Post[] }>('/posts').then((r) => setPosts(r.posts)).catch(() => {});
+      }
       if (u.likes === undefined) return;
       setPosts((prev) => prev.map((p) => (p.id === u.id ? { ...p, likes: u.likes! } : p)));
     };
@@ -354,7 +440,37 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       socket.off('post_updated', onPostUpdated);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
     };
-  }, []);
+  }, [applyCharges]);
+
+  // Back after a cut (server restart, tunnel, phone asleep): live messages sent meanwhile were
+  // missed, so everything is loaded again.
+  useEffect(() => {
+    if (authStatus !== 'signedIn') return;
+    const socket = getAppSocket();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => void loadAll();
+    // Refused because the access token expired: Socket.IO does not retry by itself then.
+    const onRefused = () => {
+      if (socket.active) return;
+      clearTimeout(retry);
+      retry = setTimeout(() => {
+        refreshSession().then((ok) => ok && socket.connect()).catch(() => socket.connect());
+      }, 3000);
+    };
+    socket.io.on('reconnect', reload);
+    socket.on('connect_error', onRefused);
+    const device = DeviceState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      reload();
+      if (!socket.connected) socket.connect();
+    });
+    return () => {
+      clearTimeout(retry);
+      socket.io.off('reconnect', reload);
+      socket.off('connect_error', onRefused);
+      device.remove();
+    };
+  }, [authStatus, loadAll]);
 
   // ---- Read markers (kept on the device) ----------------------------------------------
 
@@ -374,16 +490,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [persistRead],
   );
 
+  const allNotifications = useMemo(
+    () => [...notifications, ...chargeNotices(paiements, noticesSince)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [notifications, paiements, noticesSince],
+  );
+
   const markAllRead = useCallback(() => {
     setReadIds((prev) => {
       const next = new Set(prev);
-      notifications.forEach((n) => next.add(n.id));
+      allNotifications.forEach((n) => next.add(n.id));
       persistRead(next);
       return next;
     });
-  }, [notifications, persistRead]);
+  }, [allNotifications, persistRead]);
 
-  const notificationsWithRead = useMemo(() => notifications.map((n) => ({ ...n, lu: readIds.has(n.id) })), [notifications, readIds]);
+  const notificationsWithRead = useMemo(() => allNotifications.map((n) => ({ ...n, lu: readIds.has(n.id) })), [allNotifications, readIds]);
 
   // Syndic announcements first (pinned order from the server), then the residents' feed, newest first.
   const feed = useMemo(
@@ -398,6 +519,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     signedIn: authStatus === 'signedIn',
     resident,
     dues,
+    comptesVisibles,
     paiements,
     posts: feed,
     messages,
@@ -495,7 +617,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         .timeout(10000)
         .emit('send_message', { channelId: channel, recipientId, text, clientId }, (err: Error | null, res?: { ok: boolean; message?: string }) => {
           if (err || !res?.ok) {
-            setMessages((list) => list.map((m) => (m.id === clientId ? { ...m, pending: false, failed: res?.message ?? 'Non envoyé' } : m)));
+            setMessages((list) => list.map((m) => (m.id === clientId ? { ...m, pending: false, failed: res?.message ?? t('Non envoyé') } : m)));
           }
         });
     },
@@ -509,8 +631,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       });
     },
 
-    async reportIncident(input) {
-      const { incident } = await api<{ incident: Incident }>('/me/incidents', { method: 'POST', body: input });
+    async reportIncident({ photoUri, ...input }) {
+      const photoUrl = photoUri ? await uploadPostImage(photoUri) : undefined;
+      const { incident } = await api<{ incident: Incident }>('/me/incidents', { method: 'POST', body: { ...input, photoUrl } });
       setIncidents((prev) => [incident, ...prev]);
     },
 

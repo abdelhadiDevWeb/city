@@ -4,12 +4,16 @@ import * as maintenance from "../controllers/maintenance.controller";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
 import { validate } from "../middleware/validate";
+import { IMAGE_PATH } from "../services/postImages.service";
 import { money, objectId, optionalText, paramsOnly, withBody, withId } from "./schemas";
 
 const PRIORITES = ["Haute", "Moyenne", "Basse"];
 const STATUTS = ["Nouveau", "En cours", "Résolu", "Planifié"];
 // Photos are links (http/https); embedded images would not fit the request size limit anyway.
-const photoUrl = Joi.string().trim().uri({ scheme: ["http", "https"] }).max(2048).allow("");
+// A link, or the photo a resident attached to their report (kept as is when staff edit it).
+const photoUrl = Joi.alternatives()
+  .try(Joi.string().pattern(IMAGE_PATH), Joi.string().trim().uri({ scheme: ["http", "https"] }).max(2048))
+  .allow("");
 
 const fields = {
   titre: Joi.string().trim().min(1).max(200),

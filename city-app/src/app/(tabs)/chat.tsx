@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
-import { Pill } from '@/components/ui';
-import { Brand, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { IconButton, Pill } from '@/components/ui';
+import { Brand, Control, FontSize, Ink, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import type { Author, ChatMessage } from '@/data/types';
+import { t } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { dayLabel, formatTime, fullName, timeAgo } from '@/utils/format';
 
@@ -49,19 +51,19 @@ function Bubble({ row }: { row: Extract<Row, { type: 'message' }> }) {
         {!mine && first && (
           <View style={styles.authorRow}>
             <Text style={[styles.author, { color: isSyndic ? theme.brandText : theme.textSecondary }]}>{fullName(message.author)}</Text>
-            {isSyndic && <Pill label="Syndic" tone="brand" />}
+            {isSyndic && <Pill label={t('Syndic')} tone="brand" />}
           </View>
         )}
         <View
           style={[
             styles.bubble,
             mine
-              ? { backgroundColor: Brand, borderBottomRightRadius: last ? 6 : 18, borderTopRightRadius: first ? 18 : 6 }
-              : { backgroundColor: theme.card, borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth, borderBottomLeftRadius: last ? 6 : 18, borderTopLeftRadius: first ? 18 : 6 },
+              ? { backgroundColor: Brand, borderBottomEndRadius: last ? 6 : 18, borderTopEndRadius: first ? 18 : 6 }
+              : { backgroundColor: theme.card, borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth, borderBottomStartRadius: last ? 6 : 18, borderTopStartRadius: first ? 18 : 6 },
           ]}>
-          <Text style={[styles.bubbleText, { color: mine ? '#FFFFFF' : theme.text }]}>{message.text}</Text>
-          <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.75)' : theme.textMuted }]}>
-            {message.failed ? `Non envoyé · ${message.failed}` : message.pending ? 'Envoi…' : formatTime(message.createdAt)}
+          <Text reading style={[styles.bubbleText, { color: mine ? Ink : theme.text }]}>{message.text}</Text>
+          <Text style={[styles.time, { color: mine ? Ink : theme.textMuted }]}>
+            {message.failed ? t('Non envoyé · {0}', t(message.failed)) : message.pending ? t('Envoi…') : formatTime(message.createdAt)}
           </Text>
         </View>
       </View>
@@ -154,24 +156,17 @@ export default function ChatScreen() {
         <View style={styles.headerInner}>
           {mode === 'individuel' && activeContact ? (
             <View style={styles.directHeaderRow}>
-              <Pressable
-                accessibilityLabel="Retour aux conversations"
-                onPress={() => setActiveContact(null)}
-                style={styles.backButton}
-                hitSlop={8}
-              >
-                <Icon name="chevronRight" size={20} color={theme.text} style={{ transform: [{ rotate: '180deg' }] }} />
-              </Pressable>
+              <IconButton icon="chevronLeft" size={24} color={theme.text} label={t('Retour aux conversations')} onPress={() => setActiveContact(null)} style={styles.backButton} />
               <Avatar person={activeContact} size={38} />
               <View style={styles.headerText}>
                 <View style={styles.directNameRow}>
                   <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
                     {fullName(activeContact)}
                   </Text>
-                  {activeContact.role === 'syndic' && <Pill label="Syndic" tone="brand" />}
+                  {activeContact.role === 'syndic' && <Pill label={t('Syndic')} tone="brand" />}
                 </View>
                 <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
-                  {activeContact.logement || 'Résident'} · En ligne
+                  {t(activeContact.logement || 'Résident')}
                 </Text>
               </View>
             </View>
@@ -182,12 +177,12 @@ export default function ChatScreen() {
               </View>
               <View style={styles.headerText}>
                 <Text style={[styles.title, { color: theme.text }]}>
-                  {mode === 'batiment' ? `Groupe ${myBatiment}` : 'Discussions privées'}
+                  {mode === 'batiment' ? t('Groupe {0}', myBatiment) : t('Discussions privées')}
                 </Text>
                 <View style={styles.presence}>
                   <View style={[styles.onlineDot, { backgroundColor: theme.success }]} />
                   <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                    {mode === 'batiment' ? 'Voisins de votre bâtiment · En direct' : 'Échanges directs avec vos voisins'}
+                    {mode === 'batiment' ? t('Voisins de votre bâtiment · En direct') : t('Échanges directs avec vos voisins')}
                   </Text>
                 </View>
               </View>
@@ -195,38 +190,34 @@ export default function ChatScreen() {
           )}
 
           {mode === 'individuel' && !activeContact && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Nouvelle discussion"
-              onPress={() => setShowNewChatModal(true)}
-              style={[styles.newChatBtn, { backgroundColor: theme.brandSoft }]}
-              hitSlop={8}
-            >
-              <Icon name="plus" size={18} color={theme.brand} />
-            </Pressable>
+            <IconButton icon="plus" color={theme.brandText} label={t('Nouvelle discussion')} onPress={() => setShowNewChatModal(true)} style={{ backgroundColor: theme.brandSoft }} />
           )}
         </View>
 
-        {/* Mode Selector Tabs: Mon Bâtiment vs Chats Individuels */}
+        {/* Mode Selector Tabs: Mon Bâtiment vs Chats privés */}
         {!activeContact && (
           <View style={[styles.tabBar, { backgroundColor: theme.backgroundElement }]}>
             <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'batiment' }}
               onPress={() => setMode('batiment')}
               style={[styles.tabItem, mode === 'batiment' && [styles.tabItemActive, { backgroundColor: theme.card, shadowColor: '#000' }]]}
             >
               <Icon name="building" size={16} color={mode === 'batiment' ? theme.brand : theme.textMuted} />
               <Text style={[styles.tabLabel, { color: mode === 'batiment' ? theme.text : theme.textMuted, fontWeight: mode === 'batiment' ? '800' : '600' }]}>
-                Mon Bâtiment
+                {t('Mon Bâtiment')}
               </Text>
             </Pressable>
 
             <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'individuel' }}
               onPress={() => setMode('individuel')}
               style={[styles.tabItem, mode === 'individuel' && [styles.tabItemActive, { backgroundColor: theme.card, shadowColor: '#000' }]]}
             >
               <Icon name="person" size={16} color={mode === 'individuel' ? theme.brand : theme.textMuted} />
               <Text style={[styles.tabLabel, { color: mode === 'individuel' ? theme.text : theme.textMuted, fontWeight: mode === 'individuel' ? '800' : '600' }]}>
-                Chats Individuels
+                {t('Chats privés')}
               </Text>
             </Pressable>
           </View>
@@ -236,13 +227,11 @@ export default function ChatScreen() {
         {mode === 'batiment' && showRules && (
           <View style={[styles.pinned, { backgroundColor: theme.backgroundElement }]}>
             <Icon name="megaphone" size={16} color={theme.brand} />
-            <Text style={[styles.pinnedText, { color: theme.textSecondary }]} numberOfLines={2}>
-              <Text style={{ fontWeight: '800', color: theme.text }}>Groupe Bâtiment · </Text>
-              Échanges réservés aux résidents du {myBatiment}. Restez courtois 🙏
+            <Text reading style={[styles.pinnedText, { color: theme.textSecondary }]}>
+              <Text reading style={{ fontWeight: '800', color: theme.text }}>{t('Groupe Bâtiment')} · </Text>
+              {t('Échanges réservés aux résidents du {0}. Restez courtois 🙏', myBatiment)}
             </Text>
-            <Pressable accessibilityLabel="Masquer le message épinglé" onPress={() => setShowRules(false)} hitSlop={10}>
-              <Icon name="close" size={16} color={theme.textMuted} />
-            </Pressable>
+            <IconButton icon="close" size={18} label={t('Masquer le message épinglé')} onPress={() => setShowRules(false)} style={styles.pinnedClose} />
           </View>
         )}
       </View>
@@ -251,8 +240,8 @@ export default function ChatScreen() {
       {mode === 'individuel' && !activeContact ? (
         <ScrollView contentContainerStyle={styles.directoryList}>
           <View style={styles.directoryHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>Vos voisins & contacts</Text>
-            <Text style={[styles.sectionCount, { color: theme.textMuted }]}>{neighbors.length} contacts</Text>
+            <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>{t('Vos voisins & contacts')}</Text>
+            <Text style={[styles.sectionCount, { color: theme.textMuted }]}>{t(neighbors.length > 1 ? '{0} contacts' : '{0} contact', neighbors.length)}</Text>
           </View>
 
           {neighborPreviews.map(({ neighbor, lastMessage }) => (
@@ -271,7 +260,7 @@ export default function ChatScreen() {
                   <Text style={[styles.contactName, { color: theme.text }]} numberOfLines={1}>
                     {fullName(neighbor)}
                   </Text>
-                  {neighbor.role === 'syndic' && <Pill label="Syndic" tone="brand" />}
+                  {neighbor.role === 'syndic' && <Pill label={t('Syndic')} tone="brand" />}
                   {lastMessage && (
                     <Text style={[styles.contactTime, { color: theme.textMuted }]}>
                       {timeAgo(lastMessage.createdAt)}
@@ -279,10 +268,10 @@ export default function ChatScreen() {
                   )}
                 </View>
                 <Text style={[styles.contactApartment, { color: theme.textSecondary }]} numberOfLines={1}>
-                  {neighbor.logement || 'Résident'}
+                  {t(neighbor.logement || 'Résident')}
                 </Text>
-                <Text style={[styles.contactSnippet, { color: lastMessage ? theme.textSecondary : theme.brand }]} numberOfLines={1}>
-                  {lastMessage ? lastMessage.text : 'Envoyer un premier message 👋'}
+                <Text style={[styles.contactSnippet, { color: lastMessage ? theme.textSecondary : theme.brandText }]} numberOfLines={1}>
+                  {lastMessage ? lastMessage.text : t('Envoyer un premier message 👋')}
                 </Text>
               </View>
               <Icon name="chevronRight" size={16} color={theme.textMuted} />
@@ -306,11 +295,11 @@ export default function ChatScreen() {
             }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucun message pour le moment</Text>
-                <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('Aucun message pour le moment')}</Text>
+                <Text reading style={[styles.emptySub, { color: theme.textSecondary }]}>
                   {mode === 'batiment'
-                    ? `Discutez directement avec vos voisins du ${myBatiment}.`
-                    : `Démarrez votre conversation privée avec ${activeContact ? fullName(activeContact) : 'votre voisin'}.`}
+                    ? t('Discutez directement avec vos voisins du {0}.', myBatiment)
+                    : t('Démarrez votre conversation privée avec {0}.', activeContact ? fullName(activeContact) : t('votre voisin'))}
                 </Text>
               </View>
             }
@@ -322,12 +311,13 @@ export default function ChatScreen() {
           <View style={[styles.composer, { backgroundColor: theme.card, borderColor: theme.border, paddingBottom: keyboardVisible ? 10 : Math.max(insets.bottom, 10) }]}>
             <View style={[styles.inputWrap, { backgroundColor: theme.backgroundElement }]}>
               <TextInput
+                accessibilityLabel={t('Message')}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder={
                   mode === 'batiment'
-                    ? `Message au groupe ${myBatiment}…`
-                    : `Écrire à ${activeContact ? activeContact.prenom : 'votre voisin'}…`
+                    ? t('Message au groupe {0}…', myBatiment)
+                    : t('Écrire à {0}…', activeContact ? activeContact.prenom : t('votre voisin'))
                 }
                 placeholderTextColor={theme.textMuted}
                 multiline
@@ -337,11 +327,11 @@ export default function ChatScreen() {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Envoyer"
+              accessibilityLabel={t('Envoyer')}
               onPress={send}
               disabled={!draft.trim()}
               style={({ pressed }) => [styles.send, { backgroundColor: draft.trim() ? Brand : theme.backgroundSelected, transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-              <Icon name="send" size={18} color={draft.trim() ? '#FFFFFF' : theme.textMuted} />
+              <Icon name="send" size={18} color={draft.trim() ? Ink : theme.textMuted} />
             </Pressable>
           </View>
         </>
@@ -357,15 +347,13 @@ export default function ChatScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={styles.modalHeader}>
-              <View>
-                <Text style={[styles.modalTitle, { color: theme.text }]}>Nouvelle discussion privée</Text>
+              <View style={styles.headerText}>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{t('Nouvelle discussion privée')}</Text>
                 <Text style={[styles.modalSub, { color: theme.textSecondary }]}>
-                  Choisissez un voisin ou le syndic pour échanger en tête-à-tête
+                  {t('Choisissez un voisin ou le syndic pour échanger en tête-à-tête')}
                 </Text>
               </View>
-              <Pressable onPress={() => setShowNewChatModal(false)} style={styles.closeBtn} hitSlop={8}>
-                <Icon name="close" size={20} color={theme.textMuted} />
-              </Pressable>
+              <IconButton icon="close" label={t('Fermer')} onPress={() => setShowNewChatModal(false)} />
             </View>
 
             <ScrollView contentContainerStyle={styles.modalDirectoryList}>
@@ -386,9 +374,9 @@ export default function ChatScreen() {
                   <View style={styles.directoryInfo}>
                     <View style={styles.directNameRow}>
                       <Text style={[styles.directoryName, { color: theme.text }]}>{fullName(n)}</Text>
-                      {n.role === 'syndic' && <Pill label="Syndic" tone="brand" />}
+                      {n.role === 'syndic' && <Pill label={t('Syndic')} tone="brand" />}
                     </View>
-                    <Text style={[styles.directorySub, { color: theme.textSecondary }]}>{n.logement || 'Résident'}</Text>
+                    <Text style={[styles.directorySub, { color: theme.textSecondary }]}>{t(n.logement || 'Résident')}</Text>
                   </View>
                   <Icon name="chat" size={18} color={theme.brand} />
                 </Pressable>
@@ -423,25 +411,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   backButton: {
-    padding: 6,
-    borderRadius: Radius.full,
+    marginStart: -10,
+    marginEnd: -6,
   },
   directNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  newChatBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   groupIcon: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -449,7 +430,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 17,
+    fontSize: FontSize.lg,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
@@ -465,7 +446,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   tabBar: {
@@ -480,7 +461,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
+    minHeight: Control.md,
+    paddingHorizontal: 6,
     borderRadius: Radius.md,
   },
   tabItemActive: {
@@ -490,20 +472,25 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   tabLabel: {
-    fontSize: 12.5,
+    textAlign: 'center',
+    flexShrink: 1,
+    fontSize: FontSize.sm,
   },
   pinned: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingStart: 12,
+    paddingVertical: 4,
     borderRadius: Radius.md,
+  },
+  pinnedClose: {
+    marginStart: -10,
   },
   pinnedText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: FontSize.xs,
+    lineHeight: 18,
   },
   directoryList: {
     padding: Spacing.three,
@@ -520,13 +507,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionTitle: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '800',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   sectionCount: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   contactCard: {
@@ -548,20 +535,20 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   contactName: {
-    fontSize: 14.5,
+    fontSize: FontSize.sm,
     fontWeight: '700',
     flexShrink: 1,
   },
   contactTime: {
-    fontSize: 11,
-    marginLeft: 'auto',
+    fontSize: FontSize.xs,
+    marginStart: 'auto',
   },
   contactApartment: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '500',
   },
   contactSnippet: {
-    fontSize: 12.5,
+    fontSize: FontSize.xs,
     marginTop: 2,
   },
   list: {
@@ -576,7 +563,7 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.three,
   },
   dayText: {
-    fontSize: 11.5,
+    fontSize: FontSize.xs,
     fontWeight: '700',
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -602,10 +589,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginLeft: 4,
+    marginStart: 4,
   },
   author: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '700',
   },
   bubble: {
@@ -615,11 +602,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   bubbleText: {
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: FontSize.md,
+    lineHeight: 24,
   },
   time: {
-    fontSize: 10.5,
+    fontSize: FontSize.xs,
     fontWeight: '600',
     alignSelf: 'flex-end',
     marginTop: 2,
@@ -636,11 +623,11 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 22,
     paddingHorizontal: 16,
-    minHeight: 44,
+    minHeight: Control.md,
     justifyContent: 'center',
   },
   input: {
-    fontSize: 15,
+    fontSize: FontSize.md,
     maxHeight: 120,
     paddingVertical: 10,
   },
@@ -658,14 +645,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: FontSize.md,
     fontWeight: '800',
     textAlign: 'center',
   },
   emptySub: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
     maxWidth: 280,
   },
   modalOverlay: {
@@ -674,8 +661,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.four,
     paddingBottom: Spacing.five,
@@ -689,15 +676,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.three,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: FontSize.lg,
     fontWeight: '800',
   },
   modalSub: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     marginTop: 2,
-  },
-  closeBtn: {
-    padding: 6,
   },
   modalDirectoryList: {
     gap: 8,
@@ -715,10 +699,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   directoryName: {
-    fontSize: 14.5,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   directorySub: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
   },
 });

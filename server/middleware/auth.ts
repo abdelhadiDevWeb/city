@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { SuperAdmin } from "../models/SuperAdmin";
 import { verifyAccessToken, type JwtUser } from "../services/token.service";
 
 declare global {
@@ -45,9 +46,17 @@ function pathOf(url: string): string {
 }
 
 export function requireRole(...allowed: string[]): RequestHandler {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const roles = req.user?.roles ?? [];
     if (!allowed.some((role) => roles.includes(role))) return res.status(403).json({ ok: false, message: "Forbidden" });
+    // Admins are rechecked by loadActiveAdmin; a deleted Super Admin's token must stop working too.
+    if (roles.includes("super_admin")) {
+      try {
+        if (!(await SuperAdmin.exists({ _id: req.user!.sub }))) return res.status(401).json({ ok: false, message: "Invalid token" });
+      } catch (err) {
+        return next(err);
+      }
+    }
     return next();
   };
 }

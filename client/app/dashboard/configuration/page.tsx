@@ -1,6 +1,6 @@
 "use client";
 
-import { CreditCard, Pencil, Plus, Receipt, SlidersHorizontal, Wrench } from "lucide-react";
+import { CalendarClock, CreditCard, Pencil, Plus, Receipt, SlidersHorizontal, Wrench } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   addChargeType,
@@ -43,9 +43,10 @@ import {
 } from "../ui";
 import { SkeletonGenericPage } from "../skeletons";
 import { useI18n } from "@/lib/i18n";
+import { Automatisation } from "./Automatisation";
 import { ReadOnlyNotice, useCanManageResidence } from "../permissions";
 
-type TabId = "charges" | "incidents" | "paiements";
+type TabId = "charges" | "automatique" | "incidents" | "paiements";
 
 function StatusPill({ actif }: { actif: boolean }) {
   const { tText } = useI18n();
@@ -100,6 +101,7 @@ export default function ConfigurationPage() {
 
   const tabs: TabItem<TabId>[] = [
     { id: "charges", label: "Types de charges", icon: Receipt, count: typesCharges.length },
+    { id: "automatique", label: "Automatique", icon: CalendarClock },
     { id: "incidents", label: "Types d'incidents", icon: Wrench, count: typesIncidents.length },
     { id: "paiements", label: "Modes de paiement", icon: CreditCard, count: modesPaiement.length },
   ];
@@ -137,7 +139,7 @@ export default function ConfigurationPage() {
   const chargeColumns: Column<TypeCharge>[] = [
     { header: "Type de charge", cell: (c) => <span className="font-semibold text-ink">{c.nom}</span> },
     { header: "Montant mensuel", cell: (c) => <Mono strong>{formatDZD(c.montantMensuel)}</Mono> },
-    { header: "Appliqué à", cell: (c) => c.appliqueA },
+    { header: "Appliqué à", cell: (c) => tText(c.appliqueA) },
     { header: "Statut", cell: (c) => <StatusPill actif={c.actif} /> },
     {
       header: "Action",
@@ -149,7 +151,7 @@ export default function ConfigurationPage() {
             onClick={() => void handleToggleCharge(c)}
             className={button("secondary", "sm")}
           >
-            {c.actif ? "Désactiver" : "Activer"}
+            {tText(c.actif ? "Désactiver" : "Activer")}
           </button>
           <ActionGroup
             onEdit={() => setEditingCharge(c)}
@@ -162,8 +164,8 @@ export default function ConfigurationPage() {
 
   const incidentColumns: Column<TypeIncident>[] = [
     { header: "Type d'incident", cell: (i) => <span className="font-semibold text-ink">{i.nom}</span> },
-    { header: "Délai d'intervention", cell: (i) => <Pill tone="brand">{i.delaiIntervention}</Pill> },
-    { header: "Prestataire par défaut", cell: (i) => i.prestataire },
+    { header: "Délai d'intervention", cell: (i) => <Pill tone="brand">{tText(i.delaiIntervention)}</Pill> },
+    { header: "Prestataire par défaut", cell: (i) => tText(i.prestataire) },
     { header: "Statut", cell: (i) => <StatusPill actif={i.actif} /> },
     {
       header: "Action",
@@ -175,7 +177,7 @@ export default function ConfigurationPage() {
             onClick={() => void handleToggleIncident(i)}
             className={button("secondary", "sm")}
           >
-            {i.actif ? "Désactiver" : "Activer"}
+            {tText(i.actif ? "Désactiver" : "Activer")}
           </button>
           <ActionGroup
             onEdit={() => setEditingIncident(i)}
@@ -188,7 +190,7 @@ export default function ConfigurationPage() {
 
   const paiementColumns: Column<ModePaiement>[] = [
     { header: "Mode de paiement", cell: (m) => <span className="font-semibold text-ink">{m.nom}</span> },
-    { header: "Frais", cell: (m) => m.frais },
+    { header: "Frais", cell: (m) => tText(m.frais) },
     { header: "Statut", cell: (m) => <StatusPill actif={m.actif} /> },
     {
       header: "Action",
@@ -253,6 +255,17 @@ export default function ConfigurationPage() {
           <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "charges" && <DataTable columns={chargeColumns} rows={typesCharges} rowKey={(c) => c.id} empty={tText("Aucun type de charge configuré.")} />}
+          {tab === "automatique" && data?.automatisation && (
+            <Automatisation
+              initial={data.automatisation}
+              canManage={canManage}
+              sansCharge={!typesCharges.some((c) => c.actif && c.montantMensuel > 0)}
+              onSaved={() => {
+                setVersion((v) => v + 1);
+                notify("Réglages enregistrés.");
+              }}
+            />
+          )}
           {tab === "incidents" && <DataTable columns={incidentColumns} rows={typesIncidents} rowKey={(i) => i.id} empty={tText("Aucun type d'incident configuré.")} />}
           {tab === "paiements" && <DataTable columns={paiementColumns} rows={modesPaiement} rowKey={(m) => m.id} empty={tText("Aucun moyen de paiement configuré.")} />}
         </>
@@ -386,7 +399,7 @@ function NouveauTypeChargeModal({
     <Modal title="Nouveau type de charge" description="Définir une charge de copropriété récurrente" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Nom de la charge" name="nom" required placeholder="Ex: Charges générales de copropriété" autoFocus />
-        <Field label="Montant mensuel (DZD)" name="montantMensuel" type="number" required placeholder="Ex: 3500" min={0} />
+        <Field label="Montant mensuel (DZD)" name="montantMensuel" type="number" step={0.01} required placeholder="Ex: 3500" min={0} />
         <Field label="Appliqué à" name="appliqueA" required defaultValue="Tous les logements" />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Ajouter la charge" onCancel={onClose} />
@@ -421,7 +434,7 @@ function EditTypeChargeModal({
     <Modal title="Modifier le type de charge" description="Mettre à jour le barème de la charge" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Nom de la charge" value={nom} onChange={(e) => setNom(e.target.value)} required autoFocus />
-        <Field label="Montant mensuel (DZD)" type="number" value={montantMensuel} onChange={(e) => setMontantMensuel(Number(e.target.value))} required min={0} />
+        <Field label="Montant mensuel (DZD)" type="number" step={0.01} value={montantMensuel} onChange={(e) => setMontantMensuel(Number(e.target.value))} required min={0} />
         <Field label="Appliqué à" value={appliqueA} onChange={(e) => setAppliqueA(e.target.value)} required />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer les modifications" onCancel={onClose} />

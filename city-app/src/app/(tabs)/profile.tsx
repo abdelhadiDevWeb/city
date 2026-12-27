@@ -1,12 +1,15 @@
 import { router, type Href } from 'expo-router';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { Avatar } from '@/components/avatar';
 import { Icon, type IconName } from '@/components/icon';
+import { LanguageSwitch } from '@/components/language-switch';
 import { Button, Card, Pill, SectionTitle } from '@/components/ui';
-import { Brand, Ink, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { Brand, Control, FontSize, Ink, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
+import { ltr, t } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatDZD, fullName } from '@/utils/format';
 
@@ -17,11 +20,11 @@ function InfoRow({ icon, label, value, last }: { icon: IconName; label: string; 
   return (
     <View style={[styles.infoRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
       <View style={[styles.infoIcon, { backgroundColor: theme.backgroundElement }]}>
-        <Icon name={icon} size={17} color={theme.textSecondary} />
+        <Icon name={icon} size={18} color={theme.textSecondary} />
       </View>
       <View style={styles.flex}>
         <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>{label}</Text>
-        <Text style={[styles.infoValue, { color: theme.text }]}>{value}</Text>
+        <Text reading style={[styles.infoValue, { color: theme.text }]}>{value}</Text>
       </View>
     </View>
   );
@@ -31,10 +34,11 @@ function LinkRow({ icon, label, href, badge, last }: { icon: IconName; label: st
   const theme = useTheme();
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={() => router.navigate(href)}
       style={({ pressed }) => [styles.infoRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }, pressed && { opacity: 0.6 }]}>
       <View style={[styles.infoIcon, { backgroundColor: theme.brandSoft }]}>
-        <Icon name={icon} size={17} color={theme.brand} />
+        <Icon name={icon} size={18} color={theme.brandText} />
       </View>
       <Text style={[styles.linkLabel, { color: theme.text }]}>{label}</Text>
       {!!badge && (
@@ -62,9 +66,9 @@ export default function ProfileScreen() {
       void signOut();
       return;
     }
-    Alert.alert('Se déconnecter', 'Voulez-vous vraiment vous déconnecter ?', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: "Se déconnecter", style: "destructive", onPress: () => void signOut() },
+    Alert.alert(t('Se déconnecter'), t('Voulez-vous vraiment vous déconnecter ?'), [
+      { text: t('Annuler'), style: 'cancel' },
+      { text: t('Se déconnecter'), style: "destructive", onPress: () => void signOut() },
     ]);
   }
 
@@ -86,21 +90,21 @@ export default function ProfileScreen() {
           </View>
           <Text style={[styles.name, { color: theme.text }]}>{fullName(resident)}</Text>
           <Text style={[styles.role, { color: theme.textSecondary }]}>
-            Résident · {resident.logement?.batiment || 'Bâtiment'} · Appt {resident.logement?.appartement || '—'}
+            {t('Résident · {0} · Appt {1}', resident.logement?.batiment || t('Bâtiment'), resident.logement?.appartement || '—')}
           </Text>
           <View style={styles.identityPills}>
-            <Pill label={resident.logement?.residence || 'Ma Résidence'} tone="neutral" icon="location" />
-            {aJour && <Pill label="Charges à jour" tone="success" icon="check" />}
+            <Pill label={resident.logement?.residence || t('Ma Résidence')} tone="neutral" icon="location" />
+            {aJour && <Pill label={t('Charges à jour')} tone="success" icon="check" />}
           </View>
         </View>
 
         <Card style={styles.stats}>
           {[
-            { value: myPosts.length, label: 'Publications' },
-            { value: likesReceived, label: 'J’aime reçus' },
-            { value: commentsWritten, label: 'Commentaires' },
+            { value: myPosts.length, label: t('Publications') },
+            { value: likesReceived, label: t('J’aime reçus') },
+            { value: commentsWritten, label: t('Commentaires') },
           ].map((s, i) => (
-            <View key={s.label} style={[styles.stat, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
+            <View key={s.label} style={[styles.stat, i > 0 && { borderStartWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
               <Text style={[styles.statValue, { color: theme.text }]}>{s.value}</Text>
               <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{s.label}</Text>
             </View>
@@ -108,69 +112,74 @@ export default function ProfileScreen() {
         </Card>
 
         <View>
-          <SectionTitle title="Mes charges" />
-          <Pressable onPress={() => router.push("/payments")} accessibilityRole="button" accessibilityLabel="Voir mes paiements" style={styles.subscription}>
+          <SectionTitle title={t('Mes charges')} />
+          <Pressable onPress={() => router.push("/payments")} accessibilityRole="button" accessibilityLabel={t('Voir mes paiements')} style={styles.subscription}>
             <View style={styles.subscriptionGlow} />
             <View style={styles.subscriptionHead}>
               <View style={styles.crown}>
                 <Icon name="receipt" size={22} color={Ink} />
               </View>
               <View style={styles.flex}>
-                <Text style={styles.planLabel}>{aJour ? "Situation" : "Reste à payer"}</Text>
-                <Text style={styles.planName}>{aJour ? "À jour" : formatDZD(dues.totalDu)}</Text>
+                <Text style={styles.planLabel}>{aJour ? t('Situation') : t('Reste à payer')}</Text>
+                <Text style={styles.planName}>{aJour ? t('À jour') : formatDZD(dues.totalDu)}</Text>
               </View>
               <View style={[styles.statusChip, { backgroundColor: aJour ? "rgba(52,211,153,0.15)" : "rgba(248,113,113,0.15)" }]}>
                 <Icon name={aJour ? "check" : "error"} size={13} color={aJour ? "#34D399" : "#F87171"} />
-                <Text style={[styles.statusText, { color: aJour ? "#34D399" : "#F87171" }]}>{aJour ? "Payé" : "Impayé"}</Text>
+                <Text style={[styles.statusText, { color: aJour ? "#34D399" : "#F87171" }]}>{aJour ? t('Payé') : t('Impayé')}</Text>
               </View>
             </View>
-            <Text style={styles.daysLeft}>Total réglé : {formatDZD(dues.totalPaye)} · Voir le détail</Text>
+            <Text style={styles.daysLeft}>{t('Total réglé : {0} · Voir le détail', formatDZD(dues.totalPaye))}</Text>
           </Pressable>
         </View>
 
         <View>
           <SectionTitle
-            title="Informations du compte"
+            title={t('Informations du compte')}
             action={
-              <Pressable onPress={() => router.push('/edit-profile')} hitSlop={8} style={styles.editLink}>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} style={styles.editLink}>
                 <Icon name="edit" size={14} color={theme.brandText} />
-                <Text style={[styles.editText, { color: theme.brandText }]}>Modifier</Text>
+                <Text style={[styles.editText, { color: theme.brandText }]}>{t('Modifier')}</Text>
               </Pressable>
             }
           />
           <Card style={styles.listCard}>
-            <InfoRow icon="mail" label="Email" value={resident.email || '—'} />
-            <InfoRow icon="phone" label="Téléphone" value={resident.telephone || '—'} />
+            <InfoRow icon="mail" label={t('Email')} value={ltr(resident.email || '—')} />
+            <InfoRow icon="phone" label={t('Téléphone')} value={ltr(resident.telephone || '—')} />
             <InfoRow
               icon="building"
-              label="Résidence"
+              label={t('Résidence')}
               value={
                 resident.logement?.localisation
                   ? `${resident.logement.residence} · ${resident.logement.localisation}`
-                  : (resident.logement?.residence || 'Ma Résidence')
+                  : (resident.logement?.residence || t('Ma Résidence'))
               }
             />
             <InfoRow
               icon="home"
-              label="Logement"
-              value={`${resident.logement?.batiment || "Bâtiment"} · ${(resident.logement?.etage ?? 0) === 0 ? "rez-de-chaussée" : `${resident.logement?.etage}e étage`} · Appt ${resident.logement?.appartement || "—"}`}
+              label={t('Logement')}
+              value={t('{0} · {1} · Appt {2}', resident.logement?.batiment || t('Bâtiment'), resident.logement?.etage ? t('{0}e étage', resident.logement.etage) : t('rez-de-chaussée'), resident.logement?.appartement || '—')}
             />
-            <InfoRow icon="calendar" label="Membre depuis" value={formatDate(resident.createdAt)} last />
+            <InfoRow icon="calendar" label={t('Membre depuis')} value={formatDate(resident.createdAt)} last />
           </Card>
         </View>
 
         <View>
-          <SectionTitle title="Raccourcis" />
+          <SectionTitle title={t('Langue')} />
+          <LanguageSwitch />
+        </View>
+
+        <View>
+          <SectionTitle title={t('Raccourcis')} />
           <Card style={styles.listCard}>
-            <LinkRow icon="person" label="Modifier mes informations" href="/edit-profile" />
-            <LinkRow icon="receipt" label="Historique des paiements" href="/payments" />
-            <LinkRow icon="wrench" label="Mes signalements" href="/signalements" />
-            <LinkRow icon="bell" label="Notifications" href="/notifications" badge={unreadCount} />
-            <LinkRow icon="key" label="Changer mon mot de passe" href="/edit-profile" last />
+            <LinkRow icon="person" label={t('Modifier mes informations')} href="/edit-profile" />
+            <LinkRow icon="receipt" label={t('Historique des paiements')} href="/payments" />
+            <LinkRow icon="wrench" label={t('Mes signalements')} href="/signalements" />
+            <LinkRow icon="bell" label={t('Notifications')} href="/notifications" badge={unreadCount} />
+            <LinkRow icon="key" label={t('Changer mon mot de passe')} href="/edit-profile" last />
           </Card>
         </View>
 
-        <Button label="Se déconnecter" icon="logout" variant="danger" onPress={confirmSignOut} />
+        <Button label={t('Se déconnecter')} icon="logout" variant="danger" onPress={confirmSignOut} />
         <Text style={[styles.version, { color: theme.textMuted }]}>City · v1.0.0</Text>
       </View>
     </ScrollView>
@@ -230,13 +239,13 @@ const styles = StyleSheet.create({
     borderRadius: 60,
   },
   name: {
-    fontSize: 24,
+    fontSize: FontSize.xl,
     fontWeight: '800',
     letterSpacing: -0.5,
     marginTop: 8,
   },
   role: {
-    fontSize: 14,
+    fontSize: FontSize.sm,
     fontWeight: '500',
     marginTop: 2,
   },
@@ -257,11 +266,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: {
-    fontSize: 20,
+    fontSize: FontSize.xl,
     fontWeight: '800',
   },
   statLabel: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
     marginTop: 2,
   },
@@ -289,19 +298,19 @@ const styles = StyleSheet.create({
   crown: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     backgroundColor: Brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   planLabel: {
     color: '#A8A29E',
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   planName: {
     color: '#FFFFFF',
-    fontSize: 20,
+    fontSize: FontSize.xl,
     fontWeight: '800',
   },
   statusChip: {
@@ -313,81 +322,24 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
   },
   statusText: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '800',
-  },
-  price: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginTop: Spacing.three,
-  },
-  priceUnit: {
-    color: '#A8A29E',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  periodRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: Spacing.three,
-  },
-  periodLabel: {
-    color: '#78716C',
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  periodValue: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  track: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#44403C',
-    marginTop: 12,
-    overflow: 'hidden',
-  },
-  trackFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: Brand,
   },
   daysLeft: {
     color: '#FDBA74',
-    fontSize: 12.5,
+    fontSize: FontSize.sm,
     fontWeight: '700',
     marginTop: 8,
-  },
-  perks: {
-    gap: 8,
-    marginTop: Spacing.three,
-    paddingTop: Spacing.three,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: '#44403C',
-  },
-  perk: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  perkText: {
-    color: '#E7E5E4',
-    fontSize: 13.5,
-    fontWeight: '500',
   },
   editLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
+    minHeight: Control.md,
+    paddingStart: Spacing.two,
   },
   editText: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   listCard: {
@@ -397,27 +349,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 13,
+    minHeight: 60,
+    paddingVertical: 10,
   },
   infoIcon: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   infoLabel: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   infoValue: {
-    fontSize: 14.5,
+    fontSize: FontSize.md,
     fontWeight: '600',
     marginTop: 1,
   },
   linkLabel: {
     flex: 1,
-    fontSize: 14.5,
+    fontSize: FontSize.md,
     fontWeight: '600',
   },
   badge: {
@@ -429,13 +382,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
+    color: Ink,
+    fontSize: FontSize.xs,
     fontWeight: '800',
   },
   version: {
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
 });

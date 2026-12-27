@@ -140,6 +140,12 @@ export async function setStatutPaiement(id: string, statutPaiement: boolean): Pr
   invalidateTags(["abonnements", "stats", "dashboard"]);
 }
 
+// For an admin left without a residence (theirs was deleted).
+export async function reassignAdmin(id: string, idResidence: string): Promise<void> {
+  await apiRequest(`/admins/${encodeURIComponent(id)}/reassign`, { method: "POST", body: { idResidence } });
+  invalidateTags(["abonnements", "residences", "stats", "dashboard"]);
+}
+
 export async function listSuperAdmins(): Promise<SuperAdminAccount[]> {
   return (await apiRequest<{ superAdmins: SuperAdminAccount[] }>("/super-admins")).superAdmins;
 }

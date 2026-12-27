@@ -51,7 +51,16 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "City utilise vos photos pour les joindre à une publication ou à un signalement.",
+          "cameraPermission": "City utilise l’appareil photo pour joindre une photo à un signalement.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

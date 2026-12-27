@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
-import { ConfigResidence, type ModePaiementItem, type TypeChargeItem, type TypeIncidentItem } from "../models/ConfigResidence";
+import { ConfigResidence, type ConfigResidenceDocument, type ModePaiementItem, type TypeChargeItem, type TypeIncidentItem } from "../models/ConfigResidence";
 import { AppError } from "../utils/AppError";
+import { dernierePeriodeApres, prochainEnvoi } from "./automatisation.service";
 
 export async function getConfig(idResidence: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
@@ -38,7 +39,32 @@ export async function getConfig(idResidence: string) {
     typesCharges: config?.typesCharges ?? [],
     typesIncidents: config?.typesIncidents ?? [],
     modesPaiement: config?.modesPaiement ?? [],
+    automatisation: config ? automatisationJson(config) : null,
   };
+}
+
+function automatisationJson({ automatisation: a }: ConfigResidenceDocument) {
+  return {
+    chargesAuto: a.chargesAuto,
+    jourCharges: a.jourCharges,
+    rappelAuto: a.rappelAuto,
+    rappelJours: a.rappelJours,
+    comptesVisibles: a.comptesVisibles,
+    prochainEnvoi: prochainEnvoi(a),
+  };
+}
+
+export async function updateAutomatisation(
+  idResidence: string,
+  input: { chargesAuto: boolean; jourCharges: number; rappelAuto: boolean; rappelJours: number; comptesVisibles: boolean },
+) {
+  await getConfig(idResidence);
+  const config = await ConfigResidence.findOne({ idResidence: new mongoose.Types.ObjectId(idResidence) });
+  if (!config) throw new AppError(404, "Configuration introuvable");
+  const dernierePeriodeAuto = dernierePeriodeApres(config.automatisation, input.chargesAuto, input.jourCharges);
+  Object.assign(config.automatisation, input, { dernierePeriodeAuto });
+  await config.save();
+  return automatisationJson(config);
 }
 
 export async function addChargeType(idResidence: string, input: { nom: string; montantMensuel: number; appliqueA: string }) {
@@ -64,12 +90,10 @@ export async function addChargeType(idResidence: string, input: { nom: string; m
 export async function toggleChargeType(idResidence: string, chargeId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) return;
-  const item = config.typesCharges.find((c) => c.id === chargeId);
-  if (item) {
-    item.actif = !item.actif;
-    await config.save();
-  }
+  const item = config?.typesCharges.find((c) => c.id === chargeId);
+  if (!config || !item) throw new AppError(404, "Type de charge introuvable");
+  item.actif = !item.actif;
+  await config.save();
   return item;
 }
 
@@ -94,7 +118,7 @@ export async function updateChargeType(
 export async function deleteChargeType(idResidence: string, chargeId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) throw new AppError(404, "Configuration introuvable");
+  if (!config?.typesCharges.some((c) => c.id === chargeId)) throw new AppError(404, "Type de charge introuvable");
   config.typesCharges = config.typesCharges.filter((c) => c.id !== chargeId);
   await config.save();
   return { ok: true };
@@ -129,12 +153,10 @@ export async function addIncidentType(
 export async function toggleIncidentType(idResidence: string, incidentId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) return;
-  const item = config.typesIncidents.find((i) => i.id === incidentId);
-  if (item) {
-    item.actif = !item.actif;
-    await config.save();
-  }
+  const item = config?.typesIncidents.find((i) => i.id === incidentId);
+  if (!config || !item) throw new AppError(404, "Type d'incident introuvable");
+  item.actif = !item.actif;
+  await config.save();
   return item;
 }
 
@@ -159,7 +181,7 @@ export async function updateIncidentType(
 export async function deleteIncidentType(idResidence: string, incidentId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) throw new AppError(404, "Configuration introuvable");
+  if (!config?.typesIncidents.some((i) => i.id === incidentId)) throw new AppError(404, "Type d'incident introuvable");
   config.typesIncidents = config.typesIncidents.filter((i) => i.id !== incidentId);
   await config.save();
   return { ok: true };
@@ -193,12 +215,10 @@ export async function addPaymentMode(
 export async function togglePaymentMode(idResidence: string, paymentId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) return;
-  const item = config.modesPaiement.find((p) => p.id === paymentId);
-  if (item) {
-    item.actif = !item.actif;
-    await config.save();
-  }
+  const item = config?.modesPaiement.find((p) => p.id === paymentId);
+  if (!config || !item) throw new AppError(404, "Mode de paiement introuvable");
+  item.actif = !item.actif;
+  await config.save();
   return item;
 }
 
@@ -222,7 +242,7 @@ export async function updatePaymentMode(
 export async function deletePaymentMode(idResidence: string, paymentId: string) {
   const resId = new mongoose.Types.ObjectId(idResidence);
   const config = await ConfigResidence.findOne({ idResidence: resId });
-  if (!config) throw new AppError(404, "Configuration introuvable");
+  if (!config?.modesPaiement.some((p) => p.id === paymentId)) throw new AppError(404, "Mode de paiement introuvable");
   config.modesPaiement = config.modesPaiement.filter((p) => p.id !== paymentId);
   await config.save();
   return { ok: true };

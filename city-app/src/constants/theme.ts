@@ -14,20 +14,21 @@ export const Colors = {
     background: '#FAFAF9',
     backgroundElement: '#F5F5F4',
     backgroundSelected: '#E7E5E4',
-    textSecondary: '#78716C',
-    textMuted: '#A8A29E',
+    textSecondary: '#57534E',
+    textMuted: '#6B645F',
     card: '#FFFFFF',
     border: '#E7E5E4',
     brand: '#F97316',
     brandSoft: '#FFF7ED',
     brandText: '#C2410C',
+    onBrand: '#1C1917',
     primary: '#1C1917',
     onPrimary: '#FFFFFF',
-    success: '#059669',
+    success: '#047857',
     successSoft: '#ECFDF5',
-    warning: '#D97706',
+    warning: '#B45309',
     warningSoft: '#FFFBEB',
-    danger: '#DC2626',
+    danger: '#B91C1C',
     dangerSoft: '#FEF2F2',
   },
   dark: {
@@ -36,12 +37,13 @@ export const Colors = {
     backgroundElement: '#1C1917',
     backgroundSelected: '#292524',
     textSecondary: '#A8A29E',
-    textMuted: '#57534E',
+    textMuted: '#9C958F',
     card: '#1C1917',
     border: '#292524',
     brand: '#F97316',
     brandSoft: '#431407',
-    brandText: '#FDBA74',
+    brandText: '#FB923C',
+    onBrand: '#1C1917',
     primary: '#FAFAF9',
     onPrimary: '#1C1917',
     success: '#34D399',
@@ -100,6 +102,31 @@ export const Radius = {
   xl: 28,
   full: 999,
 } as const;
+
+// The only text sizes of the app. 12 is the smallest one that stays easy to read;
+// fields use 16, the size under which an iPhone browser zooms in.
+export const FontSize = {
+  xs: 12,
+  sm: 14,
+  md: 16,
+  lg: 18,
+  xl: 22,
+  xxl: 28,
+  display: 34,
+} as const;
+
+// Heights of what one touches: main buttons and fields, then small buttons, filters and icons.
+// 44 is the smallest target Apple advises; `TouchSlop` brings it to the 48 Android advises.
+export const Control = {
+  lg: 52,
+  md: 44,
+} as const;
+export const TouchSlop = 4;
+
+// The app follows the text size chosen in the phone's settings. What one reads or types (posts,
+// messages, notices, fields) may double; buttons, menus and titles stop where they still fit.
+export const MaxFontScale = 1.3;
+export const MaxReadingScale = 2;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

@@ -2,6 +2,7 @@
 
 import {
   BadgeCheck,
+  Building2,
   CalendarRange,
   CircleDollarSign,
   CreditCard,
@@ -21,6 +22,7 @@ import {
   listAdminsAbonnes,
   listFormules,
   listSousAdminsAbonnes,
+  reassignAdmin,
   setStatutPaiement,
   updateFormule,
   type AdminAbonne,
@@ -28,6 +30,7 @@ import {
   type SousAdminAbonne,
   type Souscription,
 } from "@/lib/platform-api";
+import { deleteAccount, listResidences } from "@/lib/residences-api";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import {
   AccountStatusPill,
@@ -46,6 +49,7 @@ import {
   card,
   describeError,
   downloadCsv,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
@@ -58,6 +62,7 @@ type Etat = "Actif" | "À venir" | "Expiré";
 type ModalState =
   | { kind: "formule" }
   | { kind: "edit_formule"; formule: Formule }
+  | { kind: "residence"; target: { id: string; nom: string } }
   | { kind: "attribuer"; target: { id: string; nom: string; detail?: string; role: "admin" | "sub_admin" } }
   | { kind: "historique"; target: { id: string; nom: string; email: string; souscriptions: Souscription[] } }
   | null;
@@ -99,14 +104,11 @@ export default function AbonnementsPage() {
   const [tab, setTab] = useState<"admins" | "sous_admins" | "formules">("admins");
   const [modal, setModal] = useState<ModalState>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ kind: "formule" | "souscription"; id: string; nom: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: "formule" | "souscription" | "compte"; id: string; nom: string } | null>(null);
+  const [confirmUnpaid, setConfirmUnpaid] = useState<Souscription | null>(null);
   const [adminFilter, setAdminFilter] = useState<"all" | "paye" | "impaye">("all");
   const [sousAdminFilter, setSousAdminFilter] = useState<"all" | "paye" | "impaye">("all");
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-01-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
 
   const refresh = () => setVersion((v) => v + 1);
 
@@ -153,6 +155,22 @@ export default function AbonnementsPage() {
     }
   }
 
+  // Marking as paid is harmless; the other way shuts the account out at once, so it is confirmed.
+  function requestToggle(s: Souscription) {
+    if (s.statutPaiement) setConfirmUnpaid(s);
+    else void togglePaiement(s);
+  }
+
+  function unpaidMessage(s: Souscription): string {
+    const admin = (admins ?? []).find((a) => a.souscriptions.some((x) => x.id === s.id));
+    // Mirrors the server: access holds as long as one paid subscription covers today.
+    const stillPaid = admin?.souscriptions.some((x) => x.id !== s.id && x.statutPaiement && etat(x) === "Actif");
+    if (admin && etat(s) === "Actif" && !stillPaid) {
+      return `« ${fullName(admin)} » et ses sous-admins perdront immédiatement l'accès au tableau de bord, jusqu'au prochain paiement. Les résidents gardent l'application.`;
+    }
+    return "L'abonnement repassera « En attente ». Personne ne perd l'accès aujourd'hui.";
+  }
+
   function onCreated(message: string) {
     setModal(null);
     refresh();
@@ -172,13 +190,21 @@ export default function AbonnementsPage() {
     },
     {
       header: "Résidence",
-      cell: (a) => (a.residence ? <span className="font-semibold text-ink">{a.residence.nom}</span> : <Pill tone="neutral">Non attribuée</Pill>),
+      cell: (a) => (a.residence ? <span className="font-semibold text-ink">{a.residence.nom}</span> : (
+        <span className="flex flex-col items-start gap-1.5">
+          <Pill tone="neutral">{tText("Non attribuée")}</Pill>
+          <button type="button" onClick={() => setModal({ kind: "residence", target: { id: a.id, nom: fullName(a) } })} title={tText("Choisir une résidence")} aria-label={tText("Choisir une résidence")} className={button("secondary", "sm")}>
+            <Building2 className="h-3.5 w-3.5" aria-hidden />
+            {tText("Choisir")}
+          </button>
+        </span>
+      )),
     },
     {
       header: "Abonnement en cours",
       cell: (a) => {
         const c = current(a.souscriptions);
-        if (!c) return <Pill tone="neutral">Aucun abonnement</Pill>;
+        if (!c) return <Pill tone="neutral">{tText("Aucun abonnement")}</Pill>;
         return (
           <span className="flex flex-col items-start gap-1">
             <span className="flex items-center gap-1.5">
@@ -198,7 +224,7 @@ export default function AbonnementsPage() {
       cell: (a) => {
         const c = current(a.souscriptions);
         if (!c) return <span className="text-xs text-stone-400">—</span>;
-        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={togglePaiement} />;
+        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
       },
     },
     {
@@ -221,6 +247,7 @@ export default function AbonnementsPage() {
           >
             {tText("Historique")} ({a.souscriptions.length})
           </button>
+          {!a.residence && <DeleteAccountButton onClick={() => setConfirmDelete({ kind: "compte", id: a.id, nom: fullName(a) })} />}
         </div>
       ),
     },
@@ -270,7 +297,7 @@ export default function AbonnementsPage() {
       cell: (sa) => {
         const c = current(sa.souscriptions);
         if (!c) return <span className="text-xs text-stone-400">—</span>;
-        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={togglePaiement} />;
+        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
       },
     },
     {
@@ -303,6 +330,7 @@ export default function AbonnementsPage() {
           >
             {tText("Historique")} ({sa.souscriptions.length})
           </button>
+          {!sa.residence && <DeleteAccountButton onClick={() => setConfirmDelete({ kind: "compte", id: sa.id, nom: fullName(sa) })} />}
         </div>
       ),
     },
@@ -314,7 +342,7 @@ export default function AbonnementsPage() {
       cell: (f) => (
         <div>
           <span className="block font-semibold text-ink">{f.nom}</span>
-          <span className="block text-xs text-stone-400">Créée le {formatDate(f.createdAt)}</span>
+          <span className="block text-xs text-stone-400">{tText("Créée le")}{" "}{formatDate(f.createdAt)}</span>
         </div>
       ),
     },
@@ -411,11 +439,10 @@ export default function AbonnementsPage() {
           "Date Début": c?.debut ? formatDate(c.debut) : "-",
           "Date Fin": c?.fin ? formatDate(c.fin) : "-",
           "Statut Paiement": c ? (c.statutPaiement ? "Payé (Validé)" : "En attente") : "-",
-          "Mode de Paiement": c?.modePaiement || "Virement",
+          "Mode de Paiement": c?.modePaiement || "—",
         };
       });
-      downloadCsv(rows, `abonnements-administrateurs-${startDate}_${endDate}.csv`);
-      notify("Export CSV des abonnements administrateurs généré.");
+      notify(downloadCsv(rows, `abonnements-administrateurs-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Export CSV des abonnements administrateurs généré." : NOTHING_TO_EXPORT);
     } else if (tab === "sous_admins") {
       const rows = (filteredSousAdmins ?? []).map((sa) => {
         const c = current(sa.souscriptions);
@@ -431,8 +458,7 @@ export default function AbonnementsPage() {
           "Statut Paiement": c ? (c.statutPaiement ? "Payé (Validé)" : "En attente") : "-",
         };
       });
-      downloadCsv(rows, `abonnements-sous-admins-${startDate}_${endDate}.csv`);
-      notify("Export CSV des abonnements sous-administrateurs généré.");
+      notify(downloadCsv(rows, `abonnements-sous-admins-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Export CSV des abonnements sous-administrateurs généré." : NOTHING_TO_EXPORT);
     } else {
       const rows = (formules ?? []).map((f) => ({
         Formule: f.nom,
@@ -442,8 +468,7 @@ export default function AbonnementsPage() {
         "Nombre Souscriptions": f.souscriptions,
         "Date Création": formatDate(f.createdAt),
       }));
-      downloadCsv(rows, `formules-abonnements.csv`);
-      notify("Export CSV des formules généré.");
+      notify(downloadCsv(rows, `formules-abonnements.csv`) ? "Export CSV des formules généré." : NOTHING_TO_EXPORT);
     }
   }
 
@@ -470,15 +495,9 @@ export default function AbonnementsPage() {
       ) : (
         <>
           <ExportPeriodToolbar
-            startDate={startDate}
-            endDate={endDate}
-            onPeriodChange={(s, e) => {
-              setStartDate(s);
-              setEndDate(e);
-            }}
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title={tText("Période souscriptions")}
+            title="Exporter les données"
           />
 
           <Tabs tabs={tabs} active={tab} onChange={setTab} />
@@ -558,6 +577,9 @@ export default function AbonnementsPage() {
           }}
         />
       )}
+      {modal?.kind === "residence" && (
+        <ResidenceModal target={modal.target} onClose={closeModal} onDone={(nom) => onCreated(`Admin attribué à la résidence « ${nom} ».`)} />
+      )}
       {modal?.kind === "attribuer" && formules && (
         <AttribuerModal
           target={modal.target}
@@ -569,9 +591,13 @@ export default function AbonnementsPage() {
       )}
       {modal?.kind === "historique" && (
         <HistoriqueModal
-          target={modal.target}
+          target={{
+            ...modal.target,
+            // the live list: the copy taken when the window opened kept showing deleted subscriptions
+            souscriptions: [...(admins ?? []), ...(sousAdmins ?? [])].find((a) => a.id === modal.target.id)?.souscriptions ?? [],
+          }}
           busyId={busyId}
-          onToggle={togglePaiement}
+          onToggle={requestToggle}
           onClose={closeModal}
           onDeleteSouscription={(s) =>
             setConfirmDelete({
@@ -586,10 +612,12 @@ export default function AbonnementsPage() {
       {confirmDelete && (
         <ConfirmModal
           open={Boolean(confirmDelete)}
-          title={confirmDelete.kind === "formule" ? "Supprimer la formule ?" : "Supprimer la souscription ?"}
+          title={confirmDelete.kind === "formule" ? "Supprimer la formule ?" : confirmDelete.kind === "compte" ? "Supprimer le compte ?" : "Supprimer la souscription ?"}
           message={
             confirmDelete.kind === "formule"
               ? `La formule « ${confirmDelete.nom} » sera supprimée. Une formule déjà attribuée à un abonnement ne peut pas l'être : créez-en une nouvelle à la place.`
+              : confirmDelete.kind === "compte"
+              ? `Le compte de « ${confirmDelete.nom} » et ses abonnements seront supprimés, et leurs paiements retirés des statistiques. Son email pourra être réutilisé. Cette action est irréversible.`
               : `Voulez-vous supprimer ${confirmDelete.nom} ? Cette action est irréversible.`
           }
           confirmLabel="Supprimer définitivement"
@@ -599,6 +627,9 @@ export default function AbonnementsPage() {
               if (confirmDelete.kind === "formule") {
                 await deleteFormule(confirmDelete.id);
                 notify(`Formule « ${confirmDelete.nom} » supprimée.`);
+              } else if (confirmDelete.kind === "compte") {
+                await deleteAccount(confirmDelete.id);
+                notify(`Compte de « ${confirmDelete.nom} » supprimé.`);
               } else {
                 await deleteSouscription(confirmDelete.id);
                 notify("Souscription supprimée.");
@@ -611,11 +642,97 @@ export default function AbonnementsPage() {
           }}
         />
       )}
+
+      {confirmUnpaid && (
+        <ConfirmModal
+          title="Marquer comme non payé ?"
+          message={unpaidMessage(confirmUnpaid)}
+          confirmLabel="Marquer comme non payé"
+          onCancel={() => setConfirmUnpaid(null)}
+          onConfirm={async () => {
+            const s = confirmUnpaid;
+            setConfirmUnpaid(null);
+            await togglePaiement(s);
+          }}
+        />
+      )}
     </div>
   );
 }
 
+function DeleteAccountButton({ onClick }: { onClick: () => void }) {
+  const { tText } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={tText("Supprimer le compte")}
+      aria-label={tText("Supprimer le compte")}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50/70 text-red-600 transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+    >
+      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+    </button>
+  );
+}
+
+// Puts an admin whose residence was deleted in charge of one that has no admin.
+function ResidenceModal({ target, onClose, onDone }: { target: { id: string; nom: string }; onClose: () => void; onDone: (nom: string) => void }) {
+  const { tText } = useI18n();
+  const { submitting, error, run } = useSubmit();
+  const [libres, setLibres] = useState<{ id: string; nom: string }[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [choix, setChoix] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    listResidences(true)
+      .then((list) => {
+        if (!active) return;
+        const sansAdmin = list.filter((r) => !r.admin);
+        setLibres(sansAdmin);
+        setChoix(sansAdmin[0]?.id ?? "");
+      })
+      .catch((err) => active && setLoadError(describeError(err).message));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run(async () => {
+      await reassignAdmin(target.id, choix);
+      onDone(libres?.find((r) => r.id === choix)?.nom ?? "");
+    });
+  }
+
+  return (
+    <Modal title="Choisir une résidence" description={`« ${target.nom} » en deviendra l'admin responsable. Ses abonnements sont conservés.`} onClose={onClose}>
+      {loadError ? (
+        <FormError error={{ message: loadError, details: [] }} />
+      ) : !libres ? (
+        <p className="text-sm text-stone-500">{tText("Chargement...")}</p>
+      ) : libres.length === 0 ? (
+        <p className="text-sm text-stone-600">{tText("Toutes les résidences ont déjà un admin. Créez d'abord une résidence.")}</p>
+      ) : (
+        <form onSubmit={onSubmit} className="space-y-4">
+          <SelectField label="Résidence sans admin" value={choix} onChange={(e) => setChoix(e.target.value)} required>
+            {libres.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.nom}
+              </option>
+            ))}
+          </SelectField>
+          <FormError error={error} />
+          <ModalActions submitting={submitting} label="Attribuer la résidence" onCancel={onClose} />
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 function PaiementToggle({ s, busy, onToggle }: { s: Souscription; busy: boolean; onToggle: (s: Souscription) => void }) {
+  const { tText } = useI18n();
   const paye = s.statutPaiement;
   return (
     <button
@@ -627,7 +744,7 @@ function PaiementToggle({ s, busy, onToggle }: { s: Souscription; busy: boolean;
       }`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${paye ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden />
-      {busy ? "Mise à jour..." : paye ? "Payé" : "En attente"}
+      {tText(busy ? "Mise à jour..." : paye ? "Payé" : "En attente")}
     </button>
   );
 }
@@ -709,7 +826,7 @@ function AttribuerModal({
         debut,
         statutPaiement: paye,
         modePaiement,
-        montantPaye: Number(montantPaye) || (formule ? formule.prix : 0),
+        montantPaye: montantPaye.trim() === "" ? (formule?.prix ?? 0) : Number(montantPaye),
         notesPaiement,
       });
       onCreated();
@@ -733,7 +850,7 @@ function AttribuerModal({
           <SelectField label="Formule" value={formuleId} onChange={(e) => setFormuleId(e.target.value)} required>
             {formules.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.nom} — {formatDZD(f.prix)} / {dureeLabel(f.duree)} ({f.cible === "sub_admin" ? "Sous-Admin" : "Admin"})
+                {f.nom} — {formatDZD(f.prix)} / {dureeLabel(f.duree)} ({tText(f.cible === "sub_admin" ? "Sous-Admin" : "Admin")})
               </option>
             ))}
           </SelectField>
@@ -759,6 +876,7 @@ function AttribuerModal({
               value={montantPaye}
               onChange={(e) => setMontantPaye(e.target.value)}
               min={0}
+              step={0.01}
               placeholder="Montant payé"
             />
           </div>
@@ -813,7 +931,7 @@ function HistoriqueModal({
               </div>
               <p className="mt-1 text-xs text-stone-500">
                 {formatDate(s.debut)} → {formatDate(s.fin)}
-                {s.abonnement && ` · ${formatDZD(s.abonnement.prix)}`}
+                {s.abonnement && ` · ${formatDZD(s.statutPaiement ? (s.montantPaye ?? s.abonnement.prix) : s.abonnement.prix)}`}
               </p>
               <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
                 <PaiementToggle s={s} busy={busyId === s.id} onToggle={onToggle} />

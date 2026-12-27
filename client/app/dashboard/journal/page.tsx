@@ -22,12 +22,13 @@ const FAMILY: Record<string, { label: string; tone: Tone }> = {
   resident: { label: "Résidents", tone: "neutral" },
   residence: { label: "Résidences", tone: "danger" },
   batiment: { label: "Bâtiments", tone: "danger" },
+  post: { label: "Publications", tone: "warning" },
+  comment: { label: "Publications", tone: "warning" },
   document: { label: "Documents", tone: "neutral" },
   config: { label: "Configuration", tone: "neutral" },
-  ag: { label: "Assemblées", tone: "brand" },
 };
 
-const ROLE: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", sub_admin: "Sous-Admin" };
+const ROLE: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", sub_admin: "Sous-Admin", system: "Réglage automatique" };
 
 export default function JournalPage() {
   const { tText } = useI18n();

@@ -23,7 +23,7 @@ type Rapport = {
 };
 
 const RAPPORTS: Rapport[] = [
-  { type: "synthese", titre: "Synthèse financière", description: "Encaissé, impayé, taux de recouvrement, dépenses et solde de trésorerie. Idéal pour l'Assemblée Générale.", icon: ChartColumn, periode: false },
+  { type: "synthese", titre: "Synthèse financière", description: "Encaissé, impayé, taux de recouvrement, dépenses et solde de trésorerie.", icon: ChartColumn, periode: false },
   { type: "paiements", titre: "Journal des encaissements", description: "Tous les paiements reçus : date, logement, montant, mode, référence et qui l'a encaissé.", icon: Wallet, periode: true },
   { type: "impayes", titre: "État des impayés", description: "Charges non réglées par logement, avec le détail des postes et la date d'émission.", icon: AlertTriangle, periode: false },
   { type: "depenses", titre: "Dépenses & factures", description: "Toutes les dépenses et factures fournisseurs avec leur statut de paiement.", icon: Receipt, periode: true, residenceOnly: true },
@@ -59,7 +59,7 @@ export default function RapportsPage() {
   const scope = useResidenceScope();
   const year = new Date().getFullYear();
   const [from, setFrom] = useState(`${year}-01-01`);
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [to, setTo] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [busy, setBusy] = useState<string | null>(null);
 
   function path(r: Rapport, format: "csv" | "json") {

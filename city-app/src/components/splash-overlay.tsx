@@ -1,7 +1,7 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -14,8 +14,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Text } from '@/components/text';
 import { LOGO_BAR_BOTTOM, LOGO_BAR_WIDTH, LOGO_BARS, LOGO_RADIUS } from '@/components/city-logo';
-import { Brand, Ink } from '@/constants/theme';
+import { Brand, FontSize, Ink } from '@/constants/theme';
+import { t } from '@/i18n';
 
 // Must match `imageWidth` of the expo-splash-screen plugin in app.json, so the hand-off is seamless.
 const LOGO_SIZE = 96;
@@ -119,7 +121,7 @@ export function SplashOverlay() {
 
         <View style={styles.texts}>
           <Animated.Text style={[styles.title, titleStyle]}>City</Animated.Text>
-          <Animated.Text style={[styles.tagline, taglineStyle]}>Votre résidence, connectée.</Animated.Text>
+          <Animated.Text style={[styles.tagline, taglineStyle]}>{t('Votre résidence, connectée.')}</Animated.Text>
         </View>
       </Animated.View>
 
@@ -127,7 +129,7 @@ export function SplashOverlay() {
         <View style={styles.track}>
           <Animated.View style={[styles.progress, progressStyle]} />
         </View>
-        <Text style={styles.footerText}>Voisins · Annonces · Paiements</Text>
+        <Text style={styles.footerText}>{t('Voisins · Annonces · Paiements')}</Text>
       </View>
     </Animated.View>
   );
@@ -185,13 +187,13 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#FFFFFF',
-    fontSize: 40,
+    fontSize: FontSize.display,
     fontWeight: '800',
     letterSpacing: -1,
   },
   tagline: {
     color: '#A8A29E',
-    fontSize: 15,
+    fontSize: FontSize.md,
     fontWeight: '500',
   },
   footer: {
@@ -213,8 +215,8 @@ const styles = StyleSheet.create({
     backgroundColor: Brand,
   },
   footerText: {
-    color: '#57534E',
-    fontSize: 12,
+    color: '#A8A29E',
+    fontSize: FontSize.xs,
     fontWeight: '600',
     letterSpacing: 1.5,
     textTransform: 'uppercase',

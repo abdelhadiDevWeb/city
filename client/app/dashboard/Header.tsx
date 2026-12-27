@@ -53,8 +53,9 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
 
   useEffect(() => {
     let active = true;
-    if (account && account.type !== "SuperAdmin") {
-      getAnnonces()
+    const loadAlertes = (forceRefresh = false) => {
+      if (!account || account.type === "SuperAdmin") return;
+      getAnnonces(forceRefresh)
         .then((res) => {
           if (active && res?.alertes) {
             setAlertes(res.alertes);
@@ -63,7 +64,8 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
         .catch(() => {
           // Silently ignore if unauthenticated or error
         });
-    }
+    };
+    loadAlertes();
 
     const socket = getSocket();
     refreshSocketAuth();
@@ -97,9 +99,13 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
     };
 
     socket.on("new_notification", onNotification);
+    // Back after a cut: pick up what was sent meanwhile.
+    const onReconnect = () => loadAlertes(true);
+    socket.io.on("reconnect", onReconnect);
 
     return () => {
       active = false;
+      socket.io.off("reconnect", onReconnect);
       socket.off("new_notification", onNotification);
     };
   }, [account, notify]);
@@ -110,12 +116,12 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/85 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-30 border-b border-stone-200 bg-white/85 backdrop-blur">
       <div className="flex h-16 items-center gap-2 sm:gap-3 px-3 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={onOpenMenu}
-          aria-label="Ouvrir le menu"
+          aria-label={tText("Ouvrir le menu")}
           className="-ms-1 rounded-lg p-2 text-stone-600 hover:bg-stone-100 hover:text-ink lg:hidden"
         >
           <MenuIcon className="h-5 w-5" />
@@ -124,8 +130,8 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
         <button
           type="button"
           onClick={onOpenCommand}
-          className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-2.5 sm:px-3 py-1.5 text-xs text-stone-500 hover:border-stone-300 hover:bg-stone-100 transition max-w-[140px] sm:max-w-none sm:w-60 focus:outline-none focus:ring-1 focus:ring-brand"
-          title="Recherche universelle (Ctrl + K)"
+          className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-2.5 sm:px-3 py-1.5 text-xs text-stone-500 hover:border-stone-300 hover:bg-stone-100 transition min-w-0 max-w-[140px] sm:max-w-none sm:w-60 focus:outline-none focus:ring-1 focus:ring-brand"
+          title={tText("Recherche universelle (Ctrl + K)")}
         >
           <Search className="h-3.5 w-3.5 text-stone-400 shrink-0" />
           <span className="truncate">{t.nav.searchPlaceholder}</span>
@@ -134,7 +140,7 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
           </kbd>
         </button>
 
-        <div className="ms-auto flex items-center gap-1.5 sm:gap-2.5">
+        <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {/* Trilingual Language Switcher */}
           <LanguageSwitcher />
 
@@ -202,13 +208,13 @@ export function Header({ onOpenMenu, onOpenCommand }: { onOpenMenu: () => void; 
           <Menu
             label={displayName(account)}
             width="w-64"
-            triggerClassName="flex items-center gap-2 rounded-xl py-1 ps-1 pe-2 transition hover:bg-stone-100"
+            triggerClassName="flex items-center gap-2 rounded-xl py-1 ps-1 pe-1 sm:pe-2 transition hover:bg-stone-100"
             trigger={
               <>
                 <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">
                   {initials(account)}
                 </span>
-                <span className="flex flex-col items-start leading-tight">
+                <span className="hidden flex-col items-start leading-tight sm:flex">
                   <span className="hidden max-w-[140px] truncate text-sm font-semibold text-ink md:block">{displayName(account)}</span>
                   <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${ROLE_BADGE[role]}`}>{t.roles?.[role] || tText(ROLE_LABELS[role])}</span>
                 </span>

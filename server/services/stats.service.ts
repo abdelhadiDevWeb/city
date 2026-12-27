@@ -75,7 +75,8 @@ export async function getStats() {
       {
         $group: {
           _id: { mois: { $dateToString: { format: "%Y-%m", date: "$debut" } }, paye: "$statutPaiement" },
-          montant: { $sum: "$plan.prix" },
+          // What was agreed for this subscription, not the plan's price today.
+          montant: { $sum: { $ifNull: ["$montantPaye", "$plan.prix"] } },
           total: { $sum: 1 },
         },
       },

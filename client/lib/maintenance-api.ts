@@ -6,6 +6,7 @@ export type Priorite = "Haute" | "Moyenne" | "Basse";
 export type Incident = {
   id: string;
   titre: string;
+  description?: string;
   lieu: string;
   signaleLe: string;
   priorite: Priorite;
@@ -13,6 +14,7 @@ export type Incident = {
   statut: string;
   signalePar: string;
   photoUrl?: string;
+  batiment?: { id: string; nom: string } | null;
 };
 
 export type PanneEquipement = {
@@ -23,6 +25,7 @@ export type PanneEquipement = {
   prestataire: string;
   statut: string;
   photoUrl?: string;
+  batiment?: { id: string; nom: string } | null;
 };
 
 export type InterventionPassee = {

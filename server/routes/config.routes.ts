@@ -23,6 +23,20 @@ configRouter.use(requireAuth, requireRole("admin", "sub_admin"), csrfProtection)
 
 configRouter.get("/", config.getConfig);
 
+configRouter.put(
+  "/automatisation",
+  validate(
+    add({
+      chargesAuto: Joi.boolean().required(),
+      jourCharges: Joi.number().integer().min(1).max(28).required(),
+      rappelAuto: Joi.boolean().required(),
+      rappelJours: Joi.number().integer().min(1).max(90).required(),
+      comptesVisibles: Joi.boolean().required(),
+    }),
+  ),
+  config.updateAutomatisation,
+);
+
 // Charges
 configRouter.post("/charges", validate(add({ ...charge, nom: nom.required(), montantMensuel: money.required(), appliqueA: charge.appliqueA.default("Tous les logements") })), config.addChargeType);
 configRouter.patch("/charges/:id/toggle", validate(paramsOnly), config.toggleChargeType);

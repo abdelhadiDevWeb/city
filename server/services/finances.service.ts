@@ -6,7 +6,9 @@ import { ConfigResidence } from "../models/ConfigResidence";
 import { Depense } from "../models/Depense";
 import { User } from "../models/User";
 import { AppError } from "../utils/AppError";
+import { chargeAppliesTo, formatMontant, round2, statutFacture } from "../utils/format";
 import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
+import { notifyNouvellesCharges, notifyPaiement } from "./chargeNotices.service";
 
 const trusted = trustedFilter;
 const oid = (id: string) => new mongoose.Types.ObjectId(id);
@@ -19,13 +21,24 @@ export function periodeLabel(periode: string): string {
   return `${MOIS[(m ?? 1) - 1]} ${y}`;
 }
 
-const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+// "2026-11" → "de novembre 2026", "2026-10" → "d'octobre 2026"
+export function dePeriode(periode: string): string {
+  const label = periodeLabel(periode);
+  return /^[aeiou]/.test(label) ? `d'${label}` : `de ${label}`;
+}
 
 // Charges of a sub-admin are limited to their building.
 function chargeScope(idResidence: string, idBatiment?: string): Record<string, unknown> {
   const filter: Record<string, unknown> = { idResidence: oid(idResidence) };
   if (idBatiment) filter.idBatiment = oid(idBatiment);
   return filter;
+}
+
+// Reminders must reach the owner today, not the number they had when the month was billed.
+export async function currentPhones(charges: ChargeDocument[]): Promise<(c: ChargeDocument) => string> {
+  const owners = await User.find(trusted({ _id: { $in: charges.flatMap((c) => (c.idUser ? [c.idUser] : [])) } })).select("telephone");
+  const byOwner = new Map(owners.map((u) => [String(u._id), u.telephone]));
+  return (c) => (c.idUser && byOwner.get(String(c.idUser))) || c.telephone;
 }
 
 export async function getFinances(idResidence: string, idBatiment?: string) {
@@ -43,15 +56,18 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
     }
   }
 
+  const phoneOf = await currentPhones(charges);
+
   const impayes = charges
     .filter((c) => c.statut === "impaye")
     .map((c) => ({
       id: String(c._id),
       logement: c.logement,
       resident: c.resident,
-      telephone: c.telephone,
-      periode: c.periode ?? null,
+      telephone: phoneOf(c),
+      periode: c.periode ?? c.acomptePeriode ?? null,
       lignes: c.lignes ?? [],
+      dejaPaye: c.dejaPaye ?? 0,
       moisImpayes: c.idAppartement ? unpaidMonthsByFlat.get(String(c.idAppartement)) ?? 1 : c.moisImpayes,
       dernierReglement: c.dernierReglement,
       totalDu: c.totalDu,
@@ -67,9 +83,10 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
       dateIso: c.datePaiement ? c.datePaiement.toISOString() : c.createdAt?.toISOString(),
       logement: c.logement,
       resident: c.resident,
-      telephone: c.telephone,
-      periode: c.periode ?? null,
-      mode: c.modePaiement ?? "Espèces",
+      telephone: phoneOf(c),
+      periode: c.periode ?? c.acomptePeriode ?? null,
+      acompte: !!c.idChargeSource,
+      mode: c.modePaiement ?? "Non précisé",
       reference: c.reference ?? `REF-${String(c._id).slice(-6)}`,
       montant: c.totalDu,
       encaissePar: c.encaissePar ?? "Syndic",
@@ -95,7 +112,7 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
       service: d.service,
       periode: d.periode,
       echeance: d.echeance,
-      statut: d.statut as "Payée" | "À payer" | "En retard",
+      statut: statutFacture(d.statut, d.echeance) as "Payée" | "À payer" | "En retard",
       montant: d.montant,
     }));
 
@@ -108,23 +125,132 @@ export async function encaisser(
   input: { modePaiement?: string; reference?: string; encaissePar?: string },
   idBatiment?: string,
 ) {
-  const charge = await Charge.findOne(trusted({ _id: oid(chargeId), ...chargeScope(idResidence, idBatiment) }));
-  if (!charge) throw new AppError(404, "Charge introuvable ou en dehors de votre périmètre");
-  if (charge.statut === "paye") throw new AppError(409, "Cette charge est déjà réglée");
+  const filter = { _id: oid(chargeId), ...chargeScope(idResidence, idBatiment) };
+  // Checked and paid in one step, so two cashiers clicking together can't both collect it.
+  const charge = await Charge.findOneAndUpdate(
+    trusted({ ...filter, statut: "impaye" }),
+    {
+      $set: {
+        statut: "paye",
+        moisImpayes: 0,
+        datePaiement: new Date(),
+        modePaiement: input.modePaiement || "Espèces",
+        reference: input.reference || `ENC-${Date.now().toString(36).toUpperCase()}`,
+        dernierReglement: new Date().toLocaleDateString("fr-FR"),
+        ...(input.encaissePar ? { encaissePar: input.encaissePar } : {}),
+      },
+    },
+    { returnDocument: "after", runValidators: true },
+  );
+  if (!charge) {
+    if (await Charge.exists(trusted(filter))) throw new AppError(409, "Cette charge est déjà réglée");
+    throw new AppError(404, "Charge introuvable ou en dehors de votre périmètre");
+  }
 
-  charge.statut = "paye";
-  charge.moisImpayes = 0;
-  charge.datePaiement = new Date();
-  charge.modePaiement = input.modePaiement || "Espèces";
-  charge.reference = input.reference || `ENC-${Date.now().toString().slice(-6)}`;
-  charge.dernierReglement = new Date().toLocaleDateString("fr-FR");
-  if (input.encaissePar) charge.encaissePar = input.encaissePar;
-  await charge.save();
-
+  await notifyPaiement(charge, charge.totalDu);
   return charge.toJSON();
 }
 
-// Manual payment entry. When a flat is given, the payment is linked to it and its owner.
+export type Part = { montant: number; reste: number };
+
+// Shares an amount between debts, in the order given: each one is paid in full before the next.
+export function repartir(dettes: number[], montant: number): Part[] {
+  let left = round2(montant);
+  return dettes.map((du) => {
+    const part = round2(Math.min(du, left));
+    left = round2(left - part);
+    return { montant: part, reste: round2(du - part) };
+  });
+}
+
+const moisDe = (c: ChargeDocument) => c.periode ?? c.acomptePeriode ?? c.createdAt.toISOString().slice(0, 7);
+
+// One payment from a resident towards what they owe, oldest month first. When it does not cover a
+// month, that month stays unpaid for the rest and the part received is recorded as its own payment.
+export async function reglerDettes(
+  idResidence: string,
+  input: { idCharges: string[]; montant: number; modePaiement: string; reference?: string; encaissePar?: string },
+  idBatiment?: string,
+) {
+  const dettes = await Charge.find(trusted({ _id: { $in: input.idCharges.map(oid) }, ...chargeScope(idResidence, idBatiment) }));
+  if (dettes.length !== input.idCharges.length) throw new AppError(404, "Charge introuvable ou en dehors de votre périmètre");
+  const perime = () => new AppError(409, "Cette dette vient de changer. Actualisez la page et réessayez.");
+  if (dettes.some((c) => c.statut !== "impaye")) throw perime();
+  if (new Set(dettes.map((c) => `${c.idUser}|${c.logement}`)).size > 1) {
+    throw new AppError(400, "Un paiement ne peut concerner qu'un seul résident et son logement");
+  }
+  const total = round2(dettes.reduce((sum, c) => sum + c.totalDu, 0));
+  if (input.montant > total) throw new AppError(400, `Le montant dépasse la dette de ${formatMontant(total)}`);
+
+  dettes.sort((a, b) => moisDe(a).localeCompare(moisDe(b)) || a.createdAt.getTime() - b.createdAt.getTime());
+  const parts = repartir(dettes.map((c) => c.totalDu), input.montant);
+
+  const now = new Date();
+  const recu = {
+    statut: "paye" as const,
+    moisImpayes: 0,
+    modePaiement: input.modePaiement,
+    reference: input.reference || `PAY-${now.getTime().toString(36).toUpperCase()}`,
+    datePaiement: now,
+    dernierReglement: now.toLocaleDateString("fr-FR"),
+    encaissePar: input.encaissePar || "Syndic",
+  };
+
+  // Each debt is changed only if it is still exactly as read, so two cashiers can't collect it twice.
+  // If one changed meanwhile, those already done are put back: the payment is recorded whole or not at all.
+  const undo: (() => Promise<unknown>)[] = [];
+  const mois: { periode: string | null; montant: number; reste: number }[] = [];
+  try {
+    for (const [i, dette] of dettes.entries()) {
+      const { montant, reste } = parts[i]!;
+      if (montant <= 0) continue;
+      const before = { totalDu: dette.totalDu, moisImpayes: dette.moisImpayes, dernierReglement: dette.dernierReglement };
+      const change = reste > 0 ? { totalDu: reste, dejaPaye: round2((dette.dejaPaye ?? 0) + montant), dernierReglement: recu.dernierReglement } : recu;
+      const res = await Charge.updateOne(trusted({ _id: dette._id, statut: "impaye", totalDu: dette.totalDu }), { $set: change }, { runValidators: true });
+      if (res.matchedCount === 0) throw perime();
+      undo.push(() =>
+        Charge.updateOne(
+          { _id: dette._id },
+          {
+            $set: { statut: "impaye", ...before, ...(dette.dejaPaye ? { dejaPaye: dette.dejaPaye } : {}) },
+            $unset: { modePaiement: 1, reference: 1, datePaiement: 1, encaissePar: 1, ...(dette.dejaPaye ? {} : { dejaPaye: 1 }) },
+          },
+        ),
+      );
+      if (reste > 0) {
+        await Charge.create({
+          ...recu,
+          idResidence: dette.idResidence,
+          idBatiment: dette.idBatiment,
+          idAppartement: dette.idAppartement,
+          idUser: dette.idUser,
+          logement: dette.logement,
+          resident: dette.resident,
+          telephone: dette.telephone,
+          totalDu: montant,
+          idChargeSource: dette._id,
+          acomptePeriode: dette.periode ?? dette.acomptePeriode,
+        });
+      }
+      mois.push({ periode: dette.periode ?? dette.acomptePeriode ?? null, montant, reste });
+    }
+  } catch (err) {
+    for (const back of undo.reverse()) await back();
+    throw err;
+  }
+
+  await notifyPaiement({ idResidence: dettes[0]!.idResidence, idUser: dettes[0]!.idUser, reference: recu.reference, datePaiement: now }, input.montant);
+  return {
+    logement: dettes[0]!.logement,
+    resident: dettes[0]!.resident,
+    montant: round2(input.montant),
+    reference: recu.reference,
+    resteDu: round2(total - input.montant),
+    mois,
+  };
+}
+
+// Money that settles no recorded debt (see `reglerDettes` for that). When a flat is given, the payment is linked to it and its owner.
 export async function createPaiement(
   idResidence: string,
   input: {
@@ -160,11 +286,12 @@ export async function createPaiement(
     totalDu: input.montant,
     statut: "paye",
     modePaiement: input.modePaiement,
-    reference: input.reference || `PAY-${Date.now().toString().slice(-6)}`,
+    reference: input.reference || `PAY-${Date.now().toString(36).toUpperCase()}`,
     datePaiement: new Date(),
     dernierReglement: new Date().toLocaleDateString("fr-FR"),
     encaissePar: input.encaissePar || "Syndic",
   });
+  await notifyPaiement(charge, charge.totalDu);
   return charge.toJSON();
 }
 
@@ -195,6 +322,7 @@ export async function createDepense(
     echeance: input.echeance || now,
     periode: input.periode || "Courante",
     typeDepense: input.typeDepense || "depense",
+    ...(input.statut === "Payée" ? { payeLe: new Date() } : {}),
   });
   return depense.toJSON();
 }
@@ -202,6 +330,7 @@ export async function createDepense(
 export async function payerFacture(idResidence: string, factureId: string) {
   const facture = await Depense.findOne({ _id: factureId, idResidence });
   if (!facture) throw new AppError(404, "Facture introuvable");
+  if (facture.statut !== "Payée") facture.payeLe = new Date();
   facture.statut = "Payée";
   await facture.save();
   return facture.toJSON();
@@ -222,7 +351,7 @@ export async function genererCharges(idResidence: string, periode: string, idBat
   if (idBatiment) batQuery._id = oid(idBatiment);
   const batiments = await Batiment.find(batQuery);
   const allBatiments = idBatiment ? await Batiment.find({ idResidence: resId }) : batiments;
-  const batimentNames = new Set(allBatiments.map((b) => normalize(b.nom)));
+  const batimentNames = allBatiments.map((b) => b.nom);
 
   const appartements = await Appartement.find({ idBatiment: trusted({ $in: batiments.map((b) => b._id) }) });
   const ownerIds = appartements.flatMap((a) => (a.idProprietaire ? [a.idProprietaire] : []));
@@ -233,6 +362,7 @@ export async function genererCharges(idResidence: string, periode: string, idBat
   let created = 0;
   let skipped = 0;
   let sansProprietaire = 0;
+  const nouvelles: { id: string; idUser: string; montant: number }[] = [];
 
   for (const apt of appartements) {
     const owner = apt.idProprietaire ? ownerById.get(String(apt.idProprietaire)) : undefined;
@@ -243,12 +373,9 @@ export async function genererCharges(idResidence: string, periode: string, idBat
     }
     const batiment = batimentById.get(String(apt.idBatiment))!;
     const lignes = types
-      .filter((t) => {
-        const target = normalize(t.appliqueA);
-        return !batimentNames.has(target) || target === normalize(batiment.nom);
-      })
+      .filter((t) => chargeAppliesTo(t.appliqueA, batiment.nom, batimentNames))
       .map((t) => ({ nom: t.nom, montant: t.montantMensuel }));
-    const totalDu = lignes.reduce((sum, l) => sum + l.montant, 0);
+    const totalDu = round2(lignes.reduce((sum, l) => sum + l.montant, 0));
     if (totalDu <= 0) continue;
 
     try {
@@ -273,8 +400,10 @@ export async function genererCharges(idResidence: string, periode: string, idBat
         },
         { upsert: true },
       );
-      if (res.upsertedCount > 0) created++;
-      else skipped++;
+      if (res.upsertedCount > 0) {
+        created++;
+        nouvelles.push({ id: String(res.upsertedId), idUser: String(owner._id), montant: totalDu });
+      } else skipped++;
     } catch (err) {
       // A concurrent generation created it first.
       if (isDuplicateKeyError(err)) skipped++;
@@ -282,6 +411,7 @@ export async function genererCharges(idResidence: string, periode: string, idBat
     }
   }
 
+  notifyNouvellesCharges(idResidence, `Charges ${dePeriode(periode)}`, nouvelles);
   return { generated: created, dejaExistants: skipped, sansProprietaire, periode, libelle: periodeLabel(periode) };
 }
 
@@ -310,7 +440,10 @@ export async function updateDepense(
   if (input.service !== undefined) depense.service = input.service;
   if (input.periode !== undefined) depense.periode = input.periode;
   if (input.echeance !== undefined) depense.echeance = input.echeance;
-  if (input.statut !== undefined) depense.statut = input.statut;
+  if (input.statut !== undefined && input.statut !== depense.statut) {
+    depense.statut = input.statut;
+    depense.payeLe = input.statut === "Payée" ? new Date() : undefined;
+  }
   await depense.save();
   return depense.toJSON();
 }
@@ -336,26 +469,90 @@ export async function updateCharge(
     logement: string;
     resident: string;
     telephone: string;
+    encaissePar: string;
   }>,
   idBatiment?: string,
 ) {
   const charge = await findScopedCharge(idResidence, id, idBatiment);
   if (input.totalDu !== undefined) charge.totalDu = input.totalDu;
-  if (input.statut !== undefined) {
+  const vientDEtrePaye = input.statut === "paye" && charge.statut !== "paye";
+  if (input.statut !== undefined && input.statut !== charge.statut) {
+    const paye = input.statut === "paye";
     charge.statut = input.statut;
-    if (input.statut === "paye" && !charge.datePaiement) charge.datePaiement = new Date();
+    charge.moisImpayes = paye ? 0 : 1;
+    charge.datePaiement = paye ? new Date() : undefined;
+    charge.dernierReglement = paye ? new Date().toLocaleDateString("fr-FR") : "—";
+    charge.encaissePar = paye ? input.encaissePar : undefined;
+    if (!paye) {
+      charge.modePaiement = undefined;
+      charge.reference = undefined;
+    }
   }
   if (input.logement !== undefined) charge.logement = input.logement;
   if (input.resident !== undefined) charge.resident = input.resident;
   if (input.telephone !== undefined) charge.telephone = input.telephone;
   await charge.save();
+  if (vientDEtrePaye) await notifyPaiement(charge, charge.totalDu);
   return charge.toJSON();
 }
 
-export async function deleteCharge(idResidence: string, id: string, idBatiment?: string) {
+async function retablirDette(acompte: ChargeDocument): Promise<boolean> {
+  // Retried: the debt may receive another payment at the same moment.
+  for (let essai = 0; essai < 5; essai++) {
+    const source = await Charge.findById(acompte.idChargeSource);
+    if (!source) return false;
+    if (source.statut === "paye") break;
+    const res = await Charge.updateOne(trusted({ _id: source._id, statut: "impaye", totalDu: source.totalDu }), {
+      $set: { totalDu: round2(source.totalDu + acompte.totalDu), dejaPaye: Math.max(0, round2((source.dejaPaye ?? 0) - acompte.totalDu)) },
+    });
+    if (res.matchedCount > 0) return true;
+  }
+  // The rest of the month is already settled: only this part becomes a debt again.
+  await Charge.create({
+    idResidence: acompte.idResidence,
+    idBatiment: acompte.idBatiment,
+    idAppartement: acompte.idAppartement,
+    idUser: acompte.idUser,
+    logement: acompte.logement,
+    resident: acompte.resident,
+    telephone: acompte.telephone,
+    totalDu: acompte.totalDu,
+    acomptePeriode: acompte.acomptePeriode,
+    moisImpayes: 1,
+    dernierReglement: "—",
+    statut: "impaye",
+  });
+  return true;
+}
+
+// `attendu` is what the user saw when they clicked: without it, a second click on "delete the payment"
+// would find the month unpaid again and erase the bill.
+export async function deleteCharge(idResidence: string, id: string, idBatiment?: string, attendu?: string) {
   const charge = await findScopedCharge(idResidence, id, idBatiment);
-  await charge.deleteOne();
-  return { ok: true, charge: charge.toJSON() };
+  const perime = () => new AppError(409, "Cette ligne vient de changer. Actualisez la page et réessayez.");
+  if (attendu && attendu !== charge.statut) throw perime();
+  // Deleting the payment of a billed month cancels the payment, not the bill: the month is owed again.
+  // The bill itself is deleted from the unpaid list.
+  if (charge.statut === "paye" && !charge.idChargeSource && (charge.periode || charge.acomptePeriode)) {
+    const res = await Charge.updateOne(trusted({ _id: charge._id, statut: "paye" }), {
+      $set: { statut: "impaye", moisImpayes: 1, dernierReglement: "—" },
+      $unset: { modePaiement: 1, reference: 1, datePaiement: 1, encaissePar: 1 },
+    });
+    if (res.matchedCount === 0) throw perime();
+    return { ok: true, charge: charge.toJSON(), detteRetablie: true };
+  }
+  const { deletedCount } = await Charge.deleteOne(trusted({ _id: charge._id, statut: charge.statut }));
+  if (!deletedCount) throw perime();
+  // A cancelled part payment is owed again.
+  const detteRetablie = charge.statut === "paye" && !!charge.idChargeSource && (await retablirDette(charge));
+  return { ok: true, charge: charge.toJSON(), detteRetablie };
+}
+
+function libelleCharge(c: ChargeDocument): string {
+  if (c.idChargeSource) return c.acomptePeriode ? `Acompte pour ${periodeLabel(c.acomptePeriode)}` : "Acompte";
+  if (c.acomptePeriode) return `Reste ${dePeriode(c.acomptePeriode)}`;
+  if (!c.periode) return "Paiement";
+  return `${c.dejaPaye ? "Reste" : "Charges"} ${dePeriode(c.periode)}`;
 }
 
 // What a resident sees on the mobile app: their own dues and payments.
@@ -368,17 +565,19 @@ export async function chargesForResident(userId: string) {
 
   const items = charges.map((c) => ({
     id: String(c._id),
-    periode: c.periode ?? null,
-    libelle: c.periode ? `Charges de ${periodeLabel(c.periode)}` : "Paiement",
+    periode: c.periode ?? c.acomptePeriode ?? null,
+    libelle: libelleCharge(c),
     lignes: c.lignes ?? [],
     montant: c.totalDu,
     statut: c.statut,
     datePaiement: c.datePaiement?.toISOString() ?? null,
     modePaiement: c.modePaiement ?? null,
     reference: c.reference ?? null,
+    logement: c.logement,
+    rappelLe: c.rappelLe?.toISOString() ?? null,
     createdAt: c.createdAt?.toISOString(),
   }));
-  const totalDu = items.filter((i) => i.statut === "impaye").reduce((s, i) => s + i.montant, 0);
-  const totalPaye = items.filter((i) => i.statut === "paye").reduce((s, i) => s + i.montant, 0);
+  const totalDu = round2(items.filter((i) => i.statut === "impaye").reduce((s, i) => s + i.montant, 0));
+  const totalPaye = round2(items.filter((i) => i.statut === "paye").reduce((s, i) => s + i.montant, 0));
   return { totalDu, totalPaye, charges: items };
 }

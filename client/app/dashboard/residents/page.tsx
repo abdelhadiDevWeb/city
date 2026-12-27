@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Check, CheckCircle2, Copy, CreditCard, KeyRound, Mail, Phone, Search, UserPlus, Users } from "lucide-react";
+import { Building2, Check, CheckCircle2, Copy, CreditCard, FileSpreadsheet, KeyRound, Mail, Phone, Search, UserPlus, Users } from "lucide-react";
 import { encaisserCharge, getFinances, type Impaye } from "@/lib/finances-api";
 import { formatDZD } from "@/lib/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -42,12 +42,27 @@ import {
   card,
   describeError,
   downloadCsv,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
 } from "../ui";
+import { ImportResidentsModal } from "./ImportModal";
 import { SkeletonResidentsPage } from "../skeletons";
 
 const fullName = (p: { prenom: string; nom: string }) => `${p.prenom} ${p.nom}`;
+
+type Dette = { charges: Impaye[]; totalDu: number };
+
+// Linked by account, never by name or phone: two residents can share either.
+function dettesParResident(impayes: Impaye[]): Map<string, Dette> {
+  const map = new Map<string, Dette>();
+  for (const charge of impayes) {
+    if (!charge.idUser) continue;
+    const charges = [...(map.get(charge.idUser)?.charges ?? []), charge];
+    map.set(charge.idUser, { charges, totalDu: Math.round(charges.reduce((sum, c) => sum + c.totalDu, 0) * 100) / 100 });
+  }
+  return map;
+}
 
 export default function ResidentsPage() {
   const { t, tText, locale, isRTL, formatCurrency } = useI18n();
@@ -58,13 +73,15 @@ export default function ResidentsPage() {
   const [residencesList, setResidencesList] = useState<ResidenceSummary[]>([]);
   const [selectedResidenceId, setSelectedResidenceId] = useState<string>("all");
   const [superAdminBatiments, setSuperAdminBatiments] = useState<BatimentDetail[]>([]);
-  const [impayesMap, setImpayesMap] = useState<Map<string, Impaye>>(new Map());
+  // Unpaid charges per resident account; null = not known (a Super Admin looking at every residence).
+  const [dettes, setDettes] = useState<Map<string, Dette> | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [espace, setEspace] = useState<MonEspace | null>(null);
   const [residents, setResidents] = useState<Resident[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [editingResident, setEditingResident] = useState<Resident | null>(null);
   const [deletingResident, setDeletingResident] = useState<Resident | null>(null);
   const [createdCredentials, setCreatedCredentials] = useState<{ resident: Resident; password: string } | null>(null);
@@ -73,17 +90,15 @@ export default function ResidentsPage() {
   const [statutFilter, setStatutFilter] = useState<"all" | "paye" | "impaye">("all");
   const closeModal = useCallback(() => setAdding(false), []);
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-01-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
 
   useEffect(() => {
     let active = true;
     const reqs: Promise<unknown>[] = [
       isSuperAdmin ? Promise.resolve(null) : getMonEspace(),
       listResidents(isSuperAdmin && selectedResidenceId !== "all" ? selectedResidenceId : undefined),
-      getFinances().catch(() => null),
+      isSuperAdmin && selectedResidenceId === "all"
+        ? Promise.resolve(null)
+        : getFinances(false, isSuperAdmin ? selectedResidenceId : undefined).catch(() => null),
     ];
     if (isSuperAdmin) {
       reqs.push(listResidences());
@@ -92,14 +107,7 @@ export default function ResidentsPage() {
       .then(([e, r, fin, resList]) => {
         if (!active) return;
         if (e) setEspace(e as MonEspace);
-        if (fin) {
-          const map = new Map<string, Impaye>();
-          for (const imp of (fin as { impayes: Impaye[] }).impayes ?? []) {
-            if (imp.telephone) map.set(imp.telephone, imp);
-            if (imp.resident) map.set(imp.resident.trim().toLowerCase(), imp);
-          }
-          setImpayesMap(map);
-        }
+        setDettes(fin ? dettesParResident((fin as { impayes: Impaye[] }).impayes ?? []) : null);
         if (resList) {
           setResidencesList(resList as ResidenceSummary[]);
         }
@@ -126,28 +134,26 @@ export default function ResidentsPage() {
     }
   }, [isSuperAdmin, selectedResidenceId, residencesList]);
 
-  async function handleValiderPaiement(r: Resident, impaye: Impaye) {
+  async function handleValiderPaiement(r: Resident, dette: Dette) {
     try {
       setBusyId(r.id);
-      await encaisserCharge(impaye.id);
-      notify(`Paiement de ${formatDZD(impaye.totalDu)} validé pour ${fullName(r)} — accès débloqué.`);
-      setVersion((v) => v + 1);
+      for (const charge of dette.charges) await encaisserCharge(charge.id);
+      notify(`Paiement de ${formatDZD(dette.totalDu)} validé pour ${fullName(r)}.`);
     } catch (err) {
       notify(describeError(err).message);
     } finally {
       setBusyId(null);
+      setVersion((v) => v + 1);
     }
   }
 
   const totalCount = residents?.length ?? 0;
-  const impayesCount = (residents ?? []).filter(
-    (r) => impayesMap.has(r.telephone) || impayesMap.has(fullName(r).trim().toLowerCase()),
-  ).length;
+  const impayesCount = (residents ?? []).filter((r) => dettes?.has(r.id)).length;
   const payesCount = totalCount - impayesCount;
 
   const needle = query.trim().toLowerCase();
   const rows = (residents ?? []).filter((r) => {
-    const isImpaye = impayesMap.has(r.telephone) || impayesMap.has(fullName(r).trim().toLowerCase());
+    const isImpaye = !!dettes?.has(r.id);
     if (statutFilter === "paye" && isImpaye) return false;
     if (statutFilter === "impaye" && !isImpaye) return false;
     if (!needle) return true;
@@ -178,7 +184,7 @@ export default function ResidentsPage() {
         r.appartement ? (
           <span>
             <span className="block font-semibold text-ink">{r.appartement.nom}</span>
-            <span className="block text-xs text-stone-500">{etageLabel(r.appartement.etage)}</span>
+            <span className="block text-xs text-stone-500">{tText(etageLabel(r.appartement.etage))}</span>
           </span>
         ) : (
           "—"
@@ -187,7 +193,8 @@ export default function ResidentsPage() {
     {
       header: "Cotisations & Charges",
       cell: (r) => {
-        const impaye = impayesMap.get(r.telephone) ?? impayesMap.get(fullName(r).trim().toLowerCase());
+        if (!dettes) return <span className="text-stone-400" title={tText("Choisissez une résidence pour voir les cotisations.")}>—</span>;
+        const impaye = dettes.get(r.id);
         const isBusy = busyId === r.id;
         if (!impaye) {
           return <Pill tone="success">{tText("À jour (Payé)")}</Pill>;
@@ -209,20 +216,17 @@ export default function ResidentsPage() {
         );
       },
     },
-    { header: "Statut", cell: () => <Pill tone="dark">{tText("Propriétaire")}</Pill> },
-    { header: "Ajouté le", cell: (r) => <span className="text-stone-500">{new Date(r.createdAt).toLocaleDateString(locale === "ar" ? "ar-DZ" : locale === "en" ? "en-US" : "fr-FR")}</span> },
+    { header: "Ajouté le", cell: (r) => <span className="text-stone-500">{new Date(r.createdAt).toLocaleDateString(locale === "ar" ? "ar-DZ" : locale === "en" ? "en-GB" : "fr-FR")}</span> },
     {
       header: "Actions",
       align: "right",
       cell: (r) => (
         <div className="flex items-center justify-end gap-1.5">
-          <a href={`tel:${r.telephone}`} title={`${tText("Appeler")} ${fullName(r)}`} className={button("secondary", "sm")}>
+          <a href={`tel:${r.telephone}`} title={`${tText("Appeler")} ${fullName(r)}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={button("secondary", "sm")}>
             <Phone className="h-3.5 w-3.5" aria-hidden />
-            {tText("Appeler")}
           </a>
-          <a href={`mailto:${r.email}`} title={`${tText("Email")} ${fullName(r)}`} className={button("secondary", "sm")}>
+          <a href={`mailto:${r.email}`} title={`${tText("Email")} ${fullName(r)}`} aria-label={`${tText("Email")} ${fullName(r)}`} className={button("secondary", "sm")}>
             <Mail className="h-3.5 w-3.5" aria-hidden />
-            {tText("Email")}
           </a>
           <button
             type="button"
@@ -271,10 +275,16 @@ export default function ResidentsPage() {
             : tText("Gestion des propriétaires et de leurs appartements.")
         }
         actions={
-          <button type="button" disabled={!canAdd} onClick={() => setAdding(true)} className={button("primary")}>
-            <UserPlus className="h-4 w-4" aria-hidden />
-            {t.residents.ajouterResident}
-          </button>
+          <>
+            <button type="button" disabled={!canAdd} onClick={() => setImporting(true)} className={button("secondary")}>
+              <FileSpreadsheet className="h-4 w-4" aria-hidden />
+              {tText("Importer depuis Excel")}
+            </button>
+            <button type="button" disabled={!canAdd} onClick={() => setAdding(true)} className={button("primary")}>
+              <UserPlus className="h-4 w-4" aria-hidden />
+              {t.residents.ajouterResident}
+            </button>
+          </>
         }
       />
 
@@ -290,9 +300,9 @@ export default function ResidentsPage() {
             <Building2 className="h-6 w-6" aria-hidden />
           </span>
           <p className="mt-4 max-w-sm text-sm text-stone-500">
-            {espace.residence
+            {tText(espace.residence
               ? "Aucun bâtiment n'existe encore dans votre résidence. Le Super Admin doit d'abord créer les bâtiments."
-              : "Aucune résidence ne vous est encore attribuée. Contactez le Super Admin."}
+              : "Aucune résidence ne vous est encore attribuée. Contactez le Super Admin.")}
           </p>
         </section>
       ) : residents ? (
@@ -331,15 +341,9 @@ export default function ResidentsPage() {
           </label>
 
           <ExportPeriodToolbar
-            startDate={startDate}
-            endDate={endDate}
-            onPeriodChange={(s, e) => {
-              setStartDate(s);
-              setEndDate(e);
-            }}
             onExportCsv={() => {
               const dataToExport = rows.map((r) => {
-                const impaye = impayesMap.get(r.id);
+                const impaye = dettes?.get(r.id);
                 return {
                   "Nom complet": fullName(r),
                   Email: r.email,
@@ -347,15 +351,14 @@ export default function ResidentsPage() {
                   Bâtiment: r.batiment?.nom ?? "Non assigné",
                   Appartement: r.appartement?.nom ?? "Non assigné",
                   Étage: r.appartement?.etage !== undefined ? etageLabel(r.appartement.etage) : "-",
-                  "Statut Cotisations": impaye ? `En retard (${impaye.moisImpayes} mois)` : "À jour",
-                  "Total dû (DZD)": impaye ? impaye.totalDu : 0,
+                  "Statut Cotisations": !dettes ? "" : impaye ? `En retard (${impaye.charges.length} mois)` : "À jour",
+                  "Total dû (DZD)": !dettes ? "" : impaye ? impaye.totalDu : 0,
                 };
               });
-              downloadCsv(dataToExport, `registre-residents-${startDate}_${endDate}.csv`);
-              notify("Registre des résidents exporté en CSV.");
+              notify(downloadCsv(dataToExport, `registre-residents-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Registre des résidents exporté en CSV." : NOTHING_TO_EXPORT);
             }}
             onPrint={() => window.print()}
-            title="Période du registre"
+            title="Exporter le registre"
           />
 
           <DataTable
@@ -400,6 +403,8 @@ export default function ResidentsPage() {
           }}
         />
       )}
+
+      {importing && <ImportResidentsModal batiments={availableBatiments} onClose={() => setImporting(false)} onImported={() => setVersion((v) => v + 1)} />}
 
       {editingResident && (espace?.residence || isSuperAdmin) && (
         <EditResidentModal
@@ -692,7 +697,6 @@ function EditResidentModal({
   const [batimentId, setBatimentId] = useState(resident.batiment?.id ?? batiments[0]?.id ?? "");
   const [etage, setEtage] = useState(resident.appartement?.etage ?? 0);
   const [appartement, setAppartement] = useState(resident.appartement?.nom ?? "");
-  const [password, setPassword] = useState("");
 
   const activeBatId = batimentId || batiments[0]?.id || "";
   const batiment = batiments.find((b) => b.id === activeBatId);
@@ -709,7 +713,6 @@ function EditResidentModal({
         idBatiment: batimentId,
         etage,
         appartement,
-        ...(password.trim() ? { password: password.trim() } : {}),
       });
       onUpdated();
     });
@@ -770,22 +773,8 @@ function EditResidentModal({
             value={appartement}
             onChange={(e) => setAppartement(e.target.value)}
             required
-            maxLength={40}
+            maxLength={20}
             placeholder="Ex : 12, A-04..."
-          />
-        </fieldset>
-
-        <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Changer le mot de passe (facultatif)")}</legend>
-          <Field
-            label="Nouveau mot de passe"
-            type="text"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={6}
-            maxLength={128}
-            placeholder="Laissez vide pour conserver l'actuel"
-            hint="Laissez vide si vous ne souhaitez pas modifier le mot de passe."
           />
         </fieldset>
 

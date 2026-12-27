@@ -5,11 +5,18 @@ import { primaryRole } from "@/lib/roles";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "./session";
 
-// Residence-level records (documents, configuration, staff, expenses, assemblies) are managed by
+// Residence-level records (documents, configuration, staff, expenses) are managed by
 // the residence's admin (or a Super Admin). A sub-admin reads them. Mirrors the API's rule.
 export function useCanManageResidence(): boolean {
   const { account } = useSession();
   return primaryRole(account) !== "sub_admin";
+}
+
+// Records tied to a building can be edited by that building's sub-admin; residence-wide ones
+// only by the admin. (A sub-admin never receives another building's records.)
+export function useCanEditRecord(): (record: { batiment?: unknown }) => boolean {
+  const canManage = useCanManageResidence();
+  return (record) => canManage || Boolean(record.batiment);
 }
 
 export function ReadOnlyNotice() {

@@ -4,16 +4,19 @@ import Joi from "joi";
 
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
+import { accountKey, loginKey } from "../middleware/rateLimiters";
 import { validate } from "../middleware/validate";
 import { money, periode, withBody } from "../routes/schemas";
 import { addMonths } from "../services/abonnement.service";
-import { outcome } from "../services/assemblees.service";
+import { chargesAEnvoyer, dernierePeriodeApres, heureAlger, prochainEnvoi } from "../services/automatisation.service";
+import { moisDepense } from "../services/comptes.service";
 import { contractStatut } from "../services/documents.service";
-import { periodeLabel } from "../services/finances.service";
+import { dePeriode, periodeLabel, repartir } from "../services/finances.service";
 import { toCsv } from "../services/rapports.service";
 import { assertCanEditRecord, assertResidenceWriter, type StaffScope } from "../services/scope.service";
 import { generateTemporaryPassword, signAccessToken, verifyAccessToken } from "../services/token.service";
 import { roomsFor } from "../socket";
+import { chargeAppliesTo, round2, statutFacture } from "../utils/format";
 
 // ---- tiny express doubles ------------------------------------------------------------
 
@@ -185,24 +188,6 @@ describe("socket rooms", () => {
 
 // ---- business rules ------------------------------------------------------------------
 
-describe("general assembly majorities", () => {
-  test("Art. 24: more for than against among votes cast", () => {
-    expect(outcome("Art. 24 (Majorité simple)", 300, 200, 1000, false)).toBe("Approuvée");
-    expect(outcome("Art. 24 (Majorité simple)", 200, 300, 1000, false)).toBe("En cours");
-    expect(outcome("Art. 24 (Majorité simple)", 200, 300, 1000, true)).toBe("Rejetée");
-  });
-
-  test("Art. 25: more than half of all tantièmes", () => {
-    expect(outcome("Art. 25 (Majorité absolue)", 500, 0, 1000, true)).toBe("Rejetée");
-    expect(outcome("Art. 25 (Majorité absolue)", 501, 0, 1000, false)).toBe("Approuvée");
-  });
-
-  test("Art. 26: two thirds of all tantièmes", () => {
-    expect(outcome("Art. 26 (Double majorité)", 666, 0, 1000, true)).toBe("Rejetée");
-    expect(outcome("Art. 26 (Double majorité)", 667, 0, 1000, false)).toBe("Approuvée");
-  });
-});
-
 describe("contract status", () => {
   const now = new Date("2026-11-23T12:00:00Z");
   test("is derived from the end date", () => {
@@ -210,6 +195,15 @@ describe("contract status", () => {
     expect(contractStatut("10/12/2026", now)).toBe("Expire bientôt");
     expect(contractStatut("2027-06-30", now)).toBe("Actif");
     expect(contractStatut(undefined, now)).toBe("Actif");
+    expect(contractStatut("31 Déc 2026", now)).toBe("Expire bientôt");
+    expect(contractStatut("1 août 2026", now)).toBe("Expiré");
+    expect(contractStatut("31 Décembre 2027", now)).toBe("Actif");
+  });
+
+  test("a contract still counts on its last day", () => {
+    const afternoon = new Date("2026-12-14T15:00:00Z");
+    expect(contractStatut("2026-12-14", afternoon)).toBe("Expire bientôt");
+    expect(contractStatut("2026-12-13", afternoon)).toBe("Expiré");
   });
 });
 
@@ -224,6 +218,13 @@ describe("dates", () => {
   });
 });
 
+describe("amounts", () => {
+  test("sums with cents are exact", () => {
+    expect(round2(100.1 + 200.2)).toBe(300.3);
+    expect(round2(2000 + 1500 + 100.1 + 200.2)).toBe(3800.3);
+  });
+});
+
 describe("CSV exports", () => {
   test("neutralise spreadsheet formulas and quote special characters", () => {
     const csv = toCsv([{ Nom: "=HYPERLINK(\"http://evil\")", Note: "a;b", Montant: 3500 }]);
@@ -231,6 +232,10 @@ describe("CSV exports", () => {
     expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(csv).toContain(`"a;b"`);
     expect(csv).toContain("3500");
+  });
+
+  test("write amounts so that French Excel reads them as numbers", () => {
+    expect(toCsv([{ Solde: -1250.75, Montant: 3500.5 }])).toContain("-1250,75;3500,5");
   });
 });
 
@@ -262,4 +267,102 @@ describe("trustedFilter", () => {
     const fromRequest = { email: { $ne: null } };
     expect(sanitizeFilter(fromRequest).email).toEqual({ $eq: { $ne: null } });
   });
+});
+
+describe("charges limited to one building", () => {
+  test("the building is recognised with or without the word in front", () => {
+    for (const scope of ["A", "Bâtiment A", "batiment a", "Bat. A", "Bloc A"]) {
+      expect(chargeAppliesTo(scope, "A", ["A", "B"])).toBe(true);
+      expect(chargeAppliesTo(scope, "B", ["A", "B"])).toBe(false);
+    }
+    expect(chargeAppliesTo("A", "Bâtiment B", ["Bâtiment A", "Bâtiment B"])).toBe(false);
+  });
+  test("an exact name wins over a shared letter", () => {
+    expect(chargeAppliesTo("Bloc A", "Tour A", ["Bloc A", "Tour A"])).toBe(false);
+    expect(chargeAppliesTo("Bloc A", "Bloc A", ["Bloc A", "Tour A"])).toBe(true);
+  });
+  test("any other scope is billed to every flat", () => {
+    expect(chargeAppliesTo("Tous les logements", "B", ["A", "B"])).toBe(true);
+  });
+});
+
+describe("overdue invoices", () => {
+  const now = new Date(2026, 11, 24, 10);
+  test("an unpaid invoice is overdue the day after its due date", () => {
+    expect(statutFacture("À payer", "15/11/2026", now)).toBe("En retard");
+    expect(statutFacture("À payer", "2026-12-23", now)).toBe("En retard");
+    expect(statutFacture("À payer", "24/12/2026", now)).toBe("À payer");
+  });
+  test("a paid invoice or one without a real date keeps its status", () => {
+    expect(statutFacture("Payée", "15/11/2026", now)).toBe("Payée");
+    expect(statutFacture("À payer", "fin du mois", now)).toBe("À payer");
+  });
+});
+
+describe("request limits", () => {
+  const bearer = (token: string) => fakeReq({ ip: "10.0.0.1", headers: { authorization: `Bearer ${token}` } } as never);
+
+  test("neighbours on one address are counted per account", () => {
+    const a = accountKey(bearer(signAccessToken("a1", ["resident"])));
+    const b = accountKey(bearer(signAccessToken("b2", ["resident"])));
+    expect(a).toBe("u:a1");
+    expect(b).toBe("u:b2");
+  });
+
+  test("an invented token gets no counter of its own", () => {
+    expect(accountKey(bearer("abc.def.ghi"))).toBeNull();
+    expect(accountKey(fakeReq({}))).toBeNull();
+  });
+
+  test("sign-in attempts are counted per address and email", () => {
+    const key = (ip: string, email: unknown) => loginKey(fakeReq({ ip, body: { email } } as never));
+    expect(key("10.0.0.1", "A@example.com ")).toBe(key("10.0.0.1", "a@example.com"));
+    expect(key("10.0.0.1", "a@example.com")).not.toBe(key("10.0.0.1", "b@example.com"));
+    expect(key("10.0.0.1", "a@example.com")).not.toBe(key("10.0.0.2", "a@example.com"));
+  });
+});
+
+describe("sharing a payment between debts", () => {
+  test("oldest first, the last one keeps the rest", () => {
+    expect(repartir([3800.3, 3800.3, 2000], 5000)).toEqual([
+      { montant: 3800.3, reste: 0 },
+      { montant: 1199.7, reste: 2600.6 },
+      { montant: 0, reste: 2000 },
+    ]);
+  });
+  test("cents add up exactly", () => {
+    expect(repartir([0.1, 0.2], 0.3)).toEqual([{ montant: 0.1, reste: 0 }, { montant: 0.2, reste: 0 }]);
+  });
+});
+
+test("months starting with a vowel are elided", () => {
+  expect(["2026-10", "2026-04", "2026-08", "2026-12"].map(dePeriode)).toEqual(["d'octobre 2026", "d'avril 2026", "d'août 2026", "de décembre 2026"]);
+});
+
+describe("automatic charges", () => {
+  const auto = { chargesAuto: true, jourCharges: 5, dernierePeriodeAuto: undefined as string | undefined };
+  test("the day follows Algerian time, not the server's", () => {
+    expect(heureAlger(new Date("2026-12-31T23:30:00Z"))).toEqual({ periode: "2027-01", jour: 1, heure: 0 });
+  });
+  test("sent from the chosen day, once a month", () => {
+    expect(chargesAEnvoyer(auto, new Date("2026-12-04T10:00:00Z"))).toBe(false);
+    expect(chargesAEnvoyer(auto, new Date("2026-12-05T10:00:00Z"))).toBe(true);
+    expect(chargesAEnvoyer({ ...auto, dernierePeriodeAuto: "2026-12" }, new Date("2026-12-06T10:00:00Z"))).toBe(false);
+    expect(chargesAEnvoyer({ ...auto, chargesAuto: false }, new Date("2026-12-06T10:00:00Z"))).toBe(false);
+  });
+  test("switched on after the day: nobody is billed on the spot", () => {
+    const now = new Date("2026-12-26T10:00:00Z");
+    const derniere = dernierePeriodeApres({ ...auto, chargesAuto: false }, true, 5, now);
+    expect(derniere).toBe("2026-12");
+    expect(prochainEnvoi({ ...auto, dernierePeriodeAuto: derniere }, now)).toBe("2027-01-05");
+    expect(dernierePeriodeApres({ ...auto, chargesAuto: false }, true, 28, now)).toBeUndefined();
+  });
+});
+
+test("an expense counts in the month it was paid", () => {
+  const createdAt = new Date("2026-10-10T10:00:00Z");
+  expect(moisDepense({ payeLe: new Date("2026-12-02T10:00:00Z"), date: "10/10/2026", createdAt })).toBe("2026-12");
+  expect(moisDepense({ date: "3/9/2026", createdAt })).toBe("2026-09");
+  expect(moisDepense({ date: "2026-08-15", createdAt })).toBe("2026-08");
+  expect(moisDepense({ date: "hier", createdAt })).toBe("2026-10");
 });

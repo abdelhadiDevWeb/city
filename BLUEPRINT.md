@@ -131,10 +131,9 @@ The web sidebar mirrors this (`client/app/dashboard/nav.ts`): Super Admin gets t
 | Résidences & Bâtiments | Bâtiments & Sous-Admins |
 | Résidents & Propriétaires | Résidents & Propriétaires |
 | Personnel & Tâches | Finances & Charges |
-| Assemblées Générales | Maintenance & Pannes |
-| Statistiques | Personnel & Tâches |
-| Gestion Abonnements | Annonces & Alertes |
-| Rapports & Exports | Assemblées Générales |
+| Statistiques | Maintenance & Pannes |
+| Gestion Abonnements | Personnel & Tâches |
+| Rapports & Exports | Annonces & Alertes |
 | Mon profil | Documents & Contrats |
 | | Rapports & Exports |
 | | Configuration & Types |
@@ -211,7 +210,7 @@ erDiagram
 | `Personnel` / `Tache` | staff (poste, horaire, statut) / tasks (assigneA as text, echeance, urgente) | |
 | `Annonce` | titre, contenu, audience, canaux, epinglee, isAlerte, niveauAlerte | Alerts are announcements with `isAlerte=true` |
 | `DocumentSyndic` | typeDoc contrat/document, prestataire, debut/fin, montantAnnuel | Metadata only, no file storage |
-| `ConfigResidence` | typesCharges, typesIncidents, modesPaiement | Auto-created on first read with 4 Algerian payment modes |
+| `ConfigResidence` | typesCharges, typesIncidents, modesPaiement, automatisation (chargesAuto, jourCharges, rappelAuto, rappelJours, comptesVisibles) | Auto-created on first read with 4 Algerian payment modes |
 
 Many dates on operational models are stored as **French-formatted strings** (`toLocaleDateString("fr-FR")`), not `Date`.
 
@@ -249,10 +248,15 @@ flowchart LR
   G["POST /finances/generer<br/>(Admin: all buildings · Sub-Admin: own building)"] --> C["One Charge per flat<br/>statut=impaye, totalDu=3500, moisImpayes=1"]
   C --> E["POST /finances/encaisser/:id<br/>mode, reference"]
   E --> P["Charge → paye<br/>datePaiement, encaissePar = actor name"]
-  M["POST /finances/paiements<br/>(manual payment entry)"] --> P
+  C --> R["POST /finances/reglements<br/>one amount, oldest month first"]
+  R --> P
+  R --> A["Part payment: own paye row (idChargeSource)<br/>the debt keeps the rest (totalDu, dejaPaye)"]
+  M["POST /finances/paiements<br/>(money that is not for a debt)"] --> P
   C --> V["Residence view shows per-flat<br/>paye / impaye / aucun"]
 ```
 
+- Automatic charges and reminders: `automatisation.service.ts` runs at startup and every 30 minutes, acts only between 9h and 20h (Algiers), for residences whose admin has a paid subscription. Charges once per month (`dernierePeriodeAuto`), one reminder per bill (`Charge.rappelLe`). Off by default.
+- `GET /me/comptes` gives a resident the month's income and paid expenses by category, only if `comptesVisibles` is on.
 - Expenses and supplier invoices are both `Depense` rows; an invoice is paid with `POST /finances/factures/:id/payer`.
 - The dashboard reads one payload: `impayes`, `paiements`, `depenses`, `factures`.
 
@@ -301,7 +305,6 @@ Staff have a status (En service / Repos / Congé). Tasks move **À faire → En 
 | Page | Data source |
 |---|---|
 | Overview, Résidences, Bâtiments, Résidents, Abonnements, Statistiques, Finances, Maintenance, Personnel, Annonces, Documents, Configuration, Mon Espace | ✅ real API |
-| Assemblées Générales (sessions, resolutions, votes, projection mode) | ❌ hard-coded `INITIAL_SESSIONS` in component state; nothing is saved and there is no API |
 | Rapports & Exports | ❌ builds placeholder CSV/PDF files in the browser without real data |
 
 ---
@@ -312,19 +315,19 @@ Staff have a status (En service / Repos / Congé). Tasks move **À faire → En 
 |---|---|---|
 | `/health` | GET | public |
 | `/auth` | GET csrf · POST login, refresh, logout, logout-all | public / authenticated |
-| `/me` | GET | any authenticated |
+| `/me` | GET · GET charges, incidents, comptes · POST incidents (with a photo) | any authenticated · resident |
 | `/super-admins` | GET, POST, PUT/:id, DELETE/:id | super_admin |
 | `/stats` | GET | super_admin |
 | `/residences` | GET, POST, DELETE/:id (SA) · GET/:id, PUT/:id, POST/:id/batiments, PUT/DELETE/:id/batiments/:bid (SA, admin) | |
 | `/admins` | POST, PUT/:id, DELETE/:id | super_admin, admin |
 | `/abonnements` | GET (SA, admin) · POST/PUT/DELETE plans (SA) · GET /admins (SA) · GET /sous-admins, /sous-admins/kpis, POST/PATCH/DELETE /souscriptions (SA, admin) | |
-| `/residents` | GET, POST, PUT/:id, DELETE/:id | super_admin, admin, sub_admin |
+| `/residents` | GET, POST, POST import (20 lines at most per call), PUT/:id, DELETE/:id | super_admin, admin, sub_admin |
 | `/finances` | GET · POST encaisser/:id, paiements, depenses, factures/:id/payer, generer · PUT/DELETE depenses/:id, charges/:id | super_admin, admin, sub_admin |
 | `/maintenance` | GET · POST incidents · PATCH incidents/:id/statut · PUT/DELETE incidents/:id | admin, sub_admin |
 | `/personnel` | GET, POST, PUT/DELETE/:id · POST taches, PATCH taches/:id/statut, PUT/DELETE taches/:id | super_admin, admin, sub_admin |
 | `/annonces` | GET (+resident) · POST, POST alertes, PUT alertes/:id, PUT/:id, DELETE/:id, POST/:id/renvoyer | admin, sub_admin |
 | `/documents` | GET, POST, PUT/:id, DELETE/:id | admin, sub_admin |
-| `/configuration` | GET · POST/PATCH toggle/PUT/DELETE for charges, incidents, paiements | admin, sub_admin |
+| `/configuration` | GET · PUT automatisation (admin only) · POST/PATCH toggle/PUT/DELETE for charges, incidents, paiements | admin, sub_admin |
 | `/mon-espace` | GET | admin, sub_admin |
 | `/notifications` (alias `/notification`) | POST/DELETE push-token | authenticated |
 
@@ -358,7 +361,7 @@ These are observations from reading the code; none were tested against a running
 
 13. Mobile payments, posts/likes/comments, profile edit and password change are mock/local only.
 14. Chat is not persisted.
-15. Assemblées Générales and Rapports on the web are front-end mock-ups with no backend.
+15. Rapports on the web is a front-end mock-up with no backend.
 16. Documents store metadata only; there is no file upload or storage.
 17. A resident can log in on the web dashboard (same login endpoint); they get the manager menu and most pages return 403. Nothing blocks residents at web login.
 18. The mobile app has no token refresh, so the session dies when the access token expires.

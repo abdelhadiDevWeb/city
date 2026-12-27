@@ -8,7 +8,6 @@ import { Charge } from "../models/Charge";
 import { ConfigResidence } from "../models/ConfigResidence";
 import { Depense } from "../models/Depense";
 import { DocumentSyndic } from "../models/DocumentSyndic";
-import { Assemblee } from "../models/Assemblee";
 import { Incident } from "../models/Incident";
 import { Message } from "../models/Message";
 import { Personnel } from "../models/Personnel";
@@ -18,8 +17,10 @@ import { Residence } from "../models/Residence";
 import { Tache } from "../models/Tache";
 import { User, type UserDocument } from "../models/User";
 import { AppError } from "../utils/AppError";
+import { round2 } from "../utils/format";
 import { isDuplicateKeyError, runAtomic, trustedFilter } from "../utils/mongo";
 import { removeDocumentFiles } from "./documents.service";
+import { deleteImagesOf } from "./postImages.service";
 import { activeAccountIds } from "./accountStatus.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these ids come from our own queries.
@@ -117,7 +118,7 @@ export async function getResidenceDetails(id: string) {
         .map((a) => {
           const aptCharges = chargesByAppartement.get(String(a._id)) ?? [];
           const unpaid = aptCharges.filter((c) => c.statut === "impaye");
-          const totalDu = unpaid.reduce((sum, c) => sum + (c.totalDu || 0), 0);
+          const totalDu = round2(unpaid.reduce((sum, c) => sum + (c.totalDu || 0), 0));
           const moisImpayes = unpaid.reduce((sum, c) => sum + (c.moisImpayes || 0), 0);
           const hasOwner = Boolean(a.idProprietaire);
           return {
@@ -215,7 +216,7 @@ export async function deleteResidence(id: string) {
     if (batimentIds.length > 0) await Appartement.deleteMany({ idBatiment: inIds(batimentIds) }, opts);
     await User.deleteMany(byResidence, opts);
     if (userIds.length > 0) await RefreshToken.deleteMany({ accountType: "User", accountId: inIds(userIds) }, opts);
-    for (const model of [Charge, Depense, Incident, Personnel, Tache, Annonce, DocumentSyndic, ConfigResidence, Message, Post, Assemblee] as const) {
+    for (const model of [Charge, Depense, Incident, Personnel, Tache, Annonce, DocumentSyndic, ConfigResidence, Message, Post] as const) {
       await (model as unknown as { deleteMany: (f: object, o: object) => Promise<unknown> }).deleteMany(byResidence, opts);
     }
     await Admin.updateMany(byResidence, { $set: { idResidence: null, idBatiment: null } }, opts);
@@ -223,7 +224,7 @@ export async function deleteResidence(id: string) {
 
   // Attached files live outside the transaction (GridFS); removed once the records are gone.
   await removeDocumentFiles(filesToRemove);
-
+  await deleteImagesOf({ idResidence: String(residence._id) });
   return { ok: true };
 }
 
@@ -285,10 +286,11 @@ export async function deleteBatiment(residenceId: string, batimentId: string) {
       await User.deleteMany({ _id: inIds(userIds) }, opts);
       await RefreshToken.deleteMany({ accountType: "User", accountId: inIds(userIds) }, opts);
       await Message.deleteMany({ idAuthor: inIds(userIds) }, opts);
+      await Message.deleteMany({ idRecipient: inIds(userIds) }, opts);
       await Post.deleteMany({ idAuthor: inIds(userIds) }, opts);
     }
     await Admin.updateMany(byBatiment, { $set: { idBatiment: null } }, opts);
   });
-
+  await deleteImagesOf({ userIds: userIds.map(String) });
   return { ok: true };
 }

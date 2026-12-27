@@ -13,6 +13,8 @@ export interface DepenseDocument extends Document {
   echeance: string;
   montant: number;
   typeDepense: "depense" | "facture";
+  // When it was marked as paid.
+  payeLe?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +37,7 @@ const depenseSchema = new Schema<DepenseDocument>(
     echeance: { type: String, default: "" },
     montant: { type: Number, required: true },
     typeDepense: { type: String, enum: ["depense", "facture"], default: "depense", index: true },
+    payeLe: { type: Date },
   },
   {
     timestamps: true,

@@ -1,23 +1,25 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 
+import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/avatar';
 import { Icon, type IconName } from '@/components/icon';
-import { Card } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Card, IconButton } from '@/components/ui';
+import { Control, FontSize, Radius, Spacing, TouchSlop } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import type { Post } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import { resolveImageUrl } from '@/services/api';
 import { fullName, timeAgo } from '@/utils/format';
+import { t } from '@/i18n';
 
 function Action({ icon, label, color, onPress, children }: { icon?: IconName; label: string; color: string; onPress: () => void; children?: ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
-      {children ?? (icon && <Icon name={icon} size={19} color={color} />)}
-      <Text style={[styles.actionLabel, { color }]}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={TouchSlop} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
+      {children ?? (icon && <Icon name={icon} size={18} color={color} />)}
+      <Text numberOfLines={1} style={[styles.actionLabel, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -26,27 +28,28 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
   const theme = useTheme();
   const { resident, toggleLike, addComment, deletePost } = useAppState();
   const [showComments, setShowComments] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const [draft, setDraft] = useState('');
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.get() }] }));
 
   const isAnnonce = post.kind === 'annonce';
-  const subtitle = post.author.role === 'syndic' ? `Syndic · ${residence}` : post.author.logement;
+  const subtitle = post.author.role === 'syndic' ? t('Syndic · {0}', residence) : t(post.author.logement ?? '');
   // The server says who may delete (author, or the residence's staff). Syndic announcements
   // are managed from the web dashboard, not from the feed.
   const isOwner = !isAnnonce && (post.canDelete ?? post.author.id === resident.id);
 
   function confirmDelete() {
     Alert.alert(
-      'Supprimer la publication',
-      'Êtes-vous sûr de vouloir supprimer cette publication ? Cette action est irréversible.',
+      t('Supprimer la publication'),
+      t('Êtes-vous sûr de vouloir supprimer cette publication ? Cette action est irréversible.'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('Annuler'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('Supprimer'),
           style: 'destructive',
           onPress: () => {
-            deletePost(post.id).catch((err: unknown) => Alert.alert('Suppression impossible', err instanceof Error ? err.message : 'Réessayez plus tard.'));
+            deletePost(post.id).catch((err: unknown) => Alert.alert(t('Suppression impossible'), t(err instanceof Error ? err.message : 'Réessayez plus tard.')));
           },
         },
       ]
@@ -64,7 +67,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
     setDraft('');
     addComment(post.id, text).catch((err: unknown) => {
       setDraft(text);
-      Alert.alert('Commentaire non envoyé', err instanceof Error ? err.message : 'Réessayez plus tard.');
+      Alert.alert(t('Commentaire non envoyé'), t(err instanceof Error ? err.message : 'Réessayez plus tard.'));
     });
   }
 
@@ -73,7 +76,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
       {isAnnonce && (
         <View style={[styles.annonceBanner, { backgroundColor: theme.brandSoft }]}>
           <Icon name="megaphone" size={14} color={theme.brandText} />
-          <Text style={[styles.annonceText, { color: theme.brandText }]}>Annonce officielle</Text>
+          <Text style={[styles.annonceText, { color: theme.brandText }]}>{t('Annonce officielle')}</Text>
         </View>
       )}
 
@@ -86,24 +89,20 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
             </Text>
             {post.author.role === 'syndic' && <Icon name="verified" size={15} color={theme.brand} />}
           </View>
-          <Text numberOfLines={1} style={[styles.meta, { color: theme.textSecondary }]}>
+          <Text style={[styles.meta, { color: theme.textSecondary }]}>
             {subtitle} · {timeAgo(post.createdAt)}
           </Text>
         </View>
-        {isOwner ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Supprimer ma publication"
-            hitSlop={10}
-            onPress={confirmDelete}
-            style={styles.deleteBtn}
-          >
-            <Icon name="trash" size={18} color={theme.danger} />
-          </Pressable>
-        ) : null}
+        {isOwner && <IconButton icon="more" label={t('Options de la publication')} onPress={() => setShowMenu((s) => !s)} style={styles.more} />}
       </View>
+      {isOwner && showMenu && (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Supprimer ma publication')} onPress={confirmDelete} style={({ pressed }) => [styles.deleteRow, { backgroundColor: theme.dangerSoft }, pressed && { opacity: 0.7 }]}>
+          <Icon name="trash" size={18} color={theme.danger} />
+          <Text style={[styles.actionLabel, { color: theme.danger }]}>{t('Supprimer')}</Text>
+        </Pressable>
+      )}
 
-      <Text style={[styles.body, { color: theme.text }]}>{post.text}</Text>
+      <Text reading style={[styles.body, { color: theme.text }]}>{post.text}</Text>
 
       {post.imageUrl && (
         <View style={styles.imageContainer}>
@@ -131,42 +130,48 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
             </View>
           )}
           <View style={styles.eventText}>
-            <Text style={[styles.eventTitle, { color: theme.text }]}>{post.event.titre}</Text>
-            <Text style={[styles.meta, { color: theme.textSecondary }]}>
+            <Text reading style={[styles.eventTitle, { color: theme.text }]}>{post.event.titre}</Text>
+            <Text reading style={[styles.meta, { color: theme.textSecondary }]}>
               {post.event.date} · {post.event.lieu}
             </Text>
           </View>
         </View>
       )}
 
-      {!isAnnonce && (
-      <View style={[styles.stats, { borderColor: theme.border }]}>
-        <View style={styles.statsLeft}>
-          <View style={[styles.statsHeart, { backgroundColor: theme.brand }]}>
-            <Icon name="heartFill" size={10} color="#FFFFFF" />
+      {!isAnnonce && post.likes + post.comments.length > 0 && (
+        <View style={styles.stats}>
+          <View style={styles.statsLeft}>
+            {post.likes > 0 && (
+              <>
+                <View style={[styles.statsHeart, { backgroundColor: theme.brand }]}>
+                  <Icon name="heartFill" size={11} color={theme.onBrand} />
+                </View>
+                <Text style={[styles.meta, { color: theme.textSecondary }]}>{post.likes}</Text>
+              </>
+            )}
           </View>
-          <Text style={[styles.meta, { color: theme.textSecondary }]}>{post.likes}</Text>
+          {post.comments.length > 0 && (
+            <Pressable accessibilityRole="button" onPress={() => setShowComments((s) => !s)} hitSlop={12}>
+              <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                {t(post.comments.length > 1 ? '{0} commentaires' : '{0} commentaire', post.comments.length)}
+              </Text>
+            </Pressable>
+          )}
         </View>
-        <Pressable onPress={() => setShowComments((s) => !s)} hitSlop={6}>
-          <Text style={[styles.meta, { color: theme.textSecondary }]}>
-            {post.comments.length} commentaire{post.comments.length > 1 ? 's' : ''}
-          </Text>
-        </Pressable>
-      </View>
       )}
 
-      <View style={styles.actions}>
+      <View style={[styles.actions, { borderColor: theme.border }]}>
         {!isAnnonce && (
           <>
-            <Action label="J’aime" color={post.liked ? theme.danger : theme.textSecondary} onPress={like}>
+            <Action label={t('J’aime')} color={post.liked ? theme.danger : theme.textSecondary} onPress={like}>
               <Animated.View style={heartStyle}>
-                <Icon name={post.liked ? 'heartFill' : 'heart'} size={19} color={post.liked ? theme.danger : theme.textSecondary} />
+                <Icon name={post.liked ? 'heartFill' : 'heart'} size={18} color={post.liked ? theme.danger : theme.textSecondary} />
               </Animated.View>
             </Action>
-            <Action icon="comment" label="Commenter" color={showComments ? theme.brand : theme.textSecondary} onPress={() => setShowComments((s) => !s)} />
+            <Action icon="comment" label={t('Commenter')} color={showComments ? theme.brandText : theme.textSecondary} onPress={() => setShowComments((s) => !s)} />
           </>
         )}
-        <Action icon="share" label="Partager" color={theme.textSecondary} onPress={() => Share.share({ message: `${fullName(post.author)} : ${post.text}` }).catch(() => {})} />
+        <Action icon="share" label={t('Partager')} color={theme.textSecondary} onPress={() => Share.share({ message: `${fullName(post.author)} : ${post.text}` }).catch(() => {})} />
       </View>
 
       {showComments && (
@@ -177,7 +182,7 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
               <View style={styles.commentBody}>
                 <View style={[styles.commentBubble, { backgroundColor: theme.backgroundElement }]}>
                   <Text style={[styles.commentName, { color: theme.text }]}>{fullName(c.author)}</Text>
-                  <Text style={[styles.commentText, { color: theme.text }]}>{c.text}</Text>
+                  <Text reading style={[styles.commentText, { color: theme.text }]}>{c.text}</Text>
                 </View>
                 <Text style={[styles.commentTime, { color: theme.textMuted }]}>{timeAgo(c.createdAt)}</Text>
               </View>
@@ -188,18 +193,17 @@ export function PostCard({ post, residence }: { post: Post; residence: string })
             <Avatar person={resident} size={30} />
             <View style={[styles.commentInput, { backgroundColor: theme.backgroundElement }]}>
               <TextInput
+                accessibilityLabel={t('Écrire un commentaire…')}
                 value={draft}
                 onChangeText={setDraft}
-                placeholder="Écrire un commentaire…"
+                placeholder={t('Écrire un commentaire…')}
                 placeholderTextColor={theme.textMuted}
                 onSubmitEditing={sendComment}
                 returnKeyType="send"
                 maxLength={500}
                 style={[styles.commentTextInput, { color: theme.text }]}
               />
-              <Pressable accessibilityLabel="Envoyer le commentaire" onPress={sendComment} disabled={!draft.trim()} hitSlop={8}>
-                <Icon name="send" size={18} color={draft.trim() ? theme.brand : theme.textMuted} />
-              </Pressable>
+              <IconButton icon="send" label={t('Envoyer le commentaire')} onPress={sendComment} disabled={!draft.trim()} color={draft.trim() ? theme.brandText : theme.textMuted} style={styles.sendComment} />
             </View>
           </View>
         </View>
@@ -221,7 +225,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   annonceText: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
@@ -242,17 +246,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   name: {
-    fontSize: 15,
+    fontSize: FontSize.md,
     fontWeight: '700',
     flexShrink: 1,
   },
   meta: {
-    fontSize: 12.5,
+    fontSize: FontSize.xs,
     fontWeight: '500',
   },
   body: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: FontSize.md,
+    lineHeight: 24,
     paddingHorizontal: Spacing.three,
     paddingTop: 12,
   },
@@ -268,7 +272,7 @@ const styles = StyleSheet.create({
   eventIcon: {
     width: 42,
     height: 42,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -277,17 +281,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   eventTitle: {
-    fontSize: 14,
+    fontSize: FontSize.sm,
     fontWeight: '700',
-  },
-  eventButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radius.full,
-  },
-  eventButtonText: {
-    fontSize: 12,
-    fontWeight: '800',
   },
   stats: {
     flexDirection: 'row',
@@ -295,8 +290,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: Spacing.three,
     marginTop: 14,
-    paddingBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   statsLeft: {
     flexDirection: 'row',
@@ -312,18 +305,24 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 6,
+    flexWrap: 'wrap', // large text on a small phone: the last action goes below
+    justifyContent: 'space-between',
+    marginTop: 12,
+    marginHorizontal: 12,
+    paddingVertical: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    gap: 4,
+    flexShrink: 1,
+    minHeight: Control.md,
+    paddingHorizontal: 2,
   },
   actionLabel: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   comments: {
@@ -347,38 +346,52 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: Radius.md,
     borderTopLeftRadius: 4,
   },
   commentName: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   commentText: {
-    fontSize: 14,
-    lineHeight: 19,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
   },
   commentTime: {
-    fontSize: 11,
+    fontSize: FontSize.xs,
     fontWeight: '600',
-    marginLeft: 12,
+    marginStart: 12,
   },
   commentInput: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    borderRadius: Radius.full,
+    paddingStart: 14,
+    minHeight: Control.md,
+    borderRadius: 22,
   },
   commentTextInput: {
     flex: 1,
-    fontSize: 14,
-    paddingVertical: 9,
+    minWidth: 0,
+    fontSize: FontSize.md,
+    paddingVertical: 8,
   },
-  deleteBtn: {
-    padding: 6,
-    borderRadius: Radius.full,
+  more: {
+    marginEnd: -10,
+  },
+  deleteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: Control.md,
+    marginHorizontal: Spacing.three,
+    marginTop: 12,
+    borderRadius: Radius.md,
+  },
+  sendComment: {
+    marginStart: -4,
   },
   imageContainer: {
     marginHorizontal: Spacing.three,
@@ -394,6 +407,6 @@ const styles = StyleSheet.create({
   eventImage: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: Radius.md,
   },
 });

@@ -1,14 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { LogBox, useColorScheme } from 'react-native';
+import { ActivityIndicator, LogBox, useColorScheme, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { SplashOverlay } from '@/components/splash-overlay';
 import { InAppNotificationBanner } from '@/components/in-app-banner';
-import { Brand } from '@/constants/theme';
+import { Brand, FontSize } from '@/constants/theme';
 import { AppStateProvider, useAppState } from '@/context/app-state';
+import { loadLangue, t } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 
 LogBox.ignoreLogs([
@@ -53,6 +55,16 @@ function RootNavigator() {
   }, [authStatus]);
 
   if (authStatus === "loading") return null;
+  if (authStatus === "unreachable") {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32, backgroundColor: theme.background }}>
+        <ActivityIndicator color={Brand} />
+        <Text reading accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: theme.textSecondary }}>
+          {t('Connexion au serveur en cours… Vérifiez votre réseau, vous restez connecté.')}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <Stack
@@ -62,15 +74,16 @@ function RootNavigator() {
         headerStyle: { backgroundColor: theme.background },
         headerShadowVisible: false,
         headerTintColor: theme.text,
-        headerTitleStyle: { fontWeight: '700' },
+        headerTitleStyle: { fontSize: FontSize.lg, fontWeight: '700' },
         headerBackButtonDisplayMode: 'minimal',
       }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
-        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Modifier le profil", presentation: "modal" }} />
-        <Stack.Screen name="signalements" options={{ headerShown: true, title: "Mes signalements" }} />
-        <Stack.Screen name="signaler" options={{ headerShown: true, title: "Signaler un problème", presentation: "modal" }} />
+        <Stack.Screen name="notifications" options={{ headerShown: true, title: t('Notifications') }} />
+        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: t('Modifier le profil'), presentation: "modal" }} />
+        <Stack.Screen name="signalements" options={{ headerShown: true, title: t('Mes signalements') }} />
+        <Stack.Screen name="comptes" options={{ headerShown: true, title: t('Où va mon argent ?') }} />
+        <Stack.Screen name="signaler" options={{ headerShown: true, title: t('Signaler un problème'), presentation: "modal" }} />
       </Stack.Protected>
       <Stack.Protected guard={authStatus === "mustChangePassword"}>
         <Stack.Screen name="change-password" options={{ animation: "fade" }} />
@@ -85,7 +98,14 @@ function RootNavigator() {
 export default function RootLayout() {
   const scheme = useColorScheme();
   const theme = useTheme();
+  const [ready, setReady] = useState(false);
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+
+  // The language decides every text and the reading direction: nothing is drawn before it.
+  useEffect(() => {
+    void loadLangue().then(setReady);
+  }, []);
+  if (!ready) return null;
 
   return (
     <ThemeProvider

@@ -49,7 +49,6 @@ export interface Translations {
     maintenance: string;
     personnel: string;
     annonces: string;
-    assemblees: string;
     documents: string;
     abonnements: string;
     statistiques: string;
@@ -146,18 +145,6 @@ export interface Translations {
     prendreEnCharge: string;
     cloturer: string;
     preuvePhoto: string;
-  };
-  assemblees: {
-    title: string;
-    subtitle: string;
-    prochaineSession: string;
-    quorumTantiemes: string;
-    resolutions: string;
-    modeProjection: string;
-    pvCertifie: string;
-    voterPour: string;
-    voterContre: string;
-    abstention: string;
   };
   annonces: {
     title: string;

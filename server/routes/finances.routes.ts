@@ -27,6 +27,15 @@ const paiementSchema = withBody(
   }),
 );
 
+const reglementSchema = withBody(
+  Joi.object({
+    idCharges: Joi.array().items(objectId).min(1).max(120).unique().required(),
+    montant: money.greater(0).required(),
+    modePaiement: requiredText(100),
+    reference: optionalText(100),
+  }),
+);
+
 const depenseFields = {
   categorie: Joi.string().trim().min(1).max(100),
   fournisseur: Joi.string().trim().min(1).max(150),
@@ -72,6 +81,7 @@ financesRouter.use(requireAuth, requireRole("super_admin", "admin", "sub_admin")
 financesRouter.get("/", finances.getFinances);
 financesRouter.post("/encaisser/:id", validate(encaisserSchema), finances.encaisser);
 financesRouter.post("/paiements", validate(paiementSchema), finances.createPaiement);
+financesRouter.post("/reglements", validate(reglementSchema), finances.reglerDettes);
 financesRouter.post("/depenses", validate(createDepenseSchema), finances.createDepense);
 financesRouter.put("/depenses/:id", validate(updateDepenseSchema), finances.updateDepense);
 financesRouter.delete("/depenses/:id", validate(paramsOnly), finances.deleteDepense);

@@ -11,7 +11,6 @@ import {
   FileSignature,
   Receipt,
   Scale,
-  ScrollText,
   ShieldAlert,
   Siren,
   Sparkles,
@@ -39,16 +38,12 @@ export function SmartActionCenter({
   pannesCount = 0,
   pannesSummary = "",
   contratsExpirantCount = 0,
-  agDate = "20 Novembre 2026",
-  agQuorumPct = 74.5,
 }: {
   impayesCount?: number;
   totalImpayes?: number;
   pannesCount?: number;
   pannesSummary?: string;
   contratsExpirantCount?: number;
-  agDate?: string;
-  agQuorumPct?: number;
 }) {
   const { tText, locale, formatCurrency } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
@@ -119,25 +114,7 @@ export function SmartActionCenter({
     });
   }
 
-  // AG banner
-  const displayAgDate = locale === "ar" ? "20 نوفمبر 2026" : locale === "en" ? "November 20, 2026" : agDate;
-  alerts.push({
-    id: "alert-ag",
-    type: "info",
-    title: locale === "ar"
-      ? `الجمعية العامة القادمة مبرمجة بتاريخ ${displayAgDate}`
-      : locale === "en"
-      ? `Next General Assembly (GA) scheduled for ${displayAgDate}`
-      : `Prochaine Assemblée Générale (AG) planifiée le ${displayAgDate}`,
-    description: locale === "ar"
-      ? `اكتمل نصاب الحصص بنسبة ${agQuorumPct}% (745/1000 حصة). القرارات جاهزة للتصويت.`
-      : locale === "en"
-      ? `Quorum reached at ${agQuorumPct}% (745/1000 shares). Resolutions are ready for voting.`
-      : `Quorum des tantièmes réuni à ${agQuorumPct}% (745/1000 tantièmes). Les résolutions sont prêtes pour le vote.`,
-    actionLabel: locale === "ar" ? "الانتقال إلى الجمعية العامة والتصويت" : locale === "en" ? "Access GA & Votes" : "Accéder à l'AG & Votes",
-    actionHref: "/dashboard/assemblees",
-    icon: ScrollText,
-  });
+  if (alerts.length === 0) return null;
 
   const STYLE_BY_TYPE = {
     danger: {

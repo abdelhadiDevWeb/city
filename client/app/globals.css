@@ -30,3 +30,40 @@ body {
     linear-gradient(to bottom, rgb(28 25 23 / 0.08) 1px, transparent 1px);
   background-size: 44px 44px;
 }
+
+/* Paper: only the content, without menus and buttons. When a window is open (receipt, reminder
+   letter), only that window is printed. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: white;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  body:has([data-print-window]) * {
+    visibility: hidden;
+  }
+  body:has([data-print-window]) [data-print-window],
+  body:has([data-print-window]) [data-print-window] * {
+    visibility: visible;
+  }
+  body:has([data-print-window]) main > * > * > *:not(:has([data-print-window])) {
+    display: none;
+  }
+  [role="dialog"]:has([data-print-window]) {
+    position: static;
+    display: block;
+    padding: 0;
+  }
+  [data-print-window] {
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+    padding: 0;
+  }
+}

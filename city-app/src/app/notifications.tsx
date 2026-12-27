@@ -1,13 +1,15 @@
 import { router, Stack, type Href } from 'expo-router';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { Icon, type IconName } from '@/components/icon';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { Control, FontSize, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import type { AppNotification, NotificationKind } from '@/data/types';
 import { useTheme } from '@/hooks/use-theme';
 import { timeAgo } from '@/utils/format';
+import { t } from '@/i18n';
 
 const KIND: Record<NotificationKind, { icon: IconName; color: string; href: Href }> = {
   annonce: { icon: 'megaphone', color: '#F97316', href: '/' },
@@ -17,7 +19,7 @@ const KIND: Record<NotificationKind, { icon: IconName; color: string; href: Href
   chat: { icon: 'chat', color: '#059669', href: '/chat' },
   paiement: { icon: 'receipt', color: '#D97706', href: '/payments' },
   abonnement: { icon: 'premium', color: '#7C3AED', href: '/profile' },
-  maintenance: { icon: 'wrench', color: '#0284C7', href: '/notifications' },
+  maintenance: { icon: 'wrench', color: '#0284C7', href: '/signalements' },
 };
 
 function NotificationRow({ item }: { item: AppNotification }) {
@@ -40,8 +42,8 @@ function NotificationRow({ item }: { item: AppNotification }) {
         <Icon name={kind.icon} size={20} color={kind.color} />
       </View>
       <View style={styles.text}>
-        <Text style={[styles.title, { color: theme.text }]}>{item.titre}</Text>
-        <Text style={[styles.detail, { color: theme.textSecondary }]} numberOfLines={2}>
+        <Text reading style={[styles.title, { color: theme.text }]}>{item.titre}</Text>
+        <Text reading style={[styles.detail, { color: theme.textSecondary }]} numberOfLines={4}>
           {item.detail}
         </Text>
         <Text style={[styles.time, { color: item.lu ? theme.textMuted : theme.brandText }]}>{timeAgo(item.createdAt)}</Text>
@@ -57,8 +59,8 @@ export default function NotificationsScreen() {
   const { notifications, unreadCount, markAllRead } = useAppState();
 
   const sections = [
-    { title: 'Nouvelles', data: notifications.filter((n) => !n.lu) },
-    { title: 'Plus tôt', data: notifications.filter((n) => n.lu) },
+    { title: t('Nouvelles'), fresh: true, data: notifications.filter((n) => !n.lu) },
+    { title: t('Plus tôt'), fresh: false, data: notifications.filter((n) => n.lu) },
   ].filter((s) => s.data.length > 0);
 
   return (
@@ -67,9 +69,9 @@ export default function NotificationsScreen() {
         options={{
           headerRight: () =>
             unreadCount > 0 ? (
-              <Pressable onPress={markAllRead} hitSlop={10} style={styles.readAll}>
+              <Pressable accessibilityRole="button" onPress={markAllRead} style={styles.readAll}>
                 <Icon name="doneAll" size={16} color={theme.brandText} />
-                <Text style={[styles.readAllText, { color: theme.brandText }]}>Tout lire</Text>
+                <Text style={[styles.readAllText, { color: theme.brandText }]}>{t('Tout lire')}</Text>
               </Pressable>
             ) : null,
         }}
@@ -82,7 +84,7 @@ export default function NotificationsScreen() {
         renderSectionHeader={({ section }) => (
           <Text style={[styles.section, { color: theme.textSecondary, backgroundColor: theme.background }]}>
             {section.title}
-            {section.title === 'Nouvelles' && ` · ${section.data.length}`}
+            {section.fresh && ` · ${section.data.length}`}
           </Text>
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -91,8 +93,8 @@ export default function NotificationsScreen() {
             <View style={[styles.emptyIcon, { backgroundColor: theme.backgroundElement }]}>
               <Icon name="bell" size={28} color={theme.textMuted} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucune notification</Text>
-            <Text style={[styles.detail, { color: theme.textSecondary }]}>Vous êtes à jour !</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('Aucune notification')}</Text>
+            <Text reading style={[styles.detail, { color: theme.textSecondary }]}>{t('Vous êtes à jour !')}</Text>
           </View>
         }
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}
@@ -110,16 +112,18 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   readAll: {
+    paddingHorizontal: 16,
+    minHeight: Control.md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   readAllText: {
-    fontSize: 14,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   section: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -137,7 +141,7 @@ const styles = StyleSheet.create({
   icon: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -146,15 +150,15 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontSize: 14.5,
+    fontSize: FontSize.md,
     fontWeight: '700',
   },
   detail: {
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
   },
   time: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '700',
     marginTop: 4,
   },
@@ -181,7 +185,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: FontSize.lg,
     fontWeight: '800',
   },
 });

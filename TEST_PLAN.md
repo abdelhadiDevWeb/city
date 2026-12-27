@@ -4,17 +4,19 @@ Every workflow is tested by clicking through the real web dashboard and the real
 
 Each step lists the action and the **expected result**. A step passes only when the expected result is seen on screen (and, where noted, in the other role's screen).
 
+> Last full run: 24 December 2026, results in [TEST_RESULTS.md](TEST_RESULTS.md). It also covered four things missing below: every page at 375 px wide, every page with the server switched off, every page in Arabic and English, and moving a resident to another flat.
+
 ---
 
 ## 0. Setup
 
 | Item | How |
 |---|---|
-| Database | Throwaway `city_e2e` on the local MongoDB, dropped at the end. Your dev database is not touched. |
+| Database | Throwaway `city_fulltest` on the local MongoDB, dropped at the end. Your dev database is not touched. |
 | Server | `server/` on port 4000, `NODE_ENV=development`, a seeded test Super Admin. |
-| Web dashboard | `client/` dev server on port 3000 (proxies `/api` to the server). |
+| Web dashboard | `client/` production build (`next build` + `next start`) on port 3100 (proxies `/api` to the server). |
 | Mobile app | `city-app/` as an Expo **web** build on port 8081, `EXPO_PUBLIC_API_URL=http://localhost:4000`. |
-| Separate sessions | Logins are stored per address, so each role gets its own address: Super Admin on `localhost:3000`, Admin on `127.0.0.1:3000`, Sub-Admin on the machine's LAN IP `:3000`. Two residents: `localhost:8081` and `127.0.0.1:8081`. This lets several roles stay signed in at once and watch each other's changes live. |
+| Separate sessions | Logins are stored per address, so each role gets its own address: Super Admin on `localhost:3100`, Admin on `127.0.0.1:3100`, Sub-Admin on `sub.localhost:3100` (add it to `CORS_ORIGINS` for the test). Two residents: `localhost:8081` and `127.0.0.1:8081`. This lets several roles stay signed in at once and watch each other's changes live. |
 | Test accounts | Created during the run. One-time passwords are copied from the "Compte créé" dialog and never written into files. |
 | Evidence | A GIF recording for each phase, plus a PASS/FAIL table in `TEST_RESULTS.md`. |
 
@@ -61,7 +63,7 @@ Each step lists the action and the **expected result**. A step passes only when 
 
 1. Sub-Admin first login → forced password change → dashboard.
 2. **Résidents** → sees only building A's residents; adding someone in B is refused.
-3. Documents, Configuration, Personnel, Assemblées → "Consultation seule" notice, no create buttons.
+3. Documents, Configuration, Personnel → "Consultation seule" notice, no create buttons.
 4. **Annonces** → publish "Coupure d'eau bâtiment A". → Tagged building A.
 5. Create an **alerte** (critical level) for building A.
 6. **Maintenance** → create an incident. → Filed under building A.
@@ -89,7 +91,7 @@ With Resident 1 (`localhost:8081`), Resident 2 (`127.0.0.1:8081`), the Admin and
 3. **Chat**: Resident 1 writes in the building-A group. → Resident 2 receives it live; after a reload the history is still there.
 4. Private message from Resident 1 to Resident 2. → Only Resident 2 receives it.
 5. Resident 2 likes Resident 1's new post. → The count updates on Resident 1's screen.
-6. Admin deletes an inappropriate post (moderation). → It disappears for the residents.
+6. Admin deletes an inappropriate post in "Annonces & Alertes", tab "Publications des résidents". → It disappears for the residents.
 
 ## Phase 7: Maintenance loop
 
@@ -108,24 +110,23 @@ With Resident 1 (`localhost:8081`), Resident 2 (`127.0.0.1:8081`), the Admin and
 6. Admin adds an expense and a supplier invoice, pays the invoice; the "Bilan par catégorie" tab shows the real totals.
 7. A negative amount in the payment form is refused.
 
-## Phase 9: Documents, Assemblies, Staff, Reports, Activity log
+## Phase 9: Documents, Staff, Reports, Activity log
 
 1. **Documents**: add a contract ending in 30 days → "Expire bientôt"; attach a PDF → download returns the same file; attaching a renamed `.exe` as `.pdf` is refused.
 2. **Personnel**: add a staff member, create a task assigned to them, change its status; the Sub-Admin can move the task status forward.
-3. **Assemblées**: convene an AGO, add an Art. 25 resolution, record votes of 400 then 200 tantièmes → "En cours", then "Approuvée"; a vote exceeding the total is refused; print the minutes.
-4. **Rapports**: download each CSV (opens in Excel with accents intact) and open "Imprimer / PDF".
-5. **Journal d'activité**: shows the cashing, resident creations, password resets, deletions; the Admin sees only their residence; the Super Admin sees everything.
+3. **Rapports**: download each CSV (opens in Excel with accents intact) and open "Imprimer / PDF".
+4. **Journal d'activité**: shows the cashing, resident creations, password resets, deletions; the Admin sees only their residence; the Super Admin sees everything.
 
 ## Phase 10: Cross-residence isolation and the Super Admin view
 
-1. Témoin's admin logs in: sees none of Les Oliviers' residents, finances, documents or assemblies.
-2. Super Admin → **Personnel / Assemblées / Rapports** with the residence picker: switches between the two residences and sees each one's data.
+1. Témoin's admin logs in: sees none of Les Oliviers' residents, finances or documents.
+2. Super Admin → **Personnel / Rapports** with the residence picker: switches between the two residences and sees each one's data.
 3. Super Admin edits another Super Admin's password → that account must change it at next login. Changing your own password from the edit form is refused (use "Changer mon mot de passe").
 
 ## Phase 11: Subscription expiry and destructive actions
 
 1. Super Admin changes the Admin's subscription so it ends in 10 days → the Admin sees the yellow renewal banner.
-2. Mark it unpaid → the Admin and Sub-Admin are signed out and refused at login; residents are unaffected.
+2. Mark it unpaid, and confirm in the window → the Admin and Sub-Admin are signed out and refused at login; residents are unaffected.
 3. Restore it.
 4. Delete building B: the confirmation requires typing "B" → its flat, Resident 3's account and charges are removed; Resident 3 can no longer log in.
 5. Delete Résidence Témoin (typed confirmation) → everything under it is gone; Témoin's admin is detached.
@@ -140,7 +141,7 @@ At each phase, also check:
 
 ## Cleanup
 
-Stop the three dev servers, drop `city_e2e`, close the tabs opened for the test, and write `TEST_RESULTS.md` (PASS/FAIL per step, with the bugs found and fixed).
+Stop the three dev servers, drop `city_fulltest`, close the tabs opened for the test, and write `TEST_RESULTS.md` (PASS/FAIL per step, with the bugs found and fixed).
 
 ---
 

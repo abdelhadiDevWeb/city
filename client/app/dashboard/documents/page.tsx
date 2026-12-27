@@ -52,6 +52,9 @@ import {
   card,
   describeError,
   downloadCsv,
+  inPeriod,
+  periodRange,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
@@ -67,6 +70,23 @@ const CONTRAT_TONE: Record<Contrat["statut"], Tone> = {
   "Expire bientôt": "warning",
   Expiré: "danger",
 };
+
+// Contract dates are stored as DD/MM/YYYY; date inputs work with YYYY-MM-DD.
+const frenchDate = (iso: string) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+function isoDate(value?: string): string {
+  const fr = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value ?? "");
+  if (fr) return `${fr[3]}-${fr[2]!.padStart(2, "0")}-${fr[1]!.padStart(2, "0")}`;
+  return /^\d{4}-\d{2}-\d{2}/.test(value ?? "") ? value!.slice(0, 10) : "";
+}
+
+const DOCUMENT_CATEGORIES = [
+  "Règlement de copropriété",
+  "Diagnostic Technique",
+  "Assurance Immeuble",
+  "Bilan Comptable & Audit",
+  "Plans d'architecture",
+  "Autre",
+];
 
 export default function DocumentsPage() {
   const { t, locale, isRTL, tText } = useI18n();
@@ -84,10 +104,8 @@ export default function DocumentsPage() {
   const [queryDocs, setQueryDocs] = useState("");
   const [filterDocs, setFilterDocs] = useState<string>("all");
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-01-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  const [startDate, setStartDate] = useState(() => periodRange("year").start);
+  const [endDate, setEndDate] = useState(() => periodRange("year").end);
 
   // Creation modals
   const [addingContrat, setAddingContrat] = useState(false);
@@ -124,7 +142,7 @@ export default function DocumentsPage() {
   const documentsResidence = data?.documentsResidence ?? [];
 
   const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
-  const totalBudgetContrats = sum(contrats.map((c) => c.montantAnnuel));
+  const totalBudgetContrats = sum(contrats.filter((c) => c.statut !== "Expiré").map((c) => c.montantAnnuel));
   const contratsActifsCount = contrats.filter((c) => c.statut === "Actif").length;
   const contratsExpireBientotCount = contrats.filter((c) => c.statut === "Expire bientôt" || c.statut === "Expiré").length;
 
@@ -151,7 +169,7 @@ export default function DocumentsPage() {
 
   function handleExportCsv() {
     if (tab === "contrats") {
-      const rows = filteredContrats.map((c) => ({
+      const rows = filteredContrats.filter((c) => inPeriod(c.debut, "", endDate) && inPeriod(c.fin, startDate, "")).map((c) => ({
         "Objet du contrat": c.objet,
         Prestataire: c.prestataire,
         "Date début": c.debut,
@@ -159,18 +177,16 @@ export default function DocumentsPage() {
         Statut: c.statut,
         "Montant annuel (DZD)": c.montantAnnuel,
       }));
-      downloadCsv(rows, `contrats-prestataires-${startDate}_${endDate}.csv`);
-      notify("Export CSV des contrats prestataires généré.");
+      notify(downloadCsv(rows, `contrats-prestataires-${startDate}_${endDate}.csv`) ? "Export CSV des contrats prestataires généré." : NOTHING_TO_EXPORT);
     } else {
-      const rows = filteredDocs.map((d) => ({
+      const rows = filteredDocs.filter((d) => inPeriod(d.ajouteLe, startDate, endDate)).map((d) => ({
         "Nom du document": d.nom,
         Catégorie: d.categorie,
         Format: d.format,
         Taille: d.taille,
         "Ajouté le": d.ajouteLe,
       }));
-      downloadCsv(rows, `coffre-fort-documents-${startDate}_${endDate}.csv`);
-      notify("Export CSV du coffre-fort numérique généré.");
+      notify(downloadCsv(rows, `coffre-fort-documents-${startDate}_${endDate}.csv`) ? "Export CSV du coffre-fort numérique généré." : NOTHING_TO_EXPORT);
     }
   }
 
@@ -200,9 +216,9 @@ export default function DocumentsPage() {
   function AttachButton({ id, nom, hasFile }: { id: string; nom: string; hasFile: boolean }) {
     if (!canManage) return null;
     return (
-      <label className={`${button("secondary", "sm")} cursor-pointer`} title={hasFile ? "Remplacer le fichier" : "Joindre un fichier (PDF, image, Word, Excel — 10 Mo max)"}>
+      <label className={`${button("secondary", "sm")} cursor-pointer`} title={tText(hasFile ? "Remplacer le fichier" : "Joindre un fichier (PDF, image, Word, Excel — 10 Mo max)")}>
         <Paperclip className="h-3.5 w-3.5" aria-hidden />
-        {hasFile ? "Remplacer" : "Joindre"}
+        {tText(hasFile ? "Remplacer" : "Joindre")}
         <input
           type="file"
           accept={ACCEPTED_FILES}
@@ -243,11 +259,11 @@ export default function DocumentsPage() {
             type="button"
             onClick={() => void handleDownload(c.id, c.objet, c.fichier)}
             disabled={!c.fichier}
-            title={c.fichier ? `${c.fichier.nom}` : "Aucun fichier joint"}
+            title={c.fichier ? `${c.fichier.nom}` : tText("Aucun fichier joint")}
             className={button("secondary", "sm")}
           >
             <Download className="h-3.5 w-3.5" aria-hidden />
-            Consulter
+            {tText("Consulter")}
           </button>
           <AttachButton id={c.id} nom={c.objet} hasFile={!!c.fichier} />
           <ActionGroup
@@ -284,11 +300,11 @@ export default function DocumentsPage() {
             type="button"
             onClick={() => void handleDownload(d.id, d.nom, d.fichier)}
             disabled={!d.fichier}
-            title={d.fichier ? d.fichier.nom : "Aucun fichier joint"}
+            title={d.fichier ? d.fichier.nom : tText("Aucun fichier joint")}
             className={button("secondary", "sm")}
           >
             <Download className="h-3.5 w-3.5" aria-hidden />
-            Télécharger
+            {tText("Télécharger")}
           </button>
           <AttachButton id={d.id} nom={d.nom} hasFile={!!d.fichier} />
           <ActionGroup
@@ -447,7 +463,6 @@ export default function DocumentsPage() {
                     options={[
                       { id: "all", label: "Tous les documents", count: documentsResidence.length },
                       { id: "règlement", label: "Règlements", count: documentsResidence.filter((d) => d.categorie.toLowerCase().includes("règlement")).length },
-                      { id: "assemblée générale", label: "PV d'AG", count: documentsResidence.filter((d) => d.categorie.toLowerCase().includes("assemblée")).length },
                       { id: "technique", label: "Technique", count: documentsResidence.filter((d) => d.categorie.toLowerCase().includes("technique")).length },
                     ]}
                   />
@@ -527,10 +542,14 @@ export default function DocumentsPage() {
         confirmLabel="Supprimer définitivement"
         onConfirm={async () => {
           if (!deletingItem) return;
-          await deleteDocument(deletingItem.id);
-          setDeletingItem(null);
-          setVersion((v) => v + 1);
-          notify("Élément supprimé avec succès.");
+          try {
+            await deleteDocument(deletingItem.id);
+            setDeletingItem(null);
+            setVersion((v) => v + 1);
+            notify("Élément supprimé avec succès.");
+          } catch (err) {
+            notify(describeError(err).message);
+          }
         }}
         onCancel={() => setDeletingItem(null)}
       />
@@ -553,8 +572,8 @@ function NouveauContratModal({
     const objet = formText(form, "objet");
     const prestataire = formText(form, "prestataire");
     const montantAnnuel = Number(form.get("montantAnnuel") ?? 0);
-    const debut = formText(form, "debut") || "01 Janvier 2026";
-    const fin = formText(form, "fin") || "31 Décembre 2026";
+    const debut = frenchDate(formText(form, "debut"));
+    const fin = frenchDate(formText(form, "fin"));
 
     void run(async () => {
       await createDocument({
@@ -566,8 +585,6 @@ function NouveauContratModal({
         debut,
         fin,
         categorie: "Contrat",
-        format: "PDF",
-        taille: "2.1 Mo",
       });
       onCreated();
     });
@@ -599,9 +616,9 @@ function NouveauContratModal({
             label="Montant annuel (DZD)"
             name="montantAnnuel"
             type="number"
-            defaultValue={180000}
+            placeholder="Ex: 180000"
             min={0}
-            step={1000}
+            step="any"
             required
           />
         </div>
@@ -610,15 +627,13 @@ function NouveauContratModal({
           <Field
             label="Date de prise d'effet (Début)"
             name="debut"
-            defaultValue="01 Jan 2026"
-            placeholder="Ex: 01 Jan 2026"
+            type="date"
             required
           />
           <Field
             label="Date d'échéance (Fin)"
             name="fin"
-            defaultValue="31 Déc 2026"
-            placeholder="Ex: 31 Déc 2026"
+            type="date"
             required
           />
         </div>
@@ -644,17 +659,17 @@ function NouveauDocumentModal({
     const form = new FormData(event.currentTarget);
     const nom = formText(form, "nom");
     const categorie = formText(form, "categorie") || "Règlement";
-    const format = formText(form, "format") || "PDF";
-    const taille = formText(form, "taille") || "1.5 Mo";
+    const fichier = form.get("fichier") as File;
 
     void run(async () => {
-      await createDocument({
-        typeDoc: "document",
-        nom,
-        categorie,
-        format,
-        taille,
-      });
+      const { id } = await createDocument({ typeDoc: "document", nom, categorie });
+      try {
+        await uploadDocumentFile(id, fichier);
+      } catch (err) {
+        // No empty entry left behind when the file is refused.
+        await deleteDocument(id).catch(() => {});
+        throw err;
+      }
       onCreated();
     });
   }
@@ -662,7 +677,7 @@ function NouveauDocumentModal({
   return (
     <Modal
       title="Déposer un Document de la Résidence"
-      description="Archivage de procès-verbaux d'AG, règlements de copropriété, diagnostics et bilans"
+      description="Archivage des règlements de copropriété, diagnostics et bilans"
       onClose={onClose}
     >
       <form onSubmit={onSubmit} className="space-y-4">
@@ -670,35 +685,17 @@ function NouveauDocumentModal({
           label="Titre / Nom du document"
           name="nom"
           required
-          placeholder="Ex: Procès-Verbal AG Ordinaire 2025"
+          placeholder="Ex: Règlement intérieur 2025"
           autoFocus
         />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label="Catégorie du document" name="categorie" defaultValue="Règlement">
-            <option value="Règlement de copropriété">Règlement de copropriété</option>
-            <option value="Procès-Verbal AG">Procès-Verbal AG</option>
-            <option value="Diagnostic Technique">Diagnostic Technique</option>
-            <option value="Assurance Immeuble">Assurance Immeuble</option>
-            <option value="Bilan Comptable & Audit">Bilan Comptable & Audit</option>
-            <option value="Plans d'architecture">Plans d'architecture</option>
-            <option value="Autre">Autre</option>
-          </SelectField>
+        <SelectField label="Catégorie du document" name="categorie" defaultValue="Règlement">
+          {DOCUMENT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </SelectField>
 
-          <SelectField label="Format du fichier" name="format" defaultValue="PDF">
-            <option value="PDF">Document PDF (.pdf)</option>
-            <option value="DOCX">Document Word (.docx)</option>
-            <option value="XLSX">Tableur Excel (.xlsx)</option>
-            <option value="JPG/PNG">Scan / Image (.jpg, .png)</option>
-          </SelectField>
-        </div>
-
-        <Field
-          label="Taille estimée du fichier"
-          name="taille"
-          defaultValue="1.8 Mo"
-          placeholder="Ex: 2.4 Mo, 650 Ko"
-        />
+        <Field label="Fichier" name="fichier" type="file" accept={ACCEPTED_FILES} required hint="PDF, image, Word ou Excel, 10 Mo maximum." />
 
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Déposer le document" onCancel={onClose} />
@@ -726,9 +723,8 @@ function EditContratModal({
         objet: formText(form, "objet"),
         prestataire: formText(form, "prestataire"),
         montantAnnuel: Number(form.get("montantAnnuel") ?? 0),
-        statut: (formText(form, "statut") as Contrat["statut"]) || "Actif",
-        debut: formText(form, "debut") || undefined,
-        fin: formText(form, "fin") || undefined,
+        debut: frenchDate(formText(form, "debut")) || undefined,
+        fin: frenchDate(formText(form, "fin")) || undefined,
       });
       onUpdated();
     });
@@ -740,16 +736,11 @@ function EditContratModal({
         <Field label="Objet du contrat" name="objet" defaultValue={contrat.objet} required autoFocus />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Prestataire" name="prestataire" defaultValue={contrat.prestataire} required />
-          <Field label="Montant annuel (DZD)" name="montantAnnuel" type="number" defaultValue={contrat.montantAnnuel} required />
+          <Field label="Montant annuel (DZD)" name="montantAnnuel" type="number" step={0.01} defaultValue={contrat.montantAnnuel} required />
         </div>
-        <SelectField label="Statut du contrat" name="statut" defaultValue={contrat.statut}>
-          <option value="Actif">Actif</option>
-          <option value="Expire bientôt">Expire bientôt</option>
-          <option value="Expiré">Expiré</option>
-        </SelectField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date début" name="debut" defaultValue={contrat.debut} placeholder="Ex: 01 Jan 2026" />
-          <Field label="Date fin" name="fin" defaultValue={contrat.fin} placeholder="Ex: 31 Déc 2026" />
+          <Field label="Date début" name="debut" type="date" defaultValue={isoDate(contrat.debut)} />
+          <Field label="Date fin" name="fin" type="date" defaultValue={isoDate(contrat.fin)} />
         </div>
 
         <FormError error={error} />
@@ -777,8 +768,6 @@ function EditDocumentModal({
       await updateDocument(document.id, {
         nom: formText(form, "nom"),
         categorie: formText(form, "categorie"),
-        format: formText(form, "format"),
-        taille: formText(form, "taille"),
       });
       onUpdated();
     });
@@ -788,24 +777,12 @@ function EditDocumentModal({
     <Modal title="Modifier le document" description={`Mise à jour de « ${document.nom} »`} onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Titre / Nom du document" name="nom" defaultValue={document.nom} required autoFocus />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label="Catégorie" name="categorie" defaultValue={document.categorie}>
-            <option value="Règlement de copropriété">Règlement de copropriété</option>
-            <option value="Procès-Verbal AG">Procès-Verbal AG</option>
-            <option value="Diagnostic Technique">Diagnostic Technique</option>
-            <option value="Assurance Immeuble">Assurance Immeuble</option>
-            <option value="Bilan Comptable & Audit">Bilan Comptable & Audit</option>
-            <option value="Plans d'architecture">Plans d'architecture</option>
-            <option value="Autre">Autre</option>
-          </SelectField>
-          <SelectField label="Format" name="format" defaultValue={document.format}>
-            <option value="PDF">PDF</option>
-            <option value="DOCX">DOCX</option>
-            <option value="XLSX">XLSX</option>
-            <option value="JPG/PNG">JPG/PNG</option>
-          </SelectField>
-        </div>
-        <Field label="Taille" name="taille" defaultValue={document.taille} placeholder="Ex: 1.5 Mo" />
+        <SelectField label="Catégorie" name="categorie" defaultValue={document.categorie}>
+          {!DOCUMENT_CATEGORIES.includes(document.categorie) && <option value={document.categorie}>{document.categorie}</option>}
+          {DOCUMENT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </SelectField>
 
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer les modifications" onCancel={onClose} />

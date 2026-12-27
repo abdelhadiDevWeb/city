@@ -1,4 +1,5 @@
 // Auto-complete comprehensive translations map for City SaaS (FR / AR / EN)
+import { translatePhrase } from "./phrases";
 import type { Locale } from "./types";
 
 export interface TranslationEntry {
@@ -8,6 +9,41 @@ export interface TranslationEntry {
 }
 
 export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
+  // server message
+  "invalid email or password": {"fr":"Email ou mot de passe incorrect. Après 5 essais, le compte est bloqué 15 minutes.","ar":"البريد الإلكتروني أو كلمة المرور غير صحيحة. بعد 5 محاولات يُقفل الحساب 15 دقيقة.","en":"Wrong email or password. After 5 tries the account is locked for 15 minutes."},
+  // server message
+  "invalid token": {"fr":"Votre session a expiré. Reconnectez-vous.","ar":"انتهت جلستك. سجّل الدخول من جديد.","en":"Your session has expired. Sign in again."},
+  // server message
+  "missing token": {"fr":"Votre session a expiré. Reconnectez-vous.","ar":"انتهت جلستك. سجّل الدخول من جديد.","en":"Your session has expired. Sign in again."},
+  // server message
+  "invalid session": {"fr":"Votre session a expiré. Reconnectez-vous.","ar":"انتهت جلستك. سجّل الدخول من جديد.","en":"Your session has expired. Sign in again."},
+  // server message
+  "invalid csrf token": {"fr":"Votre session a expiré. Reconnectez-vous.","ar":"انتهت جلستك. سجّل الدخول من جديد.","en":"Your session has expired. Sign in again."},
+  // server message
+  "could not get csrf token": {"fr":"Votre session a expiré. Reconnectez-vous.","ar":"انتهت جلستك. سجّل الدخول من جديد.","en":"Your session has expired. Sign in again."},
+  // server message
+  "forbidden": {"fr":"Vous n'avez pas les droits pour cette action.","ar":"ليس لديك صلاحية لهذا الإجراء.","en":"You are not allowed to do this."},
+  // server message
+  "not found": {"fr":"Élément introuvable.","ar":"العنصر غير موجود.","en":"Not found."},
+  "aucune donnée à exporter pour cette période.": { fr: "Aucune donnée à exporter pour cette période.", ar: "لا توجد بيانات للتصدير في هذه الفترة.", en: "Nothing to export for this period." },
+  "choisissez une résidence pour voir les cotisations.": { fr: "Choisissez une résidence pour voir les cotisations.", ar: "اختر إقامة لعرض الاشتراكات.", en: "Choose a residence to see the dues." },
+  "exporter le registre": { fr: "Exporter le registre", ar: "تصدير السجل", en: "Export the directory" },
+  "toutes les factures": { fr: "Toutes les factures", ar: "جميع الفواتير", en: "All invoices" },
+  "payées": { fr: "Payées", ar: "المدفوعة", en: "Paid" },
+  "aucune facture enregistrée.": { fr: "Aucune facture enregistrée.", ar: "لا توجد فواتير مسجلة.", en: "No invoices recorded." },
+  "dépenses payées": { fr: "Dépenses payées", ar: "المصاريف المدفوعة", en: "Expenses paid" },
+  "reste à payer": { fr: "Reste à payer", ar: "المتبقي للدفع", en: "Still to pay" },
+  "solde négatif": { fr: "Solde négatif", ar: "رصيد سلبي", en: "Negative balance" },
+  "dépenses et factures payées": { fr: "Dépenses et factures payées", ar: "المصاريف والفواتير المدفوعة", en: "Expenses and invoices paid" },
+  "dépenses et factures restant à payer": { fr: "Dépenses et factures restant à payer", ar: "المصاريف والفواتير المتبقية للدفع", en: "Expenses and invoices still to pay" },
+  "aucune charge": { fr: "Aucune charge", ar: "لا توجد أعباء", en: "No charges yet" },
+  "temps réel": { fr: "Temps réel", ar: "مباشر", en: "Live" },
+  "évolution mensuelle du parc, revenus des abonnements et occupation des appartements.": { fr: "Évolution mensuelle du parc, revenus des abonnements et occupation des appartements.", ar: "التطور الشهري للإقامات، إيرادات الاشتراكات ونسبة إشغال الشقق.", en: "Monthly growth, subscription revenue, and apartment occupancy." },
+  "vos informations personnelles et votre mot de passe.": { fr: "Vos informations personnelles et votre mot de passe.", ar: "معلوماتك الشخصية وكلمة المرور.", en: "Your personal details and password." },
+  "ascenseur": { fr: "Ascenseur", ar: "المصعد", en: "Elevator" },
+  "à désigner": { fr: "À désigner", ar: "لم يُحدد بعد", en: "To be assigned" },
+  "non précisé": { fr: "Non précisé", ar: "غير محدد", en: "Not specified" },
+  "essayez avec un autre mot-clé (ex: « finances », « ascenseur »...)": { fr: "Essayez avec un autre mot-clé (ex: « finances », « ascenseur »...)", ar: "جرّب كلمة أخرى (مثال: « المالية »، « المصعد »...)", en: "Try another keyword (e.g. “finances”, “ascenseur”...)" },
   // === ACTIONS & BUTTONS ===
   "enregistrer": { fr: "Enregistrer", ar: "حفظ", en: "Save" },
   "annuler": { fr: "Annuler", ar: "إلغاء", en: "Cancel" },
@@ -37,7 +73,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "prendre en charge": { fr: "Prendre en charge", ar: "تكفل بالطلب", en: "Take Charge" },
   "assigner tâche": { fr: "Assigner Tâche", ar: "إسناد مهمة", en: "Assign Task" },
   "renvoyer": { fr: "Renvoyer", ar: "إعادة إرسال", en: "Resend" },
-  "voter": { fr: "Voter", ar: "تصويت", en: "Vote" },
   "gérer →": { fr: "Gérer →", ar: "إدارة ←", en: "Manage →" },
   "partager whatsapp": { fr: "Partager WhatsApp", ar: "مشاركة عبر واتساب", en: "Share via WhatsApp" },
   "envoyer via whatsapp": { fr: "Envoyer via WhatsApp", ar: "إرسال عبر واتساب", en: "Send via WhatsApp" },
@@ -78,7 +113,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "date": { fr: "Date", ar: "التاريخ", en: "Date" },
   "date début": { fr: "Date Début", ar: "تاريخ البدء", en: "Start Date" },
   "date fin": { fr: "Date Fin", ar: "تاريخ الانتهاء", en: "End Date" },
-  "date & lieu": { fr: "Date & Lieu", ar: "التاريخ والمكان", en: "Date & Location" },
   "mode": { fr: "Mode", ar: "طريقة الدفع", en: "Payment Mode" },
   "mode de paiement": { fr: "Mode de paiement", ar: "طريقة الدفع", en: "Payment Method" },
   "modes de paiement": { fr: "Modes de paiement", ar: "طرق الدفع المعتمدة", en: "Payment Methods" },
@@ -122,12 +156,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "canaux": { fr: "Canaux", ar: "قنوات النشر", en: "Channels" },
   "alerte & description": { fr: "Alerte & Description", ar: "التنبيه والوصف", en: "Alert & Description" },
   "gravité": { fr: "Gravité", ar: "درجة الخطورة", en: "Severity" },
-  "session d'assemblée générale": { fr: "Session d'Assemblée Générale", ar: "جلسة الجمعية العامة", en: "General Assembly Session" },
-  "quorum tantièmes": { fr: "Quorum Tantièmes", ar: "نصاب الحصص الشائعة", en: "Quorum Shares" },
-  "votes / résolutions": { fr: "Votes / Résolutions", ar: "التصويت والقرارات", en: "Votes / Resolutions" },
-  "résolution & ordre du jour": { fr: "Résolution & Ordre du Jour", ar: "القرار وجدول الأعمال", en: "Resolution & Agenda" },
-  "résultat du vote": { fr: "Résultat du Vote", ar: "نتيجة التصويت", en: "Vote Result" },
-  "majorité requise": { fr: "Majorité Requise", ar: "الأغلبية المطلوبة", en: "Required Majority" },
   "employé / prestataire": { fr: "Employé / Prestataire", ar: "الموظف / الشريك", en: "Employee / Contractor" },
   "rôle / métier": { fr: "Rôle / Métier", ar: "المهمة / المهنة", en: "Role / Trade" },
   "rôle": { fr: "Rôle", ar: "الدور", en: "Role" },
@@ -145,7 +173,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "prix": { fr: "Prix", ar: "السعر", en: "Price" },
   "admin responsable": { fr: "Admin Responsable", ar: "المدير المسؤول", en: "Responsible Admin" },
   "gestionnaire": { fr: "Gestionnaire", ar: "المسير", en: "Manager" },
-  "répartition des tantièmes": { fr: "Répartition des Tantièmes", ar: "توزيع الحصص الشائعة", en: "Shares Distribution" },
   "étage": { fr: "Étage", ar: "الطابق", en: "Floor" },
   "étages": { fr: "Étages", ar: "طوابق", en: "Floors" },
 
@@ -158,8 +185,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "période de communication :": { fr: "Période de communication :", ar: "فترة التواصل :", en: "Communication Period:" },
   "période de maintenance": { fr: "Période de maintenance", ar: "فترة الصيانة", en: "Maintenance Period" },
   "période de maintenance :": { fr: "Période de maintenance :", ar: "فترة الصيانة :", en: "Maintenance Period:" },
-  "période des assemblées": { fr: "Période des Assemblées", ar: "فترة الجمعيات", en: "Assembly Period" },
-  "période des assemblées :": { fr: "Période des Assemblées :", ar: "فترة الجمعيات :", en: "Assembly Period:" },
   "période des contrats": { fr: "Période des Contrats", ar: "فترة العقود", en: "Contracts Period" },
   "période des contrats :": { fr: "Période des Contrats :", ar: "فترة العقود :", en: "Contracts Period:" },
   "ce mois": { fr: "Ce mois", ar: "هذا الشهر", en: "This month" },
@@ -219,7 +244,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   // === TABS ===
   "impayés & recouvrement": { fr: "Impayés & Recouvrement", ar: "المتأخرات والتحصيل", en: "Unpaid & Recovery" },
   "journal des paiements": { fr: "Journal des Paiements", ar: "سجل المدفوعات", en: "Payment Journal" },
-  "dépenses résidence": { fr: "Dépenses Résidence", ar: "مصاريف الإقامة", en: "Residence Expenses" },
   "factures services & sonelgaz": { fr: "Factures Services & Sonelgaz", ar: "فواتير الخدمات وسونلغاز", en: "Utility & Service Bills" },
   "budget & bilan annuel": { fr: "Budget & Bilan Annuel", ar: "الميزانية والتقرير السنوي", en: "Budget & Annual Report" },
   "bâtiments & blocs": { fr: "Bâtiments & Blocs", ar: "العمارات والكتل", en: "Buildings & Blocks" },
@@ -231,8 +255,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "historique": { fr: "Historique", ar: "السجل التاريخي", en: "History" },
   "annonces publiées": { fr: "Annonces publiées", ar: "الإعلانات المنشورة", en: "Published Announcements" },
   "alertes d'urgence": { fr: "Alertes d'urgence", ar: "تنبيهات الطوارئ", en: "Emergency Alerts" },
-  "sessions d'ag & convocations": { fr: "Sessions d'AG & Convocations", ar: "جلسات الجمعية والاستدعاءات", en: "GA Sessions & Notices" },
-  "votes des résolutions": { fr: "Votes des Résolutions", ar: "التصويت على القرارات", en: "Resolutions Voting" },
   "personnel & employés": { fr: "Personnel & Employés", ar: "الموظفون والعمال", en: "Staff & Employees" },
   "tâches opérationnelles": { fr: "Tâches Opérationnelles", ar: "المهام الميدانية", en: "Operational Tasks" },
   "contrats prestataires": { fr: "Contrats prestataires", ar: "عقود الشركاء", en: "Contractor Contracts" },
@@ -247,11 +269,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "résidents enregistrés": { fr: "Résidents Enregistrés", ar: "الساكنون المسجلون", en: "Registered Residents" },
   "appartements occupés": { fr: "Appartements Occupés", ar: "الشقق المشغولة", en: "Occupied Apartments" },
   "interventions clôturées": { fr: "Interventions clôturées", ar: "التدخلات المنجزة", en: "Closed Interventions" },
-  "disponibilité équipements": { fr: "Disponibilité équipements", ar: "جاهزية التجهيزات", en: "Equipment Availability" },
-  "prochaine ag planifiée": { fr: "Prochaine AG Planifiée", ar: "الجمعية العامة القادمة", en: "Next Planned GA" },
-  "quorum des tantièmes": { fr: "Quorum des Tantièmes", ar: "نصاب الحصص الشائعة", en: "Shares Quorum" },
-  "résolutions adoptées": { fr: "Résolutions Adoptées", ar: "القرارات المعتمدة", en: "Adopted Resolutions" },
-  "feuille d'émargement": { fr: "Feuille d'émargement", ar: "ورقة الحضور والتوقيع", en: "Attendance Sheet" },
   "contrats actifs": { fr: "Contrats Actifs", ar: "العقود السارية", en: "Active Contracts" },
   "budget annuel engagé": { fr: "Budget Annuel Engagé", ar: "الميزانية السنوية الملتزم بها", en: "Committed Annual Budget" },
   "échéances & renouvellements": { fr: "Échéances & Renouvellements", ar: "المواعيد والتجديد", en: "Due Dates & Renewals" },
@@ -329,9 +346,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "supprimer paiement": { fr: "Supprimer paiement", ar: "حذف الدفعة", en: "Delete payment" },
   "enregistrer paiement": { fr: "Enregistrer Paiement", ar: "تسجيل دفعة جديدة", en: "Record Payment" },
   "générer les charges": { fr: "Générer les Appels de Charges", ar: "إصدار أعباء الشهر", en: "Generate Dues Calls" },
-  "convoquer une ag": { fr: "Convoquer une AG", ar: "الدعوة لجمعية عامة", en: "Convene GA" },
-  "nouvelle résolution": { fr: "Nouvelle Résolution", ar: "قرار جديد", en: "New Resolution" },
-  "pv d'ag officiel": { fr: "PV d'AG Officiel", ar: "محضر الجمعية العامة الرسمي", en: "Official GA Minutes" },
   "nouveau contrat prestataire": { fr: "Nouveau Contrat Prestataire", ar: "عقد شريك جديد", en: "New Contractor Agreement" },
   "signaler un incident": { fr: "Signaler un incident", ar: "الإبلاغ عن عطل", en: "Report an incident" },
   "nouvelle annonce": { fr: "Nouvelle Annonce", ar: "إعلان جديد", en: "New Announcement" },
@@ -343,10 +357,10 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "الوكيل العقاري وإدارة الإقامة · لوحة التحكم العامة",
     en: "CONDOMINIUM SYNDIC · GENERAL ADMINISTRATOR SPACE"
   },
-  "hub des 10 modules de gestion résidence": {
-    fr: "Hub des 10 Modules de Gestion Résidence",
-    ar: "مركز الوحدات العشر لإدارة الإقامة",
-    en: "10-Module Residence Management Hub"
+  "hub des modules de gestion résidence": {
+    fr: "Hub des Modules de Gestion Résidence",
+    ar: "مركز وحدات إدارة الإقامة",
+    en: "Residence Management Hub"
   },
   "supervision globale et accès direct à l'ensemble des pages du syndic": {
     fr: "Supervision globale et accès direct à l'ensemble des pages du Syndic",
@@ -360,7 +374,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   },
   "replier": { fr: "Replier", ar: "طي الشريط", en: "Collapse" },
   "masquer le ruban pour cette session": { fr: "Masquer le ruban pour cette session", ar: "إخفاء الشريط لهذه الجلسة", en: "Hide banner for this session" },
-  "accéder à l'ag & votes": { fr: "Accéder à l'AG & Votes", ar: "الانتقال إلى الجمعية العامة والتصويت", en: "Access GA & Votes" },
 
   // === EMPTY STATES ===
   "aucun élément à afficher.": { fr: "Aucun élément à afficher.", ar: "لا توجد عناصر لعرضها.", en: "No items to display." },
@@ -425,11 +438,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Rechercher une page, un résident, un appartement ou une action...",
     ar: "ابحث عن صفحة، ساكن، شقة أو إجراء...",
     en: "Search for a page, resident, apartment, or action..."
-  },
-  "essayez avec un autre mot-clé (ex: « finances », « ascenseur », « amrani »...)": {
-    fr: "Essayez avec un autre mot-clé (ex: « finances », « ascenseur », « amrani »...)",
-    ar: "جرب كلمة بحث أخرى (مثال: « المالية »، « المصعد »، « عمراني »...)",
-    en: "Try another keyword (e.g. \"finances\", \"elevator\", \"amrani\"...)"
   },
   "échap": { fr: "Échap", ar: "خروج", en: "Esc" },
   "naviguer": { fr: "Naviguer", ar: "تنقل", en: "Navigate" },
@@ -652,25 +660,10 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "الإشراف على الحراس، البوابين، عمال الصيانة وسجل المهام العامة.",
     en: "Supervision of guards, concierges, maintenance technicians, and global task registry."
   },
-  "supervision des votes en ligne des copropriétaires, suivi du quorum des tantièmes et certification pv.": {
-    fr: "Supervision des votes en ligne des copropriétaires, suivi du quorum des tantièmes et certification pv.",
-    ar: "متابعة تصويت الملاك عن بُعد، مراقبة نصاب الحصص وتوثيق المحاضر رسمياً.",
-    en: "Supervision of co-owners online voting, quorum tracking, and certified minutes."
-  },
-  "évolution mensuelle du parc, projection de croissance, répartition géographique des résidences.": {
-    fr: "Évolution mensuelle du parc, projection de croissance, répartition géographique des résidences.",
-    ar: "التطور الشهري للمجمعات، توقعات النمو والتوزيع الجغرافي للإقامات.",
-    en: "Monthly portfolio growth, projections, and geographic distribution of residences."
-  },
   "téléchargement consolidé des journaux financiers, bilans annuels et registre complet des copropriétaires.": {
     fr: "Téléchargement consolidé des journaux financiers, bilans annuels et registre complet des copropriétaires.",
     ar: "تحميل موحد للدفاتر المالية، الحصائل السنوية والسجل الكامل للملاك.",
     en: "Consolidated download of financial journals, annual balance sheets, and co-owners register."
-  },
-  "gestion des comptes maîtres plateforme, journaux d'audit de sécurité et clés de chiffrement.": {
-    fr: "Gestion des comptes maîtres plateforme, journaux d'audit de sécurité et clés de chiffrement.",
-    ar: "إدارة الحسابات الرئيسية للمنصة، سجلات التدقيق الأمني ومفاتيح التشفير.",
-    en: "Management of platform master accounts, security audit logs, and encryption keys."
   },
   "dernières résidences créées & statut administrateur": {
     fr: "Dernières résidences créées & Statut Administrateur",
@@ -696,56 +689,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Valider les abonnements en attente",
     ar: "تأكيد الاشتراكات المعلقة",
     en: "Validate pending subscriptions"
-  },
-  "gouvernance & assemblées générales (ag)": {
-    fr: "Gouvernance & Assemblées Générales (AG)",
-    ar: "الحوكمة والجمعيات العامة",
-    en: "Governance & General Assemblies (GA)"
-  },
-  "suivi des sessions ordinaires & extraordinaires dans les résidences": {
-    fr: "Suivi des sessions ordinaires & extraordinaires dans les résidences",
-    ar: "متابعة الجلسات العادية والاستثنائية في الإقامات",
-    en: "Monitoring ordinary & extraordinary sessions across residences"
-  },
-  "consulter l'ag": {
-    fr: "Consulter l'AG",
-    ar: "الاطلاع على الجمعية العامة",
-    en: "View General Assembly"
-  },
-  "session actuelle": {
-    fr: "Session actuelle",
-    ar: "الجلسة الحالية",
-    en: "Current Session"
-  },
-  "assemblée générale ordinaire annuelle (2026)": {
-    fr: "Assemblée Générale Ordinaire Annuelle (2026)",
-    ar: "الجمعية العامة العادية السنوية (2026)",
-    en: "Annual Ordinary General Assembly (2026)"
-  },
-  "hall d'honneur & salle polyvalente": {
-    fr: "Hall d'honneur & Salle polyvalente",
-    ar: "البهو الشرفي والقاعة متعددة النشاطات",
-    en: "Main Hall & Multipurpose Room"
-  },
-  "résolutions & délibérations": {
-    fr: "Résolutions & Délibérations",
-    ar: "القرارات والمداولات",
-    en: "Resolutions & Deliberations"
-  },
-  "8 résolutions soumises au vote des copropriétaires (approbation des comptes, budget prévisionnel n+1, travaux digicode, fonds de travaux).": {
-    fr: "8 résolutions soumises au vote des copropriétaires (approbation des comptes, budget prévisionnel N+1, travaux digicode, fonds de travaux).",
-    ar: "8 قرارات معروضة لتصويت الملاك المشتركين (اعتماد الحسابات، الميزانية التقديرية ن+1، أعمال الدخول الرقمي، صندوق الأشغال).",
-    en: "8 resolutions submitted to co-owner vote (approval of accounts, N+1 estimated budget, digicode works, reserve fund)."
-  },
-  "pv d'ag certifié conforme": {
-    fr: "PV d'AG Certifié Conforme",
-    ar: "محضر الجمعية العامة معتمد ومطابق",
-    en: "Certified Conforming GA Minutes"
-  },
-  "mode vidéoprojection": {
-    fr: "Mode Vidéoprojection",
-    ar: "وضع العرض المرئي",
-    en: "Video Projection Mode"
   },
   "extraction comptable consolidée": {
     fr: "Extraction comptable consolidée",
@@ -801,11 +744,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Exporter Registre",
     ar: "تصدير السجل",
     en: "Export Registry"
-  },
-  "assemblées (ag)": {
-    fr: "Assemblées (AG)",
-    ar: "الجمعيات العامة",
-    en: "General Assemblies (GA)"
   },
   "recouvrement charges": {
     fr: "Recouvrement Charges",
@@ -1192,31 +1130,14 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "المجموع العام للميزانية",
     en: "General Budget Total"
   },
-  "équilibre budgétaire préconisé": {
-    fr: "Équilibre budgétaire préconisé",
-    ar: "التوازن المالي الموصى به",
-    en: "Recommended budget balance"
-  },
-  "document officiel d'ag": {
-    fr: "Document Officiel d'AG",
-    ar: "وثيقة رسمية للجمعية العامة",
-    en: "Official GA Document"
-  },
+  "document officiel": { fr: "Document Officiel", ar: "وثيقة رسمية", en: "Official Document" },
   "bilan financier & compte de gestion de l'exercice": {
     fr: "Bilan Financier & Compte de Gestion de l'Exercice",
     ar: "الحصيلة المالية وحساب التسيير للسنة المالية",
     en: "Financial Balance Sheet & Fiscal Year Management Account"
   },
-  "rapport certifié pour approbation des comptes par l'assemblée générale des copropriétaires": {
-    fr: "Rapport certifié pour approbation des comptes par l'Assemblée Générale des copropriétaires",
-    ar: "تقرير مصادق عليه لاعتماد الحسابات من قبل الجمعية العامة للملاك المشتركين",
-    en: "Certified report for approval of accounts by the General Assembly of co-owners"
-  },
-  "imprimer le bilan officiel pour l'ag": {
-    fr: "Imprimer le bilan officiel pour l'AG",
-    ar: "طباعة الحصيلة الرسمية للجمعية العامة",
-    en: "Print official balance sheet for GA"
-  },
+  "rapport certifié des comptes de la résidence": { fr: "Rapport certifié des comptes de la résidence", ar: "تقرير مصادق عليه لحسابات الإقامة", en: "Certified report of the residence's accounts" },
+  "imprimer le bilan officiel": { fr: "Imprimer le Bilan Officiel", ar: "طباعة الحصيلة الرسمية", en: "Print official balance sheet" },
   "produits de l'exercice (recettes)": {
     fr: "Produits de l'exercice (Recettes)",
     ar: "إيرادات السنة المالية (المداخيل)",
@@ -1232,11 +1153,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "مستحقات قيد التحصيل (ديون متأخرة)",
     en: "Receivables to collect (Unpaid dues)"
   },
-  "fonds de roulement initial": {
-    fr: "Fonds de roulement initial",
-    ar: "صندوق السيولة التشغيلي الأولي",
-    en: "Initial working capital fund"
-  },
   "total produits d'appels": {
     fr: "Total produits d'appels",
     ar: "إجمالي إيرادات الاشتراكات",
@@ -1246,21 +1162,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Charges réelles acquittées (Dépenses)",
     ar: "الأعباء الفعلية المسددة (المصاريف)",
     en: "Actual paid charges (Expenses)"
-  },
-  "charges courantes d'exploitation payées": {
-    fr: "Charges courantes d'exploitation payées",
-    ar: "أعباء الاستغلال الجارية المسددة",
-    en: "Paid current operating expenses"
-  },
-  "factures engagées restant à régler": {
-    fr: "Factures engagées restant à régler",
-    ar: "فواتير ملزمة قيد التسديد",
-    en: "Pending committed invoices"
-  },
-  "dotation fonds de réserve travaux (10%)": {
-    fr: "Dotation fonds de réserve travaux (10%)",
-    ar: "مخصص صندوق احتياطي الأشغال (10%)",
-    en: "Works reserve fund allocation (10%)"
   },
   "total dépenses engagées": {
     fr: "Total dépenses engagées",
@@ -1272,16 +1173,8 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "النتيجة المحاسبية الصافية للسنة المالية :",
     en: "Net accounting result of the fiscal year:"
   },
-  "trésorerie positive à reporter à nouveau ou à affecter au fonds travaux sur décision de l'ag.": {
-    fr: "Trésorerie positive à reporter à nouveau ou à affecter au fonds travaux sur décision de l'AG.",
-    ar: "سيولة إيجابية تُرَحّل أو تُخصص لصندوق الأشغال بقرار من الجمعية العامة.",
-    en: "Positive treasury to be carried forward or allocated to the works fund upon GA decision."
-  },
-  "déficit d'exploitation nécessitant un appel exceptionnel de régularisation lors de l'ag.": {
-    fr: "Déficit d'exploitation nécessitant un appel exceptionnel de régularisation lors de l'AG.",
-    ar: "عجز استغلال يتطلب دعوة استثنائية لتسوية الحسابات أثناء الجمعية العامة.",
-    en: "Operating deficit requiring an exceptional regularisation call during the GA."
-  },
+  "trésorerie positive à reporter à nouveau ou à affecter au fonds travaux.": { fr: "Trésorerie positive à reporter à nouveau ou à affecter au fonds travaux.", ar: "سيولة إيجابية تُرَحّل أو تُخصص لصندوق الأشغال.", en: "Positive treasury to be carried forward or allocated to the works fund." },
+  "déficit d'exploitation nécessitant un appel exceptionnel de régularisation.": { fr: "Déficit d'exploitation nécessitant un appel exceptionnel de régularisation.", ar: "عجز استغلال يتطلب دعوة استثنائية لتسوية الحسابات.", en: "Operating deficit requiring an exceptional regularisation call." },
   "taux de recouvrement effectif :": {
     fr: "Taux de recouvrement effectif :",
     ar: "نسبة التحصيل الفعلية :",
@@ -1307,11 +1200,7 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "عن مجلس وكلاء الملاك المشتركين",
     en: "For the Syndic Council"
   },
-  "visa d'approbation pour soumission à l'ag": {
-    fr: "Visa d'approbation pour soumission à l'AG",
-    ar: "تأشيرة الموافقة لتقديمها للجمعية العامة",
-    en: "Approval visa for submission to GA"
-  },
+  "visa d'approbation des comptes": { fr: "Visa d'approbation des comptes", ar: "تأشيرة الموافقة على الحسابات", en: "Approval visa for the accounts" },
   "signature président conseil": {
     fr: "Signature Président Conseil",
     ar: "توقيع رئيس المجلس",
@@ -1444,11 +1333,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "الموظفون والعمال",
     en: "Staff & Contractors"
   },
-  "assemblées générales (ag)": {
-    fr: "Assemblées Générales (AG)",
-    ar: "الجمعيات العامة",
-    en: "General Assemblies (GA)"
-  },
   "statistiques & croissance": {
     fr: "Statistiques & Croissance",
     ar: "الإحصائيات والنمو",
@@ -1498,21 +1382,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "logements occupés",
     ar: "شقق مشغولة",
     en: "occupied units"
-  },
-  "+100% rétention": {
-    fr: "+100% rétention",
-    ar: "+100% نسبة الاستبقاء",
-    en: "+100% retention"
-  },
-  "session 2026": {
-    fr: "Session 2026",
-    ar: "جلسة 2026",
-    en: "2026 Session"
-  },
-  "quorum 74.5% tantièmes atteint": {
-    fr: "Quorum 74.5% tantièmes atteint",
-    ar: "تم بلوغ نصاب 74.5% من الحصص",
-    en: "74.5% share quorum reached"
   },
   "chiffre d'affaires & métriques saas": {
     fr: "Chiffre d'affaires & métriques SaaS",
@@ -1584,11 +1453,7 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "تنبيهات وتقارير العمارة",
     en: "Block Alerts & Reports"
   },
-  "gestion des appartements, étages et répartition des tantièmes de votre bâtiment.": {
-    fr: "Gestion des appartements, étages et répartition des tantièmes de votre bâtiment.",
-    ar: "إدارة الشقق والطوابق وتوزيع الحصص الشائعة لعمارك.",
-    en: "Manage apartments, floors, and share quotas for your building."
-  },
+  "gestion des appartements et des étages de votre bâtiment.": { fr: "Gestion des appartements et des étages de votre bâtiment.", ar: "إدارة شقق وطوابق عمارتك.", en: "Manage the apartments and floors of your building." },
   "annuaire nominatif des occupants de votre bloc, coordonnées téléphoniques et clés temporaires.": {
     fr: "Annuaire nominatif des occupants de votre bloc, coordonnées téléphoniques et clés temporaires.",
     ar: "دليل أسماء شاغلي عمارتك وأرقام الهواتف والمفاتيح المؤقتة.",
@@ -1654,11 +1519,7 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "الإعدادات والأنواع",
     en: "Configuration & Types"
   },
-  "gestion des blocs, étages, tantièmes et nomination des responsables de bâtiment.": {
-    fr: "Gestion des blocs, étages, tantièmes et nomination des responsables de bâtiment.",
-    ar: "إدارة الكتل والطوابق والحصص وتعيين مسؤولي العمارات.",
-    en: "Manage blocks, floors, shares, and nominate building managers."
-  },
+  "gestion des blocs, étages et nomination des responsables de bâtiment.": { fr: "Gestion des blocs, étages et nomination des responsables de bâtiment.", ar: "إدارة الكتل والطوابق وتعيين مسؤولي العمارات.", en: "Manage blocks, floors, and nominate building managers." },
   "annuaire des copropriétaires, fiches logements, mots de passe temporaires et affectations.": {
     fr: "Annuaire des copropriétaires, fiches logements, mots de passe temporaires et affectations.",
     ar: "دليل الملاك وبطاقات الشقق وكلمات المرور المؤقتة والتخصيصات.",
@@ -1673,11 +1534,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Suivi des pannes d'ascenseurs, interventions techniques avec photos et clôture des tickets.",
     ar: "متابعة أعطال المصاعد والتدخلات التقنية مع الصور وإغلاق التذاكر.",
     en: "Tracking elevator breakdowns, technical interventions with photos, and closing tickets."
-  },
-  "convocations, vote en ligne par tantièmes, mode projection vidéoprojecteur et pv certifié.": {
-    fr: "Convocations, vote en ligne par tantièmes, mode projection vidéoprojecteur et PV certifié.",
-    ar: "الدعوات والتصويت الإلكتروني بالحصص ووضع العرض المرئي والمحاضر المعتمدة.",
-    en: "Meeting notices, online voting by shares, projector display mode, and certified minutes."
   },
   "planning des concierges, agents d'entretien, gardiens de nuit et affectation des tâches.": {
     fr: "Planning des concierges, agents d'entretien, gardiens de nuit et affectation des tâches.",
@@ -1703,16 +1559,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Modes de paiement acceptés (CIB, BaridiMob), barèmes mensuels et délais SLA d'intervention.",
     ar: "طرق الدفع المقبولة (CIB، بريدي موب) والجداول الشهرية والمهل الزمنية.",
     en: "Accepted payment methods (CIB, BaridiMob), monthly scales, and response SLAs."
-  },
-  "ago 2026": {
-    fr: "AGO 2026",
-    ar: "الجمعية العامة 2026",
-    en: "AGM 2026"
-  },
-  "quorum 74.5% tantièmes": {
-    fr: "Quorum 74.5% tantièmes",
-    ar: "نصاب 74.5% من الحصص",
-    en: "74.5% share quorum"
   },
   "recouvré": {
     fr: "recouvré",
@@ -1958,126 +1804,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Aucun incident actif.",
     ar: "لا توجد أي أعطال نشطة حالياً.",
     en: "No active incidents."
-  },
-  "assemblées générales & votes en ligne": {
-    fr: "Assemblées Générales & Votes en Ligne",
-    ar: "الجمعيات العامة والتصويت الإلكتروني",
-    en: "General Assemblies & Online Voting"
-  },
-  "convocations des copropriétaires, calcul du quorum en tantièmes, vote des résolutions et pv certifié": {
-    fr: "Convocations des copropriétaires, calcul du quorum en tantièmes, vote des résolutions et PV certifié",
-    ar: "استدعاء الملاك وحساب نصاب الحصص الشائعة والتصويت على القرارات والمحاضر المعتمدة.",
-    en: "Co-owner notices, quorum calculation in shares, resolution votes, and certified minutes."
-  },
-  "tantièmes": {
-    fr: "Tantièmes",
-    ar: "حصص شائعة",
-    en: "Shares"
-  },
-  "quorum réuni": {
-    fr: "Quorum Réuni",
-    ar: "النصاب مكتمل",
-    en: "Quorum Met"
-  },
-  "quorum non atteint": {
-    fr: "Quorum Non Atteint",
-    ar: "النصاب غير مكتمل",
-    en: "Quorum Not Met"
-  },
-  "quorum légal réuni (art. 24)": {
-    fr: "Quorum légal réuni (Art. 24)",
-    ar: "اكتمل النصاب القانوني (المادة 24)",
-    en: "Legal quorum reached (Art. 24)"
-  },
-  "quorum insuffisant (2e convocation)": {
-    fr: "Quorum insuffisant (2e convocation)",
-    ar: "نصاب غير كافٍ (دعوة ثانية)",
-    en: "Insufficient quorum (2nd notice)"
-  },
-  "36 copropriétaires": {
-    fr: "36 Copropriétaires",
-    ar: "36 مالكاً مشتركاً",
-    en: "36 Co-owners"
-  },
-  "présents en séance ou avec procuration": {
-    fr: "Présents en séance ou avec procuration",
-    ar: "حاضرون في الجلسة أو بوكالة",
-    en: "Present in session or by proxy"
-  },
-  "résolution(s) en cours de délibération": {
-    fr: "résolution(s) en cours de délibération",
-    ar: "قرارات قيد التداول",
-    en: "resolutions under deliberation"
-  },
-  "city syndic projection": {
-    fr: "CITY SYNDIC PROJECTION",
-    ar: "نظام العرض المرئي - سيتي سنديك",
-    en: "CITY SYNDIC PROJECTION"
-  },
-  "séance en direct": {
-    fr: "SÉANCE EN DIRECT",
-    ar: "جلسة مباشرة",
-    en: "LIVE SESSION"
-  },
-  "quorum constaté": {
-    fr: "Quorum Constaté",
-    ar: "النصاب المسجل",
-    en: "Observed Quorum"
-  },
-  "quitter (échap)": {
-    fr: "Quitter (Échap)",
-    ar: "خروج (Esc)",
-    en: "Exit (Esc)"
-  },
-  "votes pour": {
-    fr: "VOTES POUR",
-    ar: "الأصوات المؤيدة",
-    en: "VOTES IN FAVOR"
-  },
-  "votes contre": {
-    fr: "VOTES CONTRE",
-    ar: "الأصوات المعارضة",
-    en: "VOTES AGAINST"
-  },
-  "abstention": {
-    fr: "ABSTENTION",
-    ar: "امتناع",
-    en: "ABSTENTION"
-  },
-  "copropriétaire(s)": {
-    fr: "copropriétaire(s)",
-    ar: "مالك(ون)",
-    en: "co-owner(s)"
-  },
-  "résolution précédente": {
-    fr: "Résolution Précédente",
-    ar: "القرار السابق",
-    en: "Previous Resolution"
-  },
-  "résolution suivante": {
-    fr: "Résolution Suivante",
-    ar: "القرار التالي",
-    en: "Next Resolution"
-  },
-  "+ pour": {
-    fr: "+ POUR",
-    ar: "+ نعم (موافق)",
-    en: "+ FOR"
-  },
-  "+ contre": {
-    fr: "+ CONTRE",
-    ar: "+ لا (معارض)",
-    en: "+ AGAINST"
-  },
-  "+ abstention": {
-    fr: "+ ABSTENTION",
-    ar: "+ ممتنع",
-    en: "+ ABSTAIN"
-  },
-  "comptabiliser un vote en direct (+25 tantièmes) :": {
-    fr: "Comptabiliser un vote en direct (+25 tantièmes) :",
-    ar: "تسجيل تصويت مباشر (+25 حصة) :",
-    en: "Record live vote (+25 shares):"
   },
   "résolution": {
     fr: "Résolution",
@@ -2496,11 +2222,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "المصاريف",
     en: "Expenses"
   },
-  "factures serv.": {
-    fr: "Factures Serv.",
-    ar: "فواتير الخدمات",
-    en: "Service Invoices"
-  },
   "derniers règlements enregistrés": {
     fr: "Derniers règlements enregistrés",
     ar: "آخر عمليات التسديد المسجلة",
@@ -2521,45 +2242,10 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "عمليات تحصيل",
     en: "collections"
   },
-  "gouvernance & assemblée générale": {
-    fr: "Gouvernance & Assemblée Générale",
-    ar: "الحوكمة والجمعية العامة",
-    en: "Governance & General Assembly"
-  },
-  "délibérations, votes des copropriétaires & quorum": {
-    fr: "Délibérations, votes des copropriétaires & quorum",
-    ar: "المداولات، تصويت الملاك المشتركين والنصاب القانوني",
-    en: "Deliberations, co-owner votes & quorum"
-  },
-  "prochaine session": {
-    fr: "Prochaine Session",
-    ar: "الجلسة القادمة",
-    en: "Next Session"
-  },
   "novembre": {
     fr: "Novembre",
     ar: "نوفمبر",
     en: "November"
-  },
-  "hall d'honneur & salle polyvalente - bloc a": {
-    fr: "Hall d'Honneur & Salle Polyvalente - Bloc A",
-    ar: "البهو الشرفي والقاعة متعددة النشاطات - العمارة A",
-    en: "Main Hall & Multipurpose Room - Block A"
-  },
-  "quorum des tantièmes atteint": {
-    fr: "Quorum des tantièmes atteint",
-    ar: "تم بلوغ نصاب الحصص الشائعة",
-    en: "Share quorum reached"
-  },
-  "procès-verbal (pv) certifié conforme": {
-    fr: "Procès-verbal (PV) certifié conforme",
-    ar: "محضر الجمعية العامة معتمد ومطابق",
-    en: "Certified conforming minutes (PV)"
-  },
-  "accéder aux résolutions et résultats de vote": {
-    fr: "Accéder aux résolutions et résultats de vote",
-    ar: "الاطلاع على القرارات ونتائج التصويت",
-    en: "Access resolutions and voting results"
   },
   "maintenance & équipements": {
     fr: "Maintenance & Équipements",
@@ -2738,11 +2424,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   },
 
   // === DEEP SECONDARY KEYS FIXES ===
-  "mode vidéoprojection →": {
-    fr: "Mode Vidéoprojection →",
-    ar: "وضع العرض المرئي ←",
-    en: "Video Projection Mode →"
-  },
   "signaler un problème": {
     fr: "Signaler un problème",
     ar: "الإبلاغ عن مشكلة",
@@ -3467,11 +3148,7 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "عنوان الإعلان",
     en: "Announcement title"
   },
-  "ex: travaux d'ascenseur, ag 2026": {
-    fr: "Ex: Travaux d'ascenseur, AG 2026",
-    ar: "مثال: أشغال صيانة المصعد، الجمعية العامة 2026",
-    en: "e.g.: Elevator maintenance, GA 2026"
-  },
+  "ex: travaux d'ascenseur": { fr: "Ex: Travaux d'ascenseur", ar: "مثال: أشغال صيانة المصعد", en: "e.g.: Elevator maintenance" },
   "contenu de l'annonce": {
     fr: "Contenu de l'annonce",
     ar: "نص الإعلان",
@@ -3607,121 +3284,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "لأسباب تتعلق بأشغال العزل المائي، لن يكون بالإمكان الوصول إلى سطح العمارة T هذا السبت.",
     en: "Due to waterproofing maintenance, the Block T roof terrace will be inaccessible this Saturday."
   },
-  "convoquer une assemblée générale": {
-    fr: "Convoquer une Assemblée Générale",
-    ar: "الدعوة لعقد جمعية عامة",
-    en: "Convene General Assembly"
-  },
-  "planification de la session d'ag et convocation des copropriétaires avec ordre du jour": {
-    fr: "Planification de la session d'AG et convocation des copropriétaires avec ordre du jour",
-    ar: "جدولة جلسة الجمعية العامة واستدعاء الملاك مع جدول الأعمال",
-    en: "Scheduling the GA session and convening co-owners with agenda"
-  },
-  "titre de l'assemblée générale": {
-    fr: "Titre de l'Assemblée Générale",
-    ar: "عنوان الجمعية العامة",
-    en: "General Assembly title"
-  },
-  "assemblée générale extraordinaire": {
-    fr: "Assemblée Générale Extraordinaire",
-    ar: "جمعية عامة استثنائية",
-    en: "Extraordinary General Assembly"
-  },
-  "type d'assemblée": {
-    fr: "Type d'Assemblée",
-    ar: "نوع الجمعية العامة",
-    en: "Assembly type"
-  },
-  "ago · assemblée générale ordinaire annuelle": {
-    fr: "AGO · Assemblée Générale Ordinaire Annuelle",
-    ar: "عادية · الجمعية العامة العادية السنوية",
-    en: "Annual Ordinary General Assembly"
-  },
-  "age · assemblée générale extraordinaire": {
-    fr: "AGE · Assemblée Générale Extraordinaire",
-    ar: "استثنائية · الجمعية العامة غير العادية",
-    en: "Extraordinary General Assembly"
-  },
-  "lieu de tenue": {
-    fr: "Lieu de tenue",
-    ar: "مكان الانعقاد",
-    en: "Venue / Location"
-  },
-  "salle de réunion / hall principal": {
-    fr: "Salle de réunion / Hall principal",
-    ar: "قاعة الاجتماعات / البهو الرئيسي",
-    en: "Meeting room / Main hall"
-  },
-  "date de l'ag": {
-    fr: "Date de l'AG",
-    ar: "تاريخ الجمعية العامة",
-    en: "GA Date"
-  },
-  "heure de convocation": {
-    fr: "Heure de convocation",
-    ar: "وقت الاستدعاء",
-    en: "Convening time"
-  },
-  "envoyer les convocations": {
-    fr: "Envoyer les Convocations",
-    ar: "إرسال الاستدعاءات",
-    en: "Send Convocations"
-  },
-  "soumettre une résolution à l'ordre du jour": {
-    fr: "Soumettre une Résolution à l'Ordre du Jour",
-    ar: "إدراج قرار في جدول الأعمال",
-    en: "Submit Resolution to Agenda"
-  },
-  "création d'un projet de résolution à soumettre au vote des copropriétaires": {
-    fr: "Création d'un projet de résolution à soumettre au vote des copropriétaires",
-    ar: "صياغة مشروع قرار لطرحه على تصويت الملاك المشتركين",
-    en: "Drafting a proposed resolution to submit to co-owners vote"
-  },
-  "titre de la résolution": {
-    fr: "Titre de la résolution",
-    ar: "عنوان القرار",
-    en: "Resolution title"
-  },
-  "ex: travaux d'étanchéité terrasse bloc b": {
-    fr: "Ex: Travaux d'étanchéité terrasse Bloc B",
-    ar: "مثال: أشغال العزل المائي لسطح العمارة B",
-    en: "e.g.: Block B roof waterproofing works"
-  },
-  "description détaillée & motivation": {
-    fr: "Description détaillée & Motivation",
-    ar: "الوصف التفصيلي والأسباب",
-    en: "Detailed description & justification"
-  },
-  "ex: remplacement du complexe d'étanchéité suite à infiltration...": {
-    fr: "Ex: Remplacement du complexe d'étanchéité suite à infiltration...",
-    ar: "مثال: تجديد نظام العزل المائي إثر تسربات مياه الأمطار...",
-    en: "e.g.: Replacement of waterproofing layers following leaks..."
-  },
-  "majorité requise par la loi": {
-    fr: "Majorité requise par la Loi",
-    ar: "الأغلبية القانونية المطلوبة",
-    en: "Majority required by law"
-  },
-  "art. 24 · majorité simple (entretien courant, budget)": {
-    fr: "Art. 24 · Majorité simple (Entretien courant, budget)",
-    ar: "المادة 24 · الأغلبية البسيطة (الصيانة الدورية والميزانية)",
-    en: "Art. 24 · Simple majority (Regular upkeep, budget)"
-  },
-  "art. 25 · majorité absolue (travaux importants, contrats)": {
-    fr: "Art. 25 · Majorité absolue (Travaux importants, contrats)",
-    ar: "المادة 25 · الأغلبية المطلقة (الأشغال الهامة والعقود)",
-    en: "Art. 25 · Absolute majority (Major works, contracts)"
-  },
-  "art. 26 · double majorité (modification du règlement)": {
-    fr: "Art. 26 · Double majorité (Modification du règlement)",
-    ar: "المادة 26 · الأغلبية المزدوجة (تعديل نظام الملكية)",
-    en: "Art. 26 · Two-thirds majority (Bylaw amendments)"
-  },
-  "inscrire la résolution": {
-    fr: "Inscrire la Résolution",
-    ar: "تسجيل القرار",
-    en: "Register Resolution"
-  },
   "contrat partenaire": {
     fr: "Contrat partenaire",
     ar: "عقد شريك",
@@ -3772,21 +3334,13 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "إيداع وثيقة خاصة بالإقامة",
     en: "Upload Residence Document"
   },
-  "archivage de procès-verbaux d'ag, règlements de copropriété, diagnostics et bilans": {
-    fr: "Archivage de procès-verbaux d'AG, règlements de copropriété, diagnostics et bilans",
-    ar: "أرشفة محاضر الجمعيات العامة، أنظمة الملكية، التقارير والتشخيصات",
-    en: "Archiving of GA minutes, bylaws, audits and financial balances"
-  },
+  "archivage des règlements de copropriété, diagnostics et bilans": { fr: "Archivage des règlements de copropriété, diagnostics et bilans", ar: "أرشفة أنظمة الملكية والتشخيصات والحصائل", en: "Archiving of bylaws, audits and financial balances" },
   "titre / nom du document": {
     fr: "Titre / Nom du document",
     ar: "عنوان / اسم الوثيقة",
     en: "Document title / name"
   },
-  "ex: procès-verbal ag ordinaire 2025": {
-    fr: "Ex: Procès-Verbal AG Ordinaire 2025",
-    ar: "مثال: محضر الجمعية العامة العادية 2025",
-    en: "e.g.: Ordinary GA Minutes 2025"
-  },
+  "ex: règlement intérieur 2025": { fr: "Ex: Règlement intérieur 2025", ar: "مثال: النظام الداخلي 2025", en: "e.g.: House rules 2025" },
   "catégorie du document": {
     fr: "Catégorie du document",
     ar: "تصنيف الوثيقة",
@@ -3836,16 +3390,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Propriétaires, locataires et coordonnées par logement et par bloc.",
     ar: "الملاك والمستأجرون وبيانات الاتصال لكل شقة ولكل عمارة.",
     en: "Owners, tenants and contact info per unit and per block."
-  },
-  "bilan annuel d'assemblée générale": {
-    fr: "Bilan annuel d'Assemblée Générale",
-    ar: "الحصيلة السنوية للجمعية العامة",
-    en: "Annual General Assembly Balance"
-  },
-  "synthèse financière et opérationnelle globale pour la réunion annuelle.": {
-    fr: "Synthèse financière et opérationnelle globale pour la réunion annuelle.",
-    ar: "ملخص مالي وتشغيلي شامل للجلسة السنوية.",
-    en: "Comprehensive financial and operational summary for annual meeting."
   },
   "recouvrement": {
     fr: "Recouvrement",
@@ -4118,21 +3662,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Mettre à jour les informations et consignes de l'alerte",
     ar: "تحديث معلومات وتعليمات التنبيه",
     en: "Update alert details and instructions"
-  },
-  "lancer le mode projection plein écran pour grand écran ou vidéo-projecteur": {
-    fr: "Lancer le mode projection plein écran pour grand écran ou vidéo-projecteur",
-    ar: "تشغيل وضع العرض على كامل الشاشة للعرض المرئي",
-    en: "Launch full screen projection mode for large displays"
-  },
-  "procès-verbal officiel d'assemblée générale (pv d'ag)": {
-    fr: "Procès-Verbal Officiel d'Assemblée Générale (PV d'AG)",
-    ar: "المحضر الرسمي للجمعية العامة (PV d'AG)",
-    en: "Official General Assembly Minutes (GA Minutes)"
-  },
-  "document juridique certifié consignant l'ensemble des votes, délibérations et résolutions de la copropriété.": {
-    fr: "Document juridique certifié consignant l'ensemble des votes, délibérations et résolutions de la copropriété.",
-    ar: "وثيقة قانونية معتمدة تدون كافة عمليات التصويت والمداولات والقرارات المتخذة.",
-    en: "Certified legal document recording all votes, deliberations and resolutions."
   },
   "recherche rapide": {
     fr: "Recherche rapide",
@@ -4854,16 +4383,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "عالية (عاجل)",
     en: "High (Urgent)"
   },
-  "ascenseur bloc a": {
-    fr: "Ascenseur Bloc A",
-    ar: "مصعد العمارة A",
-    en: "Elevator Block A"
-  },
-  "ascenseur bloc b": {
-    fr: "Ascenseur Bloc B",
-    ar: "مصعد العمارة B",
-    en: "Elevator Block B"
-  },
   "bâche à eau & pompe de relevage": {
     fr: "Bâche à eau & Pompe de relevage",
     ar: "خزان مياه ومضخة رفع",
@@ -4943,51 +4462,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "CITY SYNDIC",
     ar: "سيتي سنديك",
     en: "CITY SYNDIC"
-  },
-  "bureau de séance élu": {
-    fr: "Bureau de Séance Élu",
-    ar: "مكتب الجلسة المنتخب",
-    en: "Elected Meeting Bureau"
-  },
-  "constat de la représentation & quorum": {
-    fr: "Constat de la Représentation & Quorum",
-    ar: "معاينة التمثيل والنصاب القانوني",
-    en: "Representation & Quorum verification"
-  },
-  "sélectionnez votre vote en tant que copropriétaire :": {
-    fr: "Sélectionnez votre vote en tant que copropriétaire :",
-    ar: "اختر تصويتك بصفتك مالكاً مشتركاً :",
-    en: "Select your vote as a co-owner:"
-  },
-  "voter pour": {
-    fr: "Voter POUR",
-    ar: "التصويت بـ نعم (موافق)",
-    en: "Vote FOR"
-  },
-  "+25 tantièmes": {
-    fr: "+25 tantièmes",
-    ar: "+25 سهماً (أجزاء)",
-    en: "+25 shares"
-  },
-  "voter contre": {
-    fr: "Voter CONTRE",
-    ar: "التصويت بـ لا (معارض)",
-    en: "Vote AGAINST"
-  },
-  "s'abstenir": {
-    fr: "S'ABSTENIR",
-    ar: "الامتناع عن التصويت",
-    en: "ABSTAIN"
-  },
-  "s&apos;abstenir": {
-    fr: "S'ABSTENIR",
-    ar: "الامتناع عن التصويت",
-    en: "ABSTAIN"
-  },
-  "procès-verbal ag": {
-    fr: "Procès-Verbal AG",
-    ar: "محضر الجمعية العامة",
-    en: "General Assembly Minutes"
   },
   "diagnostic technique": {
     fr: "Diagnostic Technique",
@@ -5099,31 +4573,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "سكن شاغر",
     en: "Vacant unit"
   },
-  "le président de séance": {
-    fr: "Le Président de Séance",
-    ar: "رئيس الجلسة",
-    en: "Meeting President"
-  },
-  "les scrutateurs": {
-    fr: "Les Scrutateurs",
-    ar: "لجنة الفرز والمراقبة",
-    en: "Vote Scrutineers"
-  },
-  "le secrétaire (syndic)": {
-    fr: "Le Secrétaire (Syndic)",
-    ar: "أمين الجلسة (السنديك)",
-    en: "Meeting Secretary (Syndic)"
-  },
-  "cachet & signature": {
-    fr: "Cachet & Signature",
-    ar: "الختم والتوقيع",
-    en: "Stamp & Signature"
-  },
-  "imprimer le pv officiel (pdf)": {
-    fr: "Imprimer le PV Officiel (PDF)",
-    ar: "طباعة المحضر الرسمي (PDF)",
-    en: "Print Official Minutes (PDF)"
-  },
   "marquer comme payé immédiatement": {
     fr: "Marquer comme payé immédiatement",
     ar: "تحديد كمدفوع فوراً",
@@ -5224,30 +4673,10 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     ar: "إعادة الفتح",
     en: "Reopen"
   },
-  "résolution en cours de délibération": {
-    fr: "résolution en cours de délibération",
-    ar: "قرار قيد المداولة",
-    en: "resolution under deliberation"
-  },
-  "résolutions en cours de délibération": {
-    fr: "résolutions en cours de délibération",
-    ar: "قرارات قيد المداولة",
-    en: "resolutions under deliberation"
-  },
-  "pv officiel certifié": {
-    fr: "PV OFFICIEL CERTIFIÉ",
-    ar: "محضر رسمي معتمد",
-    en: "CERTIFIED OFFICIAL MINUTES"
-  },
   "clôturée": {
     fr: "Clôturée",
     ar: "مغلقة",
     en: "Closed"
-  },
-  "tenue le": {
-    fr: "Tenue le",
-    ar: "انعقدت في",
-    en: "Held on"
   },
   "à": {
     fr: "à",
@@ -5298,6 +4727,9 @@ export function translateText(str: string, locale: Locale): string {
   if (entry) {
     return entry[locale] || entry.fr || str;
   }
+
+  const phrase = translatePhrase(trimmed, locale, (v) => translateText(v, locale));
+  if (phrase !== null) return phrase;
 
   // 2. Exact match without trailing colons / whitespace
   const withoutColon = lower.replace(/[\s:]+$/, "");
@@ -5504,16 +4936,6 @@ export function translateText(str: string, locale: Locale): string {
       : str;
   }
 
-  // Pattern: "Quorum des tantièmes atteint X / Y (Z%)"
-  m = trimmed.match(/^Quorum des tantièmes atteint\s*(\d+)\s*\/\s*(\d+)\s*\(([\d.]+)%\)$/i);
-  if (m) {
-    return locale === "ar"
-      ? `اكتمل النصاب القانوني للأسهم ${m[1]} / ${m[2]} (${m[3]}%)`
-      : locale === "en"
-      ? `Shares quorum reached ${m[1]} / ${m[2]} (${m[3]}%)`
-      : str;
-  }
-
   // Pattern: "Bloc X - Apt Y · Mode · Date"
   m = trimmed.match(/^Bloc (.+) - Apt (.+) · (.+) · (.+)$/i);
   if (m) {
@@ -5545,16 +4967,6 @@ export function translateText(str: string, locale: Locale): string {
       ? `هل أنت متأكد من رغبتك في حذف العمارة « ${item} » ؟ هذا الإجراء نهائي ولا يمكن التراجع عنه.`
       : locale === "en"
       ? `Are you sure you want to delete the building "${item}"? This action cannot be undone.`
-      : str;
-  }
-
-  // Pattern: "X résolution(s) en cours de délibération"
-  m = trimmed.match(/^(\d+)\s*résolution\(s\)\s*en cours de délibération$/i);
-  if (m) {
-    return locale === "ar"
-      ? `${m[1]} قرار(ات) قيد المداولة`
-      : locale === "en"
-      ? `${m[1]} resolution(s) under deliberation`
       : str;
   }
 

@@ -7,7 +7,8 @@ import { Incident } from "../models/Incident";
 import { Residence } from "../models/Residence";
 import { User } from "../models/User";
 import { AppError } from "../utils/AppError";
-import { periodeLabel } from "./finances.service";
+import { round2 } from "../utils/format";
+import { currentPhones, periodeLabel } from "./finances.service";
 import { visibleToScope, type StaffScope } from "./scope.service";
 import { trustedFilter } from "../utils/mongo";
 
@@ -22,6 +23,8 @@ const fr = (d?: Date | null) => (d ? d.toLocaleDateString("fr-FR") : "");
 
 // A cell starting with = + - @ (or a tab/CR) would run as a formula in Excel: prefix it.
 function cell(value: Row[string]): string {
+  // Numbers are safe as they are; French Excel only reads "3500,5" as a number.
+  if (typeof value === "number") return String(value).replace(".", ",");
   let s = value === null || value === undefined ? "" : String(value);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -49,12 +52,13 @@ export async function buildRapport(scope: StaffScope, type: RapportType, range: 
   switch (type) {
     case "paiements": {
       const rows = await Charge.find(chargeFilter(scope, { statut: "paye", ...(inRange ? { datePaiement: inRange } : {}) })).sort({ datePaiement: -1 });
+      const phoneOf = await currentPhones(rows);
       return rows.map((c) => ({
         Date: fr(c.datePaiement),
-        Période: c.periode ? periodeLabel(c.periode) : "",
+        Période: (c.periode ?? c.acomptePeriode) ? periodeLabel((c.periode ?? c.acomptePeriode)!) : "",
         Logement: c.logement,
         Résident: c.resident,
-        Téléphone: c.telephone,
+        Téléphone: phoneOf(c),
         "Montant (DZD)": c.totalDu,
         Mode: c.modePaiement ?? "",
         Référence: c.reference ?? "",
@@ -63,13 +67,14 @@ export async function buildRapport(scope: StaffScope, type: RapportType, range: 
     }
     case "impayes": {
       const rows = await Charge.find(chargeFilter(scope, { statut: "impaye" })).sort({ periode: 1, logement: 1 });
+      const phoneOf = await currentPhones(rows);
       return rows.map((c) => ({
-        Période: c.periode ? periodeLabel(c.periode) : "",
+        Période: (c.periode ?? c.acomptePeriode) ? periodeLabel((c.periode ?? c.acomptePeriode)!) : "",
         Logement: c.logement,
         Résident: c.resident,
-        Téléphone: c.telephone,
+        Téléphone: phoneOf(c),
         "Montant dû (DZD)": c.totalDu,
-        Détail: (c.lignes ?? []).map((l) => `${l.nom} ${l.montant}`).join(" + "),
+        Détail: (c.lignes ?? []).map((l) => `${l.nom} ${l.montant}`).join(" + ") + (c.dejaPaye ? ` - déjà payé ${c.dejaPaye}` : ""),
         "Émis le": fr(c.createdAt),
       }));
     }
@@ -132,7 +137,7 @@ export async function buildRapport(scope: StaffScope, type: RapportType, range: 
         Depense.find({ idResidence: oid(scope.idResidence) }),
         Residence.findById(scope.idResidence),
       ]);
-      const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+      const sum = (xs: number[]) => round2(xs.reduce((s, x) => s + x, 0));
       const encaisse = sum(charges.filter((c) => c.statut === "paye").map((c) => c.totalDu));
       const impaye = sum(charges.filter((c) => c.statut === "impaye").map((c) => c.totalDu));
       const depPayees = sum(depenses.filter((d) => d.statut === "Payée").map((d) => d.montant));
@@ -145,7 +150,7 @@ export async function buildRapport(scope: StaffScope, type: RapportType, range: 
         { Indicateur: "Taux de recouvrement", Valeur: encaisse + impaye > 0 ? `${Math.round((encaisse / (encaisse + impaye)) * 100)} %` : "—" },
         { Indicateur: "Dépenses payées (DZD)", Valeur: depPayees },
         { Indicateur: "Dépenses à payer (DZD)", Valeur: depAPayer },
-        { Indicateur: "Solde de trésorerie (DZD)", Valeur: encaisse - depPayees },
+        { Indicateur: "Solde de trésorerie (DZD)", Valeur: round2(encaisse - depPayees) },
       ];
     }
     default:

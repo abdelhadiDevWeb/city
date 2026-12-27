@@ -4,6 +4,7 @@ import Joi from "joi";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
 import { validate } from "../middleware/validate";
+import { audit } from "../services/audit.service";
 import { MAX_IMAGE_BYTES, openImage, storeImage } from "../services/postImages.service";
 import * as posts from "../services/posts.service";
 import { staffScope } from "../services/scope.service";
@@ -15,6 +16,19 @@ async function viewerOf(req: Request): Promise<posts.Viewer> {
   if (req.user!.roles.includes("resident")) return posts.residentViewer(req.user!.sub);
   const scope = await staffScope(req);
   return { userId: req.user!.sub, idResidence: scope.idResidence, isStaff: true };
+}
+
+// Staff removing somebody else's words leaves a trace; residents deleting their own don't.
+async function auditModeration(req: Request, viewer: posts.Viewer, kind: "post" | "comment", removed: Awaited<ReturnType<typeof posts.deletePost>>) {
+  if (!viewer.isStaff) return;
+  const label = kind === "post" ? "Publication supprimée" : "Commentaire supprimé";
+  await audit(req, {
+    action: `${kind}.delete`,
+    targetType: "Post",
+    targetId: req.params.id as string,
+    idResidence: viewer.idResidence,
+    summary: `${label} : « ${removed.text.slice(0, 120)} » (${await posts.authorName(removed.idAuthor)})`,
+  });
 }
 
 // A photo uploaded through PUT /posts/images (server path), or an external https link.
@@ -104,7 +118,8 @@ postsRouter.delete(
   requireRole("resident", "admin", "sub_admin"),
   validate(paramsOnly),
   asyncHandler(async (req, res) => {
-    await posts.deletePost(await viewerOf(req), req.params.id as string);
+    const viewer = await viewerOf(req);
+    await auditModeration(req, viewer, "post", await posts.deletePost(viewer, req.params.id as string));
     res.status(200).json({ ok: true });
   }),
 );
@@ -132,7 +147,8 @@ postsRouter.delete(
   requireRole("resident", "admin", "sub_admin"),
   validate(Joi.object({ params: Joi.object({ id: objectId.required(), commentId: objectId.required() }).required() })),
   asyncHandler(async (req, res) => {
-    await posts.deleteComment(await viewerOf(req), req.params.id as string, req.params.commentId as string);
+    const viewer = await viewerOf(req);
+    await auditModeration(req, viewer, "comment", await posts.deleteComment(viewer, req.params.id as string, req.params.commentId as string));
     res.status(200).json({ ok: true });
   }),
 );

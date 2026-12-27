@@ -99,6 +99,13 @@ export async function deletePost(viewer: Viewer, postId: string) {
   await deleteImage(post.imageUrl);
   await deleteImage(post.event?.imageUrl);
   emitUpdate(viewer.idResidence, "post_deleted", { id: postId });
+  return { idAuthor: post.idAuthor, text: post.text };
+}
+
+// For the activity log: "Prénom Nom" of a resident, even one who has left.
+export async function authorName(id: Types.ObjectId): Promise<string> {
+  const a = (await authorsById([id])).get(String(id)) ?? unknownAuthor(id);
+  return `${a.prenom} ${a.nom}`;
 }
 
 export async function toggleLike(viewer: Viewer, postId: string) {
@@ -129,4 +136,6 @@ export async function deleteComment(viewer: Viewer, postId: string, commentId: s
     throw new AppError(403, "Vous ne pouvez supprimer que vos propres commentaires");
   }
   await Post.updateOne({ _id: post._id }, { $pull: { comments: { _id: comment._id } } });
+  emitUpdate(viewer.idResidence, "post_updated", { id: postId, comments: post.comments.length - 1 });
+  return { idAuthor: comment.idAuthor, text: comment.text };
 }

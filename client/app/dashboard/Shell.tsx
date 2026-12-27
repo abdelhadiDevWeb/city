@@ -74,13 +74,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex-1 bg-background" dir={isRTL ? "rtl" : "ltr"}>
       {/* Desktop sidebar with CSS logical positioning */}
-      <aside className="fixed inset-y-0 start-0 z-40 hidden w-64 border-e border-stone-200 bg-white lg:block">
+      <aside className="fixed inset-y-0 start-0 z-40 hidden w-64 border-e border-stone-200 bg-white lg:block print:hidden">
         <Sidebar />
       </aside>
 
       {/* Mobile drawer */}
       {menuOpen && (
-        <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-50 lg:hidden">
+        <div role="dialog" aria-modal="true" aria-label={tText("Menu")} className="fixed inset-0 z-50 lg:hidden">
           <button
             type="button"
             aria-label={t.common.close}
@@ -94,9 +94,9 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
 
       {/* Main content column with CSS logical padding */}
-      <div className="flex min-h-screen flex-col lg:ps-64">
+      <div className="flex min-h-screen flex-col lg:ps-64 print:ps-0">
         <Header onOpenMenu={() => setMenuOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
-        <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+        <main className="flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 print:pb-0">
           <div className="mx-auto w-full max-w-7xl">
             <SubscriptionBanner />
             {canAccess(pathname, role) ? (
@@ -131,8 +131,8 @@ export function Shell({ children }: { children: ReactNode }) {
         />
 
         <EmergencyWidget
-          isOpenExternal={emergencyOpen}
-          onCloseExternal={() => setEmergencyOpen(false)}
+          isOpen={emergencyOpen}
+          onOpenChange={setEmergencyOpen}
         />
       </div>
     </div>

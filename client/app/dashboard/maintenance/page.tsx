@@ -16,6 +16,7 @@ import {
 } from "@/lib/maintenance-api";
 import { createTache, getPersonnel, type Employe } from "@/lib/personnel-api";
 import { formatDZD } from "@/lib/format";
+import { useCanEditRecord, useCanManageResidence } from "../permissions";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import {
   ActionGroup,
@@ -33,6 +34,10 @@ import {
   card,
   describeError,
   downloadCsv,
+  inPeriod,
+  periodRange,
+  shareViaWhatsApp,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
@@ -48,6 +53,8 @@ const PRIORITE_TONE: Record<Priorite, Tone> = { Haute: "danger", Moyenne: "warni
 export default function MaintenancePage() {
   const { t, tText, locale, isRTL, formatCurrency } = useI18n();
   const notify = useToast();
+  const canEdit = useCanEditRecord();
+  const canManage = useCanManageResidence();
   const [data, setData] = useState<MaintenanceData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -65,10 +72,8 @@ export default function MaintenancePage() {
   const [assigningIncident, setAssigningIncident] = useState<Incident | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; titre: string } | null>(null);
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  const [startDate, setStartDate] = useState(() => periodRange("month").start);
+  const [endDate, setEndDate] = useState(() => periodRange("month").end);
 
   useEffect(() => {
     let active = true;
@@ -112,7 +117,7 @@ export default function MaintenancePage() {
 
   function handleExportCsv() {
     if (tab === "incidents") {
-      const rows = incidents.map((i) => ({
+      const rows = incidents.filter((i) => inPeriod(i.signaleLe, startDate, endDate)).map((i) => ({
         Titre: i.titre,
         Localisation: i.lieu,
         "Signalé le": i.signaleLe,
@@ -121,28 +126,25 @@ export default function MaintenancePage() {
         Statut: i.statut,
         "Signalé par": i.signalePar,
       }));
-      downloadCsv(rows, `incidents-${startDate}_${endDate}.csv`);
-      notify("Export CSV des incidents généré.");
+      notify(downloadCsv(rows, `incidents-${startDate}_${endDate}.csv`) ? "Export CSV des incidents généré." : NOTHING_TO_EXPORT);
     } else if (tab === "pannes") {
-      const rows = pannesEquipement.map((p) => ({
+      const rows = pannesEquipement.filter((p) => inPeriod(p.depuis, startDate, endDate)).map((p) => ({
         Équipement: p.equipement,
         Localisation: p.lieu,
         "En panne depuis": p.depuis,
         Prestataire: p.prestataire,
         Statut: p.statut,
       }));
-      downloadCsv(rows, `pannes-equipement-${startDate}_${endDate}.csv`);
-      notify("Export CSV des pannes d'équipement généré.");
+      notify(downloadCsv(rows, `pannes-equipement-${startDate}_${endDate}.csv`) ? "Export CSV des pannes d'équipement généré." : NOTHING_TO_EXPORT);
     } else {
-      const rows = historiqueInterventions.map((h) => ({
+      const rows = historiqueInterventions.filter((h) => inPeriod(h.clotureLe, startDate, endDate)).map((h) => ({
         Intervention: h.titre,
         Localisation: h.lieu,
         Prestataire: h.prestataire,
         "Clôturé le": h.clotureLe,
         "Coût (DZD)": h.cout,
       }));
-      downloadCsv(rows, `historique-interventions-${startDate}_${endDate}.csv`);
-      notify("Export CSV de l'historique des interventions généré.");
+      notify(downloadCsv(rows, `historique-interventions-${startDate}_${endDate}.csv`) ? "Export CSV de l'historique des interventions généré." : NOTHING_TO_EXPORT);
     }
   }
 
@@ -170,7 +172,8 @@ export default function MaintenancePage() {
           )}
           <div>
             <span className="block font-semibold text-ink">{i.titre}</span>
-            <span className="block text-xs text-stone-500">{tText("Signalé par ")}{i.signalePar}</span>
+            <span className="block text-xs text-stone-500">{tText("Signalé par")} {tText(i.signalePar)}</span>
+            {i.description && <span className="mt-1 block max-w-md whitespace-pre-line text-xs text-stone-600">{i.description}</span>}
           </div>
         </div>
       ),
@@ -178,14 +181,14 @@ export default function MaintenancePage() {
     { header: "Localisation", cell: (i) => i.lieu },
     { header: "Signalé le", cell: (i) => <span className="text-stone-500">{i.signaleLe}</span> },
     { header: "Priorité", cell: (i) => <Pill tone={PRIORITE_TONE[i.priorite]}>{tText(i.priorite)}</Pill> },
-    { header: "Prestataire / Assigné", cell: (i) => i.prestataire },
+    { header: "Prestataire / Assigné", cell: (i) => tText(i.prestataire) },
     { header: "Statut", cell: (i) => <Pill tone={i.statut === "En cours" ? "warning" : "brand"}>{tText(i.statut)}</Pill> },
     {
       header: "Action",
       align: "right",
-      cell: (i) => (
+      cell: (i) => !canEdit(i) ? <span className="text-xs text-stone-400">—</span> : (
         <span className="inline-flex items-center gap-2">
-          <button
+          {canManage && (<button
             type="button"
             onClick={() => setAssigningIncident(i)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-orange-100"
@@ -193,7 +196,7 @@ export default function MaintenancePage() {
           >
             <Wrench className="h-3.5 w-3.5" aria-hidden />
             {tText("Assigner Tâche")}
-          </button>
+          </button>)}
           {i.statut === "Nouveau" ? (
             <button
               type="button"
@@ -250,26 +253,27 @@ export default function MaintenancePage() {
     },
     { header: "Localisation", cell: (p) => p.lieu },
     { header: "En panne depuis", cell: (p) => <span className="text-stone-500">{p.depuis}</span> },
-    { header: "Prestataire", cell: (p) => p.prestataire },
+    { header: "Prestataire", cell: (p) => tText(p.prestataire) },
     { header: "Statut", cell: (p) => <Pill tone="danger">{p.statut}</Pill> },
     {
       header: "Action",
       align: "right",
-      cell: (p) => (
+      cell: (p) => !canEdit(p) ? <span className="text-xs text-stone-400">—</span> : (
         <span className="inline-flex items-center gap-2">
           <button
             type="button"
-            onClick={() => notify(`Notification de relance envoyée au prestataire ${p.prestataire}.`)}
+            onClick={() => shareViaWhatsApp(undefined, `Bonjour, la panne « ${p.equipement} » (${p.lieu}), signalée le ${p.depuis}, n'est pas encore réparée. Merci de nous indiquer votre date d'intervention.`)}
+            title={tText("Relancer le prestataire par WhatsApp")}
             className={button("secondary", "sm")}
           >
-            Relancer
+            {tText("Relancer")}
           </button>
           <button
             type="button"
             onClick={() => setCloturantIncident({ id: p.id, titre: p.equipement, prestataire: p.prestataire })}
             className={button("primary", "sm")}
           >
-            Réparé
+            {tText("Réparé")}
           </button>
           <ActionGroup
             editLabel="Modifier panne"
@@ -322,7 +326,7 @@ export default function MaintenancePage() {
     },
     { header: "Localisation", cell: (h) => h.lieu },
     { header: "Clôturée le", cell: (h) => <span className="text-stone-500">{h.clotureLe}</span> },
-    { header: "Prestataire", cell: (h) => h.prestataire },
+    { header: "Prestataire", cell: (h) => tText(h.prestataire) },
     { header: "Coût", align: "right", cell: (h) => <Mono strong>{formatDZD(h.cout)}</Mono> },
   ];
 
@@ -330,7 +334,6 @@ export default function MaintenancePage() {
     { label: "Incidents actifs", value: String(incidents.length) },
     { label: "Pannes d'équipement", value: String(pannesEquipement.length) },
     { label: "Interventions clôturées", value: String(historiqueInterventions.length) },
-    { label: "Disponibilité équipements", value: "98.5%" },
   ];
 
   return (
@@ -363,7 +366,7 @@ export default function MaintenancePage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         {stats.map((stat) => (
           <div key={stat.label} className={`${card} p-4`}>
             <p className="text-xs font-semibold text-stone-500">{tText(stat.label)}</p>
@@ -595,7 +598,7 @@ function DeclarerPanneModal({
 }) {
   const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
-  const [equipement, setEquipement] = useState("Ascenseur Bloc A");
+  const [equipement, setEquipement] = useState("Ascenseur");
   const [priorite, setPriorite] = useState<Priorite>("Haute");
   const [photoUrl, setPhotoUrl] = useState("");
 
@@ -610,7 +613,7 @@ function DeclarerPanneModal({
         isPanneEquipement: true,
         lieu: formText(form, "lieu"),
         signalePar: "Système / Syndic",
-        prestataire: formText(form, "prestataire") || "Prestataire sous contrat",
+        prestataire: formText(form, "prestataire") || "À désigner",
         priorite,
         photoUrl: photoUrl.trim() || undefined,
       });
@@ -622,8 +625,7 @@ function DeclarerPanneModal({
     <Modal title="Déclarer une panne d'équipement" description="Équipements communs sous contrat ou lourds de la résidence" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <SelectField label="Équipement en panne" value={equipement} onChange={(e) => setEquipement(e.target.value)}>
-          <option value="Ascenseur Bloc A">Ascenseur Bloc A</option>
-          <option value="Ascenseur Bloc B">Ascenseur Bloc B</option>
+          <option value="Ascenseur">Ascenseur</option>
           <option value="Bâche à eau & Pompe de relevage">Bâche à eau & Pompe de relevage</option>
           <option value="Groupe électrogène de secours">Groupe électrogène de secours</option>
           <option value="Barrière automatique de parking">Barrière automatique de parking</option>
@@ -674,7 +676,7 @@ function ConsignerInterventionModal({
       await createIncident({
         titre: formText(form, "titre"),
         lieu: formText(form, "lieu"),
-        prestataire: formText(form, "prestataire") || "Prestataire",
+        prestataire: formText(form, "prestataire") || "Non précisé",
         signalePar: "Syndic",
         priorite: "Moyenne",
         statut: "Résolu",
@@ -694,7 +696,7 @@ function ConsignerInterventionModal({
           <Field label="Prestataire ayant intervenu" name="prestataire" required placeholder="Ex: Plomberie Express" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Coût de l'intervention (DZD)" name="cout" type="number" required placeholder="Ex: 18500" min={0} />
+          <Field label="Coût de l'intervention (DZD)" name="cout" type="number" step={0.01} required placeholder="Ex: 18500" min={0} />
           <Field label="Date d'achèvement" name="clotureLe" required defaultValue={new Date().toLocaleDateString("fr-FR")} />
         </div>
         <FormError error={error} />
@@ -733,7 +735,7 @@ function CloturerIncidentModal({
     <Modal title={`Clôturer « ${incident.titre} »`} description="Valider la fin des réparations et enregistrer le coût" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Prestataire ayant effectué la réparation" name="prestataire" defaultValue={incident.prestataire} required />
-        <Field label="Coût final de l'intervention (DZD)" name="cout" type="number" required defaultValue="0" min={0} autoFocus />
+        <Field label="Coût final de l'intervention (DZD)" name="cout" type="number" step={0.01} required defaultValue="0" min={0} autoFocus />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Valider et clôturer" onCancel={onClose} />
       </form>
@@ -802,6 +804,7 @@ function AssignerPersonnelModal({
   onClose: () => void;
   onAssigned: () => void;
 }) {
+  const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
   const [personnelList, setPersonnelList] = useState<Employe[]>([]);
   const [assigneA, setAssigneA] = useState("");
@@ -898,7 +901,7 @@ function AssignerPersonnelModal({
             onChange={(e) => setUrgente(e.target.checked)}
             className="h-4 w-4 accent-red-600"
           />
-          <span className="font-semibold text-red-700">Intervention urgente / Priorité absolue</span>
+          <span className="font-semibold text-red-700">{tText("Intervention urgente / Priorité absolue")}</span>
         </label>
 
         <FormError error={error} />

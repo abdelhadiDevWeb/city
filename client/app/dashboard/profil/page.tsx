@@ -195,7 +195,7 @@ function SuperAdminsSection({ currentId }: { currentId: string }) {
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
             <ShieldPlus className="h-4 w-4 text-brand" aria-hidden />
-            {tText("Super Admins")}{superAdmins ? ` (${superAdmins.length})` : ""}
+            {tText("Super Admins")}{tText(superAdmins ? ` (${superAdmins.length})` : "")}
           </h2>
           <p className="mt-0.5 text-xs text-stone-500">{tText("Les Super Admins ont un accès complet à la plateforme.")}</p>
         </div>
@@ -245,10 +245,14 @@ function SuperAdminsSection({ currentId }: { currentId: string }) {
         confirmLabel="Supprimer"
         onConfirm={async () => {
           if (!deletingSuperAdmin) return;
-          await deleteSuperAdmin(deletingSuperAdmin.id);
-          setDeletingSuperAdmin(null);
-          setVersion((v) => v + 1);
-          notify("Super Admin supprimé avec succès.");
+          try {
+            await deleteSuperAdmin(deletingSuperAdmin.id);
+            setDeletingSuperAdmin(null);
+            setVersion((v) => v + 1);
+            notify("Super Admin supprimé avec succès.");
+          } catch (err) {
+            notify(describeError(err).message);
+          }
         }}
         onCancel={() => setDeletingSuperAdmin(null)}
       />

@@ -134,8 +134,12 @@ export function refreshSession(): Promise<boolean> {
       if (!refreshToken) return false;
       const res = await rawFetch('/auth/refresh', { method: 'POST', body: { refreshToken }, auth: false });
       if (!res.ok) {
-        if (res.status === 401 || res.status === 403) await clearSession();
-        return false;
+        if (res.status === 401 || res.status === 403) {
+          await clearSession();
+          return false;
+        }
+        // Server busy or restarting: the saved session is still good, let the caller retry.
+        throw new ApiError(0, 'Le serveur ne répond pas. Réessayez dans un instant.');
       }
       await storeSession((await parse(res)) as unknown as SessionPayload);
       return true;
@@ -181,13 +185,15 @@ export async function login(email: string, password: string): Promise<ServerAcco
   return session.account;
 }
 
-// Restores the session saved on the device, if any.
+// Restores the session saved on the device, if any. Throws when the server can't be reached:
+// that is not a reason to sign the resident out.
 export async function resumeSession(): Promise<ServerAccount | null> {
   if (!(await refreshSession())) return null;
   try {
     return (await api<{ account: ServerAccount }>('/me')).account;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null;
+    throw err;
   }
 }
 

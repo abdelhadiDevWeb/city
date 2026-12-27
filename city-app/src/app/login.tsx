@@ -7,17 +7,19 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { CityLogo } from '@/components/city-logo';
+import { LanguageSwitch } from '@/components/language-switch';
 import { Icon } from '@/components/icon';
 import { Button, TextField } from '@/components/ui';
-import { Brand, Ink, Radius, Spacing } from '@/constants/theme';
+import { Brand, FontSize, Ink, Radius, Spacing, Control } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 import {
   DEFAULT_HOST_IP,
   DEFAULT_SERVER_URL,
@@ -61,8 +63,8 @@ export default function LoginScreen() {
   async function submit() {
     setGeneralError(null);
     const next: typeof errors = {};
-    if (!EMAIL_PATTERN.test(email.trim())) next.email = 'Entrez une adresse email valide.';
-    if (!password) next.password = 'Entrez votre mot de passe.';
+    if (!EMAIL_PATTERN.test(email.trim())) next.email = t('Entrez une adresse email valide.');
+    if (!password) next.password = t('Entrez votre mot de passe.');
     setErrors(next);
     if (next.email || next.password) return;
 
@@ -72,7 +74,7 @@ export default function LoginScreen() {
       // first-login password screen.
       await signIn(email, password);
     } catch (err) {
-      setGeneralError(err instanceof Error ? err.message : "Identifiants incorrects.");
+      setGeneralError(t(err instanceof Error ? err.message : 'Identifiants incorrects.'));
     } finally {
       setSubmitting(false);
     }
@@ -94,12 +96,12 @@ export default function LoginScreen() {
             <CityLogo size={44} inverted />
             <Text style={styles.brandName}>City</Text>
           </View>
-          <Text style={styles.headline}>Votre résidence,{'\n'}connectée.</Text>
-          <Text style={styles.subline}>Annonces du syndic, discussions entre voisins et paiements des charges au même endroit.</Text>
+          <Text style={styles.headline}>{t('Votre résidence,\nconnectée.')}</Text>
+          <Text style={styles.subline}>{t('Annonces du syndic, discussions entre voisins et paiements des charges au même endroit.')}</Text>
 
           <View style={styles.skyline}>
             {SKYLINE.map((height, i) => (
-              <View key={i} style={[styles.building, { height, opacity: i % 3 === 1 ? 1 : 0.55 }]}>
+              <View key={i} style={[styles.building, { height: height * 0.68, opacity: i % 3 === 1 ? 1 : 0.55 }]}>
                 {i % 2 === 0 && <View style={styles.window} />}
               </View>
             ))}
@@ -107,15 +109,18 @@ export default function LoginScreen() {
         </View>
 
         <View style={[styles.sheet, { backgroundColor: theme.background, paddingBottom: insets.bottom + Spacing.four }]}>
-          <Text style={[styles.title, { color: theme.text }]}>Connexion</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Connectez-vous avec le compte fourni par votre syndic.</Text>
+          <View style={{ marginBottom: Spacing.three }}>
+            <LanguageSwitch />
+          </View>
+          <Text style={[styles.title, { color: theme.text }]}>{t('Connexion')}</Text>
+          <Text reading style={[styles.subtitle, { color: theme.textSecondary }]}>{t('Connectez-vous avec le compte fourni par votre syndic.')}</Text>
 
           <View style={styles.form}>
             {generalError && (
               <View style={styles.errorContainer}>
                 <View style={styles.errorBanner}>
                   <Icon name="error" size={18} color="#DC2626" />
-                  <Text style={styles.errorBannerText}>{generalError}</Text>
+                  <Text reading style={styles.errorBannerText}>{t(generalError)}</Text>
                 </View>
                 {SHOW_SERVER_SETTINGS && isConnectionError && (
                   <Pressable
@@ -131,7 +136,7 @@ export default function LoginScreen() {
               </View>
             )}
             <TextField
-              label="Adresse email"
+              label={t('Adresse email')}
               icon="mail"
               value={email}
               onChangeText={setEmail}
@@ -143,12 +148,12 @@ export default function LoginScreen() {
               error={errors.email}
             />
             <TextField
-              label="Mot de passe"
+              label={t('Mot de passe')}
               icon="lock"
               secure
               value={password}
               onChangeText={setPassword}
-              placeholder="Votre mot de passe"
+              placeholder={t('Votre mot de passe')}
               autoComplete="current-password"
               maxLength={128}
               onSubmitEditing={submit}
@@ -159,20 +164,20 @@ export default function LoginScreen() {
             <Pressable
               onPress={() =>
                 Alert.alert(
-                  'Mot de passe oublié',
-                  'Demandez au syndic de votre résidence : il peut vous générer un nouveau mot de passe à usage unique depuis son tableau de bord.',
+                  t('Mot de passe oublié'),
+                  t('Demandez au syndic de votre résidence : il peut vous générer un nouveau mot de passe à usage unique depuis son tableau de bord.'),
                 )
               }
-              style={styles.forgot}
-              hitSlop={8}>
-              <Text style={[styles.link, { color: theme.brandText }]}>Mot de passe oublié ?</Text>
+              accessibilityRole="button"
+              style={styles.forgot}>
+              <Text style={[styles.link, { color: theme.brandText }]}>{t('Mot de passe oublié ?')}</Text>
             </Pressable>
 
-            <Button label={submitting ? 'Connexion…' : 'Se connecter'} onPress={submit} loading={submitting} />
+            <Button label={submitting ? t('Connexion…') : t('Se connecter')} onPress={submit} loading={submitting} />
           </View>
 
-          <Text style={[styles.footnote, { color: theme.textMuted }]}>
-            Pas encore de compte ? Votre syndic crée votre accès résident.
+          <Text reading style={[styles.footnote, { color: theme.textMuted }]}>
+            {t('Pas encore de compte ? Votre syndic crée votre accès résident.')}
           </Text>
 
           {/* Server Config Badge */}
@@ -186,9 +191,9 @@ export default function LoginScreen() {
             }}>
             <Icon name="location" size={13} color={theme.textMuted} />
             <Text style={[styles.serverBadgeText, { color: theme.textMuted }]}>
-              Serveur : <Text style={{ color: theme.brand, fontWeight: '700' }}>{activeServerUrl}</Text>
+              Serveur : <Text style={{ color: theme.brandText, fontWeight: '700' }}>{activeServerUrl}</Text>
             </Text>
-            <Text style={[styles.serverBadgeAction, { color: theme.brand }]}>Modifier</Text>
+            <Text style={[styles.serverBadgeAction, { color: theme.brand }]}>{t('Modifier')}</Text>
           </Pressable>
           )}
         </View>
@@ -342,22 +347,22 @@ const styles = StyleSheet.create({
   },
   brandName: {
     color: '#FFFFFF',
-    fontSize: 24,
+    fontSize: FontSize.xl,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   headline: {
     color: '#FFFFFF',
-    fontSize: 34,
+    fontSize: FontSize.display,
     lineHeight: 40,
     fontWeight: '800',
     letterSpacing: -1,
-    marginTop: Spacing.five,
+    marginTop: Spacing.four,
   },
   subline: {
     color: '#A8A29E',
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: FontSize.md,
+    lineHeight: 24,
     marginTop: Spacing.two,
     maxWidth: 340,
   },
@@ -365,7 +370,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 4,
-    height: 130,
+    height: 88,
     marginTop: Spacing.four,
     marginHorizontal: -Spacing.four,
   },
@@ -393,12 +398,12 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
   },
   title: {
-    fontSize: 28,
+    fontSize: FontSize.xxl,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: FontSize.sm,
     marginTop: 4,
   },
   form: {
@@ -422,9 +427,9 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     color: '#991B1B',
-    fontSize: 13,
+    fontSize: FontSize.sm,
     fontWeight: '600',
-    lineHeight: 18,
+    lineHeight: 20,
   },
   serverFixButton: {
     alignSelf: 'flex-start',
@@ -437,19 +442,21 @@ const styles = StyleSheet.create({
   },
   serverFixButtonText: {
     color: '#92400E',
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '700',
   },
   forgot: {
     alignSelf: 'flex-end',
-    marginTop: -4,
+    justifyContent: 'center',
+    minHeight: Control.md,
+    marginVertical: -Spacing.two,
   },
   link: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
   footnote: {
-    fontSize: 12.5,
+    fontSize: FontSize.xs,
     textAlign: 'center',
     marginTop: Spacing.four,
   },
@@ -465,10 +472,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.03)',
   },
   serverBadgeText: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
   },
   serverBadgeAction: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '700',
     textDecorationLine: 'underline',
   },
@@ -500,15 +507,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: FontSize.lg,
     fontWeight: '700',
   },
   modalCloseButton: {
     padding: 4,
   },
   modalDescription: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
   },
   quickPresets: {
     flexDirection: 'row',
@@ -517,7 +524,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   presetsLabel: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   presetChip: {
@@ -528,7 +535,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.03)',
   },
   presetChipText: {
-    fontSize: 11,
+    fontSize: FontSize.xs,
     fontWeight: '600',
   },
   testStatusBox: {
@@ -542,9 +549,9 @@ const styles = StyleSheet.create({
   },
   testStatusText: {
     flex: 1,
-    fontSize: 12,
+    fontSize: FontSize.xs,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 18,
   },
   modalButtons: {
     flexDirection: 'row',

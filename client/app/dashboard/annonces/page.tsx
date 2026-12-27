@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n";
-import { AlertTriangle, BellRing, CalendarDays, Megaphone, Pin, Plus, Search, Send, UsersRound } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarDays, Megaphone, Pin, Plus, Search, MessagesSquare, Send, UsersRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   createAlerte,
@@ -17,7 +17,11 @@ import {
   type Annonce,
   type AnnoncesData,
 } from "@/lib/annonces-api";
-import { ModalActions, formText, useSubmit } from "../forms";
+import { getMonEspace } from "@/lib/residences-api";
+import { ModalActions, SelectField, formText, useSubmit } from "../forms";
+import { useCanEditRecord } from "../permissions";
+import { Publications } from "./Publications";
+import { useSession } from "../session";
 import {
   ALERT_STYLES,
   ActionGroup,
@@ -35,18 +39,22 @@ import {
   card,
   describeError,
   downloadCsv,
+  inPeriod,
+  periodRange,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
 } from "../ui";
 import { SkeletonGenericPage } from "../skeletons";
 
-type TabId = "annonces" | "alertes";
+type TabId = "annonces" | "alertes" | "publications";
 
 export default function AnnoncesPage() {
   const { t, tText, locale, isRTL } = useI18n();
   const notify = useToast();
   const [data, setData] = useState<AnnoncesData | null>(null);
+  const canEdit = useCanEditRecord();
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("annonces");
@@ -65,10 +73,8 @@ export default function AnnoncesPage() {
   const [queryAlertes, setQueryAlertes] = useState("");
   const [filterAlertes, setFilterAlertes] = useState<"all" | "critique" | "attention" | "info">("all");
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-01-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  const [startDate, setStartDate] = useState(() => periodRange("year").start);
+  const [endDate, setEndDate] = useState(() => periodRange("year").end);
 
   useEffect(() => {
     let active = true;
@@ -96,6 +102,7 @@ export default function AnnoncesPage() {
   const tabs: TabItem<TabId>[] = [
     { id: "annonces", label: "Annonces publiées", icon: Megaphone, count: annonces.length },
     { id: "alertes", label: "Alertes d'urgence", icon: BellRing, count: alertes.length },
+    { id: "publications", label: "Publications des résidents", icon: MessagesSquare },
   ];
 
   async function handleRenvoyer(a: Annonce) {
@@ -133,7 +140,7 @@ export default function AnnoncesPage() {
 
   function handleExportCsv() {
     if (tab === "annonces") {
-      const rows = filteredAnnonces.map((a) => ({
+      const rows = filteredAnnonces.filter((a) => inPeriod(a.date, startDate, endDate)).map((a) => ({
         Titre: a.titre,
         Contenu: a.contenu,
         Audience: a.audience,
@@ -141,18 +148,16 @@ export default function AnnoncesPage() {
         Date: a.date,
         Épinglée: a.epinglee ? "Oui" : "Non",
       }));
-      downloadCsv(rows, `annonces-${startDate}_${endDate}.csv`);
-      notify("Export CSV des annonces généré.");
+      notify(downloadCsv(rows, `annonces-${startDate}_${endDate}.csv`) ? "Export CSV des annonces généré." : NOTHING_TO_EXPORT);
     } else {
-      const rows = filteredAlertes.map((a) => ({
+      const rows = filteredAlertes.filter((a) => inPeriod(a.date, startDate, endDate)).map((a) => ({
         Titre: a.titre,
         Niveau: a.niveau,
         Détail: a.detail,
         Audience: a.audience || "Tous les résidents",
         Date: a.date,
       }));
-      downloadCsv(rows, `alertes-urgence-${startDate}_${endDate}.csv`);
-      notify("Export CSV des alertes d'urgence généré.");
+      notify(downloadCsv(rows, `alertes-urgence-${startDate}_${endDate}.csv`) ? "Export CSV des alertes d'urgence généré." : NOTHING_TO_EXPORT);
     }
   }
 
@@ -166,7 +171,7 @@ export default function AnnoncesPage() {
             {a.epinglee && (
               <Pill tone="brand">
                 <Pin className="h-3 w-3" aria-hidden />
-                Épinglée
+                {tText("Épinglée")}
               </Pill>
             )}
           </div>
@@ -205,7 +210,7 @@ export default function AnnoncesPage() {
     {
       header: "Actions",
       align: "right",
-      cell: (a) => (
+      cell: (a) => !canEdit(a) ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -264,7 +269,7 @@ export default function AnnoncesPage() {
       cell: (a) => (
         <span className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
           <UsersRound className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-          {a.audience || "Tous les résidents"}
+          {tText(a.audience || "Tous les résidents")}
         </span>
       ),
     },
@@ -272,23 +277,23 @@ export default function AnnoncesPage() {
       header: "Gravité",
       cell: (a) => (
         <Pill tone={a.niveau === "critique" ? "danger" : a.niveau === "attention" ? "warning" : "neutral"}>
-          {a.niveau === "critique" ? "Haute priorité" : a.niveau === "attention" ? "Attention" : "Information"}
+          {tText(a.niveau === "critique" ? "Haute priorité" : a.niveau === "attention" ? "Attention" : "Information")}
         </Pill>
       ),
     },
     {
       header: "Actions",
       align: "right",
-      cell: (a) => (
+      cell: (a) => !canEdit(a) ? <span className="text-xs text-stone-400">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => void handleRenvoyerAlerte(a)}
             className={button("secondary", "sm")}
-            title="Diffuser à nouveau l'alerte urgente"
+            title={tText("Diffuser à nouveau l'alerte urgente")}
           >
             <Send className="h-3.5 w-3.5" aria-hidden />
-            Renvoyer
+            {tText("Renvoyer")}
           </button>
           <ActionGroup
             editLabel="Modifier l'alerte"
@@ -337,7 +342,7 @@ export default function AnnoncesPage() {
         </div>
       ) : (
         <>
-          <ExportPeriodToolbar
+          {tab !== "publications" && <ExportPeriodToolbar
             startDate={startDate}
             endDate={endDate}
             onPeriodChange={(s, e) => {
@@ -347,7 +352,7 @@ export default function AnnoncesPage() {
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
             title={tText("Période de communication")}
-          />
+          />}
 
           <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
@@ -378,6 +383,8 @@ export default function AnnoncesPage() {
               />
             </div>
           )}
+
+          {tab === "publications" && <Publications />}
 
           {tab === "alertes" && (
             <div className="space-y-4">
@@ -542,13 +549,12 @@ function EditAnnonceModal({
   const { submitting, error, run } = useSubmit();
   const [titre, setTitre] = useState(annonce.titre);
   const [contenu, setContenu] = useState(annonce.contenu);
-  const [audience, setAudience] = useState(annonce.audience);
   const [epinglee, setEpinglee] = useState(annonce.epinglee);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      await updateAnnonce(annonce.id, { titre, contenu, audience, epinglee });
+      await updateAnnonce(annonce.id, { titre, contenu, epinglee });
       onUpdated();
     });
   }
@@ -567,7 +573,7 @@ function EditAnnonceModal({
             className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
           />
         </div>
-        <Field label="Audience ciblée" value={audience} onChange={(e) => setAudience(e.target.value)} />
+        <Field label="Audience ciblée" value={tText(annonce.audience)} disabled readOnly />
         <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
           <input
             type="checkbox"
@@ -581,6 +587,29 @@ function EditAnnonceModal({
         <ModalActions submitting={submitting} label="Enregistrer les modifications" onCancel={onClose} />
       </form>
     </Modal>
+  );
+}
+
+// Who really receives it: the whole residence or one building. A sub-admin always writes to
+// their own building (enforced by the server), so there is nothing to choose.
+function AudienceField() {
+  const { tText } = useI18n();
+  const { account } = useSession();
+  const [batiments, setBatiments] = useState<{ id: string; nom: string }[]>([]);
+  const canChoose = account.type === "Admin" && account.role === "admin";
+  useEffect(() => {
+    if (canChoose) getMonEspace().then((e) => setBatiments(e.batiments)).catch(() => {});
+  }, [canChoose]);
+  if (!canChoose) return null;
+  return (
+    <SelectField label="Audience ciblée" name="idBatiment" defaultValue="">
+      <option value="">{tText("Tous les résidents")}</option>
+      {batiments.map((b) => (
+        <option key={b.id} value={b.id}>
+          {tText("Résidents du bâtiment")} {b.nom}
+        </option>
+      ))}
+    </SelectField>
   );
 }
 
@@ -602,7 +631,7 @@ function NouvelleAnnonceModal({
       await createAnnonce({
         titre: formText(form, "titre"),
         contenu: formText(form, "contenu"),
-        audience: formText(form, "audience") || "Tous les résidents",
+        idBatiment: formText(form, "idBatiment") || undefined,
         epinglee,
       });
       onCreated();
@@ -612,7 +641,7 @@ function NouvelleAnnonceModal({
   return (
     <Modal title="Nouvelle Annonce" description="Diffuser un message aux résidents de la copropriété" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Titre de l'annonce" name="titre" required placeholder="Ex: Travaux d'ascenseur, AG 2026" autoFocus />
+        <Field label="Titre de l'annonce" name="titre" required placeholder="Ex: Travaux d'ascenseur" autoFocus />
         <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-ink">{tText("Contenu de l'annonce")}</label>
           <textarea
@@ -623,7 +652,7 @@ function NouvelleAnnonceModal({
             placeholder={tText("Rédigez votre annonce ici...")}
           />
         </div>
-        <Field label="Audience ciblée" name="audience" defaultValue={tText("Tous les résidents")} placeholder={tText("Ex: Tous les résidents, Bloc A")} />
+        <AudienceField />
         <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
           <input
             type="checkbox"
@@ -659,7 +688,7 @@ function NouvelleAlerteModal({
         titre: formText(form, "titre"),
         detail: formText(form, "detail"),
         niveau,
-        audience: formText(form, "audience") || "Tous les résidents",
+        idBatiment: formText(form, "idBatiment") || undefined,
       });
       onCreated();
     });
@@ -721,12 +750,7 @@ function NouvelleAlerteModal({
           />
         </div>
 
-        <Field
-          label="Audience ciblée"
-          name="audience"
-          defaultValue={tText("Tous les résidents")}
-          placeholder={tText("Ex: Tous les résidents, Bâtiment B, Étages 1 à 4")}
-        />
+        <AudienceField />
 
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
           <p className="font-semibold">{tText("⚡ Diffusion instantanée")}</p>
@@ -755,16 +779,16 @@ function EditAlerteModal({
   onClose: () => void;
   onUpdated: () => void;
 }) {
+  const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
   const [titre, setTitre] = useState(alerte.titre);
   const [detail, setDetail] = useState(alerte.detail);
   const [niveau, setNiveau] = useState<"critique" | "attention" | "info">(alerte.niveau);
-  const [audience, setAudience] = useState(alerte.audience || "Tous les résidents");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      await updateAlerte(alerte.id, { titre, detail, niveau, audience });
+      await updateAlerte(alerte.id, { titre, detail, niveau });
       onUpdated();
     });
   }
@@ -777,7 +801,7 @@ function EditAlerteModal({
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-ink">Niveau d&apos;urgence</label>
+          <label className="block text-xs font-semibold text-ink">{tText("Niveau d'urgence")}</label>
           <div className="grid grid-cols-3 gap-2">
             {[
               { id: "critique" as const, label: "🚨 Critique" },
@@ -813,7 +837,7 @@ function EditAlerteModal({
         />
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-ink">Détails et consignes</label>
+          <label className="block text-xs font-semibold text-ink">{tText("Détails et consignes")}</label>
           <textarea
             value={detail}
             onChange={(e) => setDetail(e.target.value)}
@@ -823,11 +847,7 @@ function EditAlerteModal({
           />
         </div>
 
-        <Field
-          label="Audience ciblée"
-          value={audience}
-          onChange={(e) => setAudience(e.target.value)}
-        />
+        <Field label="Audience ciblée" value={tText(alerte.audience || "Tous les résidents")} disabled readOnly />
 
         <FormError error={error} />
         <ModalActions

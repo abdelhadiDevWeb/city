@@ -209,7 +209,7 @@ export async function updateAccount(id: string, input: { prenom?: string; nom?: 
 
 export async function deleteAccount(id: string): Promise<void> {
   await apiRequest(`/admins/${encodeURIComponent(id)}`, { method: "DELETE" });
-  invalidateTags(["residences", "dashboard"]);
+  invalidateTags(["residences", "abonnements", "stats", "dashboard"]);
 }
 
 export async function updateResident(id: string, input: Partial<NewResidentInput>): Promise<void> {

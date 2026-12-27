@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { Button, Card, SectionTitle, TextField } from '@/components/ui';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { FontSize, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
 import { PASSWORD_RULE, passwordProblem } from '@/services/api';
+import { t } from '@/i18n';
 
 // Same rules as the server (server/models/fields.ts and the admin Joi schema).
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -41,8 +43,8 @@ export default function EditProfileScreen() {
 
   async function saveProfile() {
     const e: ProfileErrors = {};
-    if (!EMAIL_PATTERN.test(email.trim())) e.email = 'Adresse email invalide.';
-    if (!PHONE_PATTERN.test(telephone.trim())) e.telephone = 'Format attendu : +213XXXXXXXXX (8 à 15 chiffres).';
+    if (!EMAIL_PATTERN.test(email.trim())) e.email = t('Adresse email invalide.');
+    if (!PHONE_PATTERN.test(telephone.trim())) e.telephone = t('Format attendu : +213XXXXXXXXX (8 à 15 chiffres).');
     setErrors(e);
     if (Object.keys(e).length) return;
 
@@ -52,7 +54,7 @@ export default function EditProfileScreen() {
       await updateProfile({ email: email.trim(), telephone: telephone.trim() });
       router.back();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Enregistrement impossible.");
+      setSaveError(t(err instanceof Error ? err.message : 'Enregistrement impossible.'));
     } finally {
       setSaving(false);
     }
@@ -60,10 +62,10 @@ export default function EditProfileScreen() {
 
   async function savePassword() {
     const e: PasswordErrors = {};
-    if (!current) e.current = 'Entrez votre mot de passe actuel.';
-    if (passwordProblem(next)) e.next = PASSWORD_RULE;
-    else if (next === current) e.next = 'Le nouveau mot de passe doit être différent.';
-    if (confirm !== next) e.confirm = 'Les mots de passe ne correspondent pas.';
+    if (!current) e.current = t('Entrez votre mot de passe actuel.');
+    if (passwordProblem(next)) e.next = t(PASSWORD_RULE);
+    else if (next === current) e.next = t('Le nouveau mot de passe doit être différent.');
+    if (confirm !== next) e.confirm = t('Les mots de passe ne correspondent pas.');
     setPwErrors(e);
     setPwDone(false);
     if (Object.keys(e).length) return;
@@ -76,7 +78,7 @@ export default function EditProfileScreen() {
       setConfirm('');
       setPwDone(true);
     } catch (err) {
-      setPwErrors({ current: err instanceof Error ? err.message : "Modification impossible." });
+      setPwErrors({ current: t(err instanceof Error ? err.message : 'Modification impossible.') });
     } finally {
       setPwSaving(false);
     }
@@ -89,41 +91,41 @@ export default function EditProfileScreen() {
           <View>
             <Avatar person={{ id: resident.id, prenom: resident.prenom, nom: resident.nom }} size={88} />
           </View>
-          <Text style={[styles.avatarHint, { color: theme.textSecondary }]}>Ces informations sont visibles par le syndic et vos voisins.</Text>
+          <Text reading style={[styles.avatarHint, { color: theme.textSecondary }]}>{t('Ces informations sont visibles par le syndic. Vos voisins voient seulement votre nom et votre logement.')}</Text>
         </View>
 
         <View>
-          <SectionTitle title="Informations personnelles" />
+          <SectionTitle title={t('Informations personnelles')} />
           <Card style={styles.form}>
             <View style={styles.twoCols}>
               <View style={styles.flex}>
-                <TextField label="Prénom" value={resident.prenom} editable={false} />
+                <TextField label={t('Prénom')} value={resident.prenom} editable={false} />
               </View>
               <View style={styles.flex}>
-                <TextField label="Nom" value={resident.nom} editable={false} />
+                <TextField label={t('Nom')} value={resident.nom} editable={false} />
               </View>
             </View>
-            <TextField label="Email" icon="mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} error={errors.email} />
-            <TextField label="Téléphone" icon="phone" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" maxLength={16} error={errors.telephone} />
-            <Text style={[styles.avatarHint, { color: theme.textMuted }]}>Pour corriger votre nom ou votre logement, contactez le syndic.</Text>
+            <TextField label={t('Email')} icon="mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} error={errors.email} />
+            <TextField label={t('Téléphone')} icon="phone" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" maxLength={16} error={errors.telephone} />
+            <Text reading style={[styles.avatarHint, { color: theme.textMuted }]}>{t('Pour corriger votre nom ou votre logement, contactez le syndic.')}</Text>
             {saveError && <Text style={{ color: theme.danger }}>{saveError}</Text>}
-            <Button label="Enregistrer les modifications" icon="check" onPress={saveProfile} loading={saving} disabled={!dirty} />
+            <Button label={t('Enregistrer les modifications')} icon="check" onPress={saveProfile} loading={saving} disabled={!dirty} />
           </Card>
         </View>
 
         <View>
-          <SectionTitle title="Sécurité" />
+          <SectionTitle title={t('Sécurité')} />
           <Card style={styles.form}>
-            <TextField label="Mot de passe actuel" icon="lock" secure value={current} onChangeText={setCurrent} autoComplete="current-password" maxLength={128} error={pwErrors.current} />
-            <TextField label="Nouveau mot de passe" icon="key" secure value={next} onChangeText={setNext} autoComplete="new-password" maxLength={128} error={pwErrors.next} />
-            <TextField label="Confirmer le mot de passe" icon="key" secure value={confirm} onChangeText={setConfirm} autoComplete="new-password" maxLength={128} error={pwErrors.confirm} />
+            <TextField label={t('Mot de passe actuel')} icon="lock" secure value={current} onChangeText={setCurrent} autoComplete="current-password" maxLength={128} error={pwErrors.current} />
+            <TextField label={t('Nouveau mot de passe')} icon="key" secure value={next} onChangeText={setNext} autoComplete="new-password" maxLength={128} error={pwErrors.next} />
+            <TextField label={t('Confirmer le mot de passe')} icon="key" secure value={confirm} onChangeText={setConfirm} autoComplete="new-password" maxLength={128} error={pwErrors.confirm} />
             {pwDone && (
               <View style={[styles.success, { backgroundColor: theme.successSoft }]}>
                 <Icon name="shield" size={16} color={theme.success} />
-                <Text style={[styles.successText, { color: theme.success }]}>Mot de passe mis à jour.</Text>
+                <Text reading style={[styles.successText, { color: theme.success }]}>{t('Mot de passe mis à jour.')}</Text>
               </View>
             )}
-            <Button label="Mettre à jour le mot de passe" variant="secondary" onPress={savePassword} loading={pwSaving} />
+            <Button label={t('Mettre à jour le mot de passe')} variant="secondary" onPress={savePassword} loading={pwSaving} />
           </Card>
         </View>
       </ScrollView>
@@ -147,19 +149,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: Spacing.two,
   },
-  cameraButton: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   avatarHint: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     textAlign: 'center',
   },
   form: {
@@ -177,7 +168,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
   },
   successText: {
-    fontSize: 13,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
 });

@@ -72,6 +72,11 @@ export function notifyStaff(idResidence: string, payload: NotificationEventPaylo
   ioInstance?.to(`staff:${idResidence}`).emit("new_notification", payload);
 }
 
+// Notification for one account only (e.g. the resident whose incident changed status).
+export function notifyUser(userId: string, payload: NotificationEventPayload): void {
+  ioInstance?.to(`user:${userId}`).emit("new_notification", payload);
+}
+
 // Small per-socket rate limit for chat: at most 20 messages every 30 seconds.
 const CHAT_WINDOW_MS = 30_000;
 const CHAT_MAX_IN_WINDOW = 20;

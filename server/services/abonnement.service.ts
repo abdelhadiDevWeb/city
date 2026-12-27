@@ -7,6 +7,7 @@ import { Residence } from "../models/Residence";
 import { AppError } from "../utils/AppError";
 import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
 import { activeAccountIds } from "./accountStatus.service";
+import { loadActiveAdmin } from "./auth.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these values are built server-side.
 const trusted = trustedFilter;
@@ -98,7 +99,7 @@ export async function listSousAdminsWithSubscriptions(actor?: { sub: string; rol
   let query: Record<string, unknown> = { role: "sub_admin" };
 
   if (!isSuperAdmin && actor) {
-    const creator = await Admin.findById(actor.sub);
+    const creator = await loadActiveAdmin(actor.sub);
     if (!creator || !creator.idResidence) throw new AppError(403, "Aucune résidence attribuée");
     query = { role: "sub_admin", idResidence: creator.idResidence };
   }
@@ -174,7 +175,7 @@ export async function createSouscription(
     if (admin.role !== "sub_admin") {
       throw new AppError(403, "Vous ne pouvez gérer les abonnements que de vos sous-admins");
     }
-    const creator = await Admin.findById(actor?.sub);
+    const creator = await loadActiveAdmin(actor!.sub);
     if (!creator || !creator.idResidence || !admin.idResidence || !admin.idResidence.equals(creator.idResidence)) {
       throw new AppError(403, "Ce sous-admin n'appartient pas à votre résidence");
     }
@@ -199,6 +200,17 @@ export async function createSouscription(
     montantPaye: input.montantPaye !== undefined ? input.montantPaye : plan.prix,
     notesPaiement: input.notesPaiement || "",
   });
+  // Two requests at the same instant both pass the check above: the first one created wins.
+  const rival = await AbonnementUser.exists({
+    _id: trusted({ $lt: souscription._id }),
+    idAdmin: admin._id,
+    debut: trusted({ $lt: fin }),
+    fin: trusted({ $gt: debut }),
+  });
+  if (rival) {
+    await souscription.deleteOne();
+    throw new AppError(409, "Ce gestionnaire a déjà un abonnement sur cette période");
+  }
   return souscriptionJson(souscription, new Map([[plan.id as string, plan]]));
 }
 
@@ -215,7 +227,7 @@ export async function setPaymentStatus(
     if (souscription.roleAbonne !== "sub_admin") {
       throw new AppError(403, "Vous ne pouvez modifier que les paiements de vos sous-admins");
     }
-    const creator = await Admin.findById(actor?.sub);
+    const creator = await loadActiveAdmin(actor!.sub);
     if (!creator || !creator.idResidence || !souscription.idResidence || !souscription.idResidence.equals(creator.idResidence)) {
       throw new AppError(403, "Cet abonnement n'appartient pas à votre résidence");
     }
@@ -265,7 +277,7 @@ export async function deleteSouscription(id: string, actor?: { sub: string; role
     if (souscription.roleAbonne !== "sub_admin") {
       throw new AppError(403, "Vous ne pouvez supprimer que les abonnements de vos sous-admins");
     }
-    const creator = await Admin.findById(actor?.sub);
+    const creator = await loadActiveAdmin(actor!.sub);
     if (!creator || !creator.idResidence || !souscription.idResidence || !souscription.idResidence.equals(creator.idResidence)) {
       throw new AppError(403, "Cet abonnement n'appartient pas à votre résidence");
     }

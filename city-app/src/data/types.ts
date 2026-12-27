@@ -46,10 +46,14 @@ export type Paiement = {
   categorie: 'charges' | 'abonnement' | 'travaux';
   montant: number;
   date: string;
+  // Month the charge is for ("2026-11"), or the month it was created.
+  mois: string;
   // As recorded by the syndic ("Carte CIB", "Espèces", ...).
   methode: string;
   reference: string;
   statut: PaiementStatut;
+  // When the resident was reminded of it.
+  rappelLe?: string | null;
 };
 
 export type Author = {

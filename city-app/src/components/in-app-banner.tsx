@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { Icon } from '@/components/icon';
-import { Radius, Spacing } from '@/constants/theme';
+import { IconButton } from '@/components/ui';
+import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 
 export function InAppNotificationBanner() {
   const theme = useTheme();
@@ -77,15 +80,15 @@ export function InAppNotificationBanner() {
           pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
         ]}>
         <View style={[styles.iconWrapper, { backgroundColor: `${theme.brand}1F` }]}>
-          <Icon name="megaphone" size={20} color={theme.brand} />
+          <Icon name={activeBanner.kind === 'paiement' ? 'receipt' : 'megaphone'} size={20} color={theme.brand} />
         </View>
 
         <View style={styles.textWrapper}>
           <View style={styles.headerRow}>
             <Text style={[styles.badge, { color: theme.brandText, backgroundColor: theme.brandSoft }]}>
-              {activeBanner.kind === 'annonce' ? 'Nouvelle annonce' : 'Alerte'}
+              {activeBanner.kind === 'alerte' ? t('Alerte') : activeBanner.kind === 'maintenance' ? t('Maintenance') : activeBanner.kind === 'paiement' ? t('Paiement') : t('Nouvelle annonce')}
             </Text>
-            <Text style={[styles.time, { color: theme.textMuted }]}>{"À l'instant"}</Text>
+            <Text style={[styles.time, { color: theme.textMuted }]}>{t("À l'instant")}</Text>
           </View>
           <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
             {activeBanner.titre}
@@ -95,15 +98,7 @@ export function InAppNotificationBanner() {
           </Text>
         </View>
 
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation();
-            dismissBanner();
-          }}
-          hitSlop={12}
-          style={styles.closeBtn}>
-          <Icon name="close" size={16} color={theme.textMuted} />
-        </Pressable>
+        <IconButton icon="close" label={t('Fermer')} onPress={dismissBanner} style={styles.closeBtn} />
       </Pressable>
     </Animated.View>
   );
@@ -150,7 +145,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   badge: {
-    fontSize: 10,
+    fontSize: FontSize.xs,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -159,19 +154,19 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   time: {
-    fontSize: 11,
+    fontSize: FontSize.xs,
   },
   title: {
-    fontSize: 14,
+    fontSize: FontSize.sm,
     fontWeight: '700',
     marginBottom: 2,
   },
   detail: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: FontSize.xs,
+    lineHeight: 18,
   },
   closeBtn: {
-    padding: 4,
-    marginLeft: 2,
+    marginTop: -10,
+    marginEnd: -10,
   },
 });

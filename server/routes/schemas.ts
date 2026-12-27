@@ -31,3 +31,18 @@ export function withId(body: Joi.ObjectSchema) {
 export function withBody(body: Joi.ObjectSchema) {
   return Joi.object({ body: body.required() });
 }
+
+export const personName = Joi.string().trim().min(1).max(60);
+
+export const newResidentBody = Joi.object({
+  prenom: personName.required(),
+  nom: personName.required(),
+  email: Joi.string().trim().lowercase().email().max(254).required(),
+  telephone: telephone.required(),
+  nin: Joi.string().trim().allow("", null).max(30).optional(),
+  idBatiment: objectId.required(),
+  etage: Joi.number().integer().min(0).max(200).required(),
+  appartement: Joi.string().trim().min(1).max(20).required(),
+  // Optional: left empty, a one-time password is generated and returned once.
+  password: Joi.string().min(8).max(128).allow("").optional(),
+}).required();

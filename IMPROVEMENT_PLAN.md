@@ -172,7 +172,6 @@ Remove tokens that Expo reports as `DeviceNotRegistered` from `User.pushTokens`.
 | 4.3 | **Chat persistence** | live relay only | `Message` collection, history endpoint with pagination, unread counts, moderation (delete) by admin | L |
 | 4.4 | **Community feed** (posts, likes, comments) | local state | `Post`/`Comment` models, residence-scoped, admin moderation | L |
 | 4.5 | **Profile edit (mobile + web)** | stub | `PUT /me` for phone/email with re-verification | S |
-| 4.6 | **Assemblées Générales** | hard-coded in the component | `Assemblee`, `Resolution`, `Vote` models; voting weighted by flat (tantièmes); PV export | L |
 | 4.7 | **Rapports & Exports** | placeholder files | server-side CSV/PDF from real finances (balance, unpaid list, expenses by category) | M |
 | 4.8 | **Document upload** | metadata only | file storage (S3/R2 or GridFS), signed download URLs, size/type limits | M |
 | 4.9 | **Tasks ↔ staff link** | `assigneA` is free text | `idPersonnel` reference, so tasks show on the staff record | S |

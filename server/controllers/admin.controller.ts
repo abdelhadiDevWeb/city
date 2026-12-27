@@ -1,5 +1,5 @@
 import { Admin } from "../models/Admin";
-import { createAdminAccount, deleteAdminAccount, resetAdminPassword, updateAdminAccount, type CreateAdminInput } from "../services/admin.service";
+import { createAdminAccount, deleteAdminAccount, reassignAdmin, resetAdminPassword, updateAdminAccount, type CreateAdminInput } from "../services/admin.service";
 import { audit } from "../services/audit.service";
 import { asyncHandler } from "../utils/AppError";
 import { idOf } from "../utils/format";
@@ -42,6 +42,18 @@ export const remove = asyncHandler(async (req, res) => {
     summary: `Compte ${roleLabel(target?.role ?? "")} supprimé : ${target ? `${target.prenom} ${target.nom} (${target.email})` : req.params.id}`,
   });
   res.status(200).json({ ok: true });
+});
+
+export const reassign = asyncHandler(async (req, res) => {
+  const { admin, residence } = await reassignAdmin(req.params.id as string, req.body.idResidence as string);
+  await audit(req, {
+    action: "admin.reassign",
+    targetType: "Admin",
+    targetId: req.params.id as string,
+    idResidence: residence.id,
+    summary: `Admin attribué à la résidence ${residence.nom} : ${admin.prenom} ${admin.nom}`,
+  });
+  res.status(200).json({ ok: true, admin });
 });
 
 export const resetPassword = asyncHandler(async (req, res) => {

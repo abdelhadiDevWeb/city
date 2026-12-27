@@ -6,7 +6,7 @@ import { Residence } from "../models/Residence";
 import { AppError } from "../utils/AppError";
 import { isDuplicateKeyError } from "../utils/mongo";
 import { isLoginEmailTaken } from "./account.service";
-import { hashPassword, revokeAllSessions } from "./auth.service";
+import { hashPassword, loadActiveAdmin, revokeAllSessions } from "./auth.service";
 import { generateTemporaryPassword } from "./token.service";
 
 export type CreateAdminInput = {
@@ -45,7 +45,7 @@ export async function createAdminAccount(input: CreateAdminInput, actor?: { sub:
     if (input.role !== "sub_admin") {
       throw new AppError(403, "Un admin ne peut créer que des sous-admins.");
     }
-    const creator = await Admin.findById(actor.sub);
+    const creator = await loadActiveAdmin(actor.sub);
     if (!creator || !creator.idResidence) {
       throw new AppError(403, "Votre compte n'est associé à aucune résidence.");
     }
@@ -100,7 +100,7 @@ export async function updateAdminAccount(
   if (!admin) throw new AppError(404, "Compte admin introuvable");
 
   if (actor && !actor.roles.includes("super_admin")) {
-    const creator = await Admin.findById(actor.sub);
+    const creator = await loadActiveAdmin(actor.sub);
     if (!creator || !creator.idResidence || !admin.idResidence || !admin.idResidence.equals(creator.idResidence)) {
       throw new AppError(403, "Vous ne pouvez modifier que les sous-admins de votre résidence.");
     }
@@ -135,7 +135,7 @@ export async function deleteAdminAccount(id: string, actor?: { sub: string; role
   if (!admin) throw new AppError(404, "Compte admin introuvable");
 
   if (actor && !actor.roles.includes("super_admin")) {
-    const creator = await Admin.findById(actor.sub);
+    const creator = await loadActiveAdmin(actor.sub);
     if (!creator || !creator.idResidence || !admin.idResidence || !admin.idResidence.equals(creator.idResidence)) {
       throw new AppError(403, "Vous ne pouvez supprimer que les sous-admins de votre résidence.");
     }
@@ -151,6 +151,26 @@ export async function deleteAdminAccount(id: string, actor?: { sub: string; role
   return { ok: true };
 }
 
+// An admin whose residence was deleted keeps the account (and its subscriptions) without a
+// post: the Super Admin puts them in charge of another residence that has no admin.
+export async function reassignAdmin(id: string, idResidence: string) {
+  const admin = await Admin.findById(id);
+  if (!admin) throw new AppError(404, "Compte admin introuvable");
+  if (admin.role !== "admin") throw new AppError(400, "Seul un admin peut être attribué à une résidence.");
+  if (admin.idResidence) throw new AppError(409, "Cet admin est déjà responsable d'une résidence");
+  const residence = await Residence.findById(idResidence);
+  if (!residence) throw new AppError(404, "Résidence introuvable");
+  try {
+    // Claimed only while still unassigned; the unique index refuses a second admin on the residence.
+    const updated = await Admin.findOneAndUpdate({ _id: admin._id, idResidence: null }, { $set: { idResidence: residence._id } }, { new: true });
+    if (!updated) throw new AppError(409, "Cet admin est déjà responsable d'une résidence");
+    return { admin: updated.toJSON(), residence: { id: residence.id as string, nom: residence.nom } };
+  } catch (err) {
+    if (isDuplicateKeyError(err)) throw new AppError(409, "Cette résidence a déjà un admin responsable");
+    throw err;
+  }
+}
+
 // Staff-side "forgot password": a new one-time password, all sessions signed out.
 // Super Admins reset anyone; an admin only the sub-admins of their residence.
 export async function resetAdminPassword(id: string, actor: { sub: string; roles: string[] }) {
@@ -158,7 +178,7 @@ export async function resetAdminPassword(id: string, actor: { sub: string; roles
   if (!admin) throw new AppError(404, "Compte admin introuvable");
 
   if (!actor.roles.includes("super_admin")) {
-    const creator = await Admin.findById(actor.sub);
+    const creator = await loadActiveAdmin(actor.sub);
     const sameResidence = !!creator?.idResidence && !!admin.idResidence && admin.idResidence.equals(creator.idResidence);
     if (!sameResidence || admin.role !== "sub_admin") {
       throw new AppError(403, "Vous ne pouvez réinitialiser que les sous-admins de votre résidence.");

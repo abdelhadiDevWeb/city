@@ -172,7 +172,7 @@ export async function dispatchMobilePushForResidence(
     let title = data.titre;
     if (data.kind === "maintenance") {
       title = data.titre.startsWith("🔧") || data.titre.startsWith("🚨") ? data.titre : `🔧 [Maintenance] ${data.titre}`;
-    } else if (!data.titre.startsWith("🚨") && !data.titre.startsWith("📢")) {
+    } else if (data.kind !== "paiement" && !data.titre.startsWith("🚨") && !data.titre.startsWith("📢")) {
       const titlePrefix = data.isAlerte ? "🚨 [Alerte] " : data.isRappel ? "📢 [Rappel] " : "📢 ";
       title = `${titlePrefix}${data.titre}`;
     }

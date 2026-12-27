@@ -1,9 +1,11 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { Calendar, Check, ChevronRight, CircleAlert, Copy, Download, FileSpreadsheet, Info, KeyRound, MessageCircle, Pencil, Printer, Receipt, RefreshCw, Send, ShieldAlert, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { formatDZD } from "@/lib/format";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -15,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError } from "@/lib/api";
+import { moisLabel } from "@/lib/finances-api";
 import type { Alerte } from "@/lib/annonces-api";
 
 export const card = "rounded-2xl border border-stone-200 bg-white shadow-[0_1px_2px_rgb(28_25_23/0.04)]";
@@ -81,7 +84,7 @@ export function PageHeader({
         </h1>
         <p className="mt-1 text-sm text-stone-500">{typeof subtitle === "string" ? tText(subtitle) : subtitle}</p>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
     </div>
   );
 }
@@ -99,7 +102,7 @@ export function Tabs<T extends string>({
 }) {
   const { tText } = useI18n();
   return (
-    <div role="tablist" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+    <div role="tablist" className="print:hidden -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
       {tabs.map(({ id, label, icon: Icon, count }) => {
         const selected = id === active;
         return (
@@ -172,6 +175,8 @@ export type Column<T> = {
   className?: string;
 };
 
+const isActionColumn = (header: string) => /^actions?\b/i.test(header);
+
 export function DataTable<T>({
   columns,
   rows,
@@ -179,6 +184,7 @@ export function DataTable<T>({
   empty = "Aucun élément à afficher.",
   toolbar,
   pageSize = 25,
+  details,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -187,21 +193,35 @@ export function DataTable<T>({
   toolbar?: ReactNode;
   // Rows per page; long lists are paginated so pages stay fast and scannable.
   pageSize?: number;
+  // Shown under a row when it returns something (a row the person opened).
+  details?: (row: T) => ReactNode;
 }) {
   const { tText } = useI18n();
   const [page, setPage] = useState(0);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   // Filters upstream can shrink the list: never sit on a page that no longer exists.
   const current = Math.min(page, pageCount - 1);
-  const visible = rows.slice(current * pageSize, current * pageSize + pageSize);
+  // Paper gets every row, not only the page on screen.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  const visible = printing ? rows : rows.slice(current * pageSize, current * pageSize + pageSize);
   const emptyContent = typeof empty === "string" ? tText(empty) : empty;
 
   return (
     <div className={`${card} overflow-hidden`}>
-      {toolbar && <div className="border-b border-stone-200 bg-stone-50/50 p-3 sm:p-3.5 overflow-x-auto">{toolbar}</div>}
+      {toolbar && <div className="print:hidden border-b border-stone-200 bg-stone-50/50 p-3 sm:p-3.5 overflow-x-auto">{toolbar}</div>}
 
       {/* Phones: one card per row instead of a table that scrolls sideways. */}
-      <ul className="divide-y divide-stone-100 sm:hidden">
+      <ul className="divide-y divide-stone-100 sm:hidden print:hidden">
         {visible.length === 0 ? (
           <li className="px-4 py-10 text-center text-sm text-stone-500">{emptyContent}</li>
         ) : (
@@ -210,23 +230,24 @@ export function DataTable<T>({
               {columns.map((col) => (
                 <div key={col.header} className={`flex gap-3 text-sm ${col.align === "right" ? "justify-between" : "flex-col"}`}>
                   {col.header && <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText(col.header)}</span>}
-                  <div className="min-w-0 text-stone-700">{col.cell(row)}</div>
+                  <div className={`min-w-0 text-stone-700 ${col.align === "right" ? "[&>*]:flex-wrap [&>*]:justify-end" : ""}`}>{col.cell(row)}</div>
                 </div>
               ))}
+              {details?.(row)}
             </li>
           ))
         )}
       </ul>
 
-      <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[640px] text-start text-sm">
+      <div className="hidden overflow-x-auto sm:block print:block print:overflow-visible">
+        <table className="w-full min-w-[640px] print:min-w-0 print:text-xs text-start text-sm">
           <thead className="border-b border-stone-200 bg-stone-50/80">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.header}
                   scope="col"
-                  className={`px-4 sm:px-5 py-3 text-[11px] font-bold uppercase tracking-wide text-stone-500 ${col.align === "right" ? "text-end" : "text-start"}`}
+                  className={`px-4 sm:px-5 py-3 text-[11px] font-bold uppercase tracking-wide text-stone-500 ${col.align === "right" ? "text-end" : "text-start"} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
                 >
                   {tText(col.header)}
                 </th>
@@ -242,16 +263,25 @@ export function DataTable<T>({
               </tr>
             ) : (
               visible.map((row) => (
-                <tr key={rowKey(row)} className="transition hover:bg-stone-50/70">
+                <Fragment key={rowKey(row)}>
+                <tr className="transition hover:bg-stone-50/70">
                   {columns.map((col) => (
                     <td
                       key={col.header}
-                      className={`px-4 sm:px-5 py-3.5 align-middle text-stone-700 ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""}`}
+                      className={`px-4 sm:px-5 py-3.5 align-middle text-stone-700 ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
                     >
                       {col.cell(row)}
                     </td>
                   ))}
                 </tr>
+                {details?.(row) && (
+                  <tr>
+                    <td colSpan={columns.length} className="bg-stone-50/70 px-4 pb-4 pt-1 sm:px-5">
+                      {details(row)}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))
             )}
           </tbody>
@@ -549,7 +579,7 @@ export function Menu({
       {open && (
         <div
           role="menu"
-          className={`absolute top-full z-40 mt-2 ${width} overflow-hidden rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl shadow-stone-900/10 ${
+          className={`absolute top-full z-40 mt-2 ${width} max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto overflow-hidden rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl shadow-stone-900/10 ${
             align === "right" ? "end-0" : "start-0"
           }`}
         >
@@ -568,6 +598,7 @@ type Toast = { id: number; message: string };
 const ToastContext = createContext<((message: string) => void) | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { tText } = useI18n();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(0);
 
@@ -580,11 +611,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-5 end-5 z-50 flex flex-col items-end gap-2">
+      <div aria-live="polite" className="print:hidden pointer-events-none fixed bottom-5 end-5 z-50 flex flex-col items-end gap-2">
         {toasts.map((t) => (
           <div key={t.id} className="pointer-events-auto flex max-w-sm items-start gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
             <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden />
-            {t.message}
+            {tText(t.message)}
           </div>
         ))}
       </div>
@@ -623,7 +654,6 @@ export const ALERT_STYLES: Record<Alerte["niveau"], { icon: LucideIcon; classNam
   info: { icon: Info, className: "bg-stone-100 text-stone-600", label: "Information" },
 };
 
-export const DEMO_NOTICE = "Démo : cette action sera disponible une fois le backend connecté.";
 
 export function Modal({
   title,
@@ -638,10 +668,32 @@ export function Modal({
 }) {
   const { tText } = useI18n();
   const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Keyboard focus enters the window, and goes back where it was on close.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    return () => opener?.focus?.();
+  }, [opener]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      const box = panel.current;
+      // Only the window on top reacts (a confirmation can sit above another window).
+      if (!box || !dialogs[dialogs.length - 1]?.contains(box)) return;
       if (event.key === "Escape") onClose();
+      if (event.key !== "Tab") return;
+      const items = [...box.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")].filter((el) => !el.matches(":disabled") && el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (!first || !last) return;
+      if (event.shiftKey ? at === first || at === box || !box.contains(at) : at === last || !box.contains(at)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -649,8 +701,8 @@ export function Modal({
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <button type="button" aria-label={tText("Fermer")} onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-ink/40" />
-      <div className="relative max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl transition-all">
+      <button type="button" aria-label={tText("Fermer")} onClick={onClose} className="print:hidden absolute inset-0 h-full w-full cursor-default bg-ink/40" />
+      <div ref={panel} tabIndex={-1} data-print-window className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl transition-all">
         {/* Mobile handle indicator */}
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-300 sm:hidden" />
         <div className="flex items-start justify-between gap-4">
@@ -660,7 +712,7 @@ export function Modal({
             </h2>
             {description && <p className="mt-1 text-sm text-stone-500">{typeof description === "string" ? tText(description) : description}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label={tText("Fermer")} className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-ink">
+          <button type="button" onClick={onClose} aria-label={tText("Fermer")} className="print:hidden rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-ink">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -701,6 +753,9 @@ export function describeError(err: unknown): { message: string; details: string[
     }
     if (err.status === 403 && (!err.message || err.message === "Forbidden")) {
       return { message: "Vous n'avez pas les droits pour cette action.", details: [] };
+    }
+    if (err.status >= 500 && (!err.message || err.message === "Internal Server Error")) {
+      return { message: "Le serveur a rencontré une erreur. Réessayez dans un instant.", details: [] };
     }
     if (err.status === 429) return { message: "Trop de requêtes. Réessayez dans une minute.", details: [] };
     return { message: err.message, details: err.status === 400 ? err.details : [] };
@@ -835,103 +890,82 @@ export function ActionGroup({
   );
 }
 
-export function downloadCsv(
-  param1: Record<string, unknown>[] | string,
-  param2?: string | string[],
-  param3?: (string | number)[][],
-) {
-  if (Array.isArray(param1)) {
-    const data = param1;
-    const filename = typeof param2 === "string" ? param2.replace(/\.csv$/i, "") : "export";
-    if (data.length === 0) return;
-    const headers = Object.keys(data[0]!);
-    const sanitize = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-    const lines = [
-      headers.map(sanitize).join(";"),
-      ...data.map((item) => headers.map((h) => sanitize(item[h])).join(";")),
-    ];
-    const csvContent = "\uFEFF" + lines.join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `${filename}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    return;
-  }
+export const NOTHING_TO_EXPORT = "Aucune donnée à exporter pour cette période.";
 
-  const filename = typeof param1 === "string" ? param1.replace(/\.csv$/i, "") : "export";
-  const headers = Array.isArray(param2) ? param2 : [];
-  const rows = param3 ?? [];
-  const sanitize = (val: string | number) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-  const csvContent = "\uFEFF" + [headers.map(sanitize).join(";"), ...rows.map((row) => row.map(sanitize).join(";"))].join("\r\n");
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
+// Dates reach the screens as "24/12/2026" or "2026-12-24"; a row without a usable date is kept.
+export function inPeriod(value: string | null | undefined, start: string, end: string): boolean {
+  const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(value ?? "");
+  const iso = fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : /^\d{4}-\d{2}-\d{2}/.exec(value ?? "")?.[0];
+  if (!iso) return true;
+  return (!start || iso >= start) && (!end || iso <= end);
+}
+
+// Returns false when there was nothing to download.
+export function downloadCsv(data: Record<string, unknown>[], filename: string): boolean {
+  if (data.length === 0) return false;
+  const headers = Object.keys(data[0]!);
+  // A name such as "=HYPERLINK(...)" would run as a formula once opened in Excel.
+  const cell = (val: unknown) => {
+    // French Excel only reads "3500,5" as a number.
+    const text = typeof val === "number" ? String(val).replace(".", ",") : String(val ?? "");
+    const safe = typeof val === "string" && /^(?:[=@\t\r]|[+-](?![\d\s().-]+$))/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  const lines = [headers.map(cell).join(";"), ...data.map((item) => headers.map((h) => cell(item[h])).join(";"))];
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a");
-  link.setAttribute("href", url);
-  link.setAttribute("download", `${filename}.csv`);
+  link.href = url;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  return true;
+}
+
+// Whole months, so that deadlines later in the month are included.
+export function periodRange(type: "month" | "quarter" | "year" | "all"): { start: string; end: string } {
+  if (type === "all") return { start: "2000-01-01", end: "2099-12-31" };
+  const now = new Date();
+  const year = now.getFullYear();
+  const [first, count] = type === "month" ? [now.getMonth(), 1] : type === "quarter" ? [Math.floor(now.getMonth() / 3) * 3, 3] : [0, 12];
+  const iso = (d: Date) => d.toLocaleDateString("en-CA");
+  return { start: iso(new Date(year, first, 1)), end: iso(new Date(year, first + count, 0)) };
 }
 
 export function ExportPeriodToolbar({
   title = "Exporter les données",
   onExportCsv,
   onPrint,
-  startDate,
-  endDate,
+  startDate = "",
+  endDate = "",
   onPeriodChange,
 }: {
   title?: string;
   onExportCsv?: () => void;
   onPrint?: () => void;
-  startDate: string;
-  endDate: string;
-  onPeriodChange: (start: string, end: string) => void;
+  // Left out for lists that show a current situation (residents, unpaid dues): a period means nothing there.
+  startDate?: string;
+  endDate?: string;
+  onPeriodChange?: (start: string, end: string) => void;
 }) {
   const { tText } = useI18n();
 
   function setPreset(type: "month" | "quarter" | "year" | "all") {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-    if (type === "all") {
-      onPeriodChange("2024-01-01", today);
-      return;
-    }
-    if (type === "month") {
-      const start = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
-      onPeriodChange(start, today);
-      return;
-    }
-    if (type === "quarter") {
-      const qMonth = Math.floor(now.getMonth() / 3) * 3 + 1;
-      const start = `${now.getFullYear()}-${pad(qMonth)}-01`;
-      onPeriodChange(start, today);
-      return;
-    }
-    if (type === "year") {
-      const start = `${now.getFullYear()}-01-01`;
-      onPeriodChange(start, today);
-      return;
-    }
+    const { start, end } = periodRange(type);
+    onPeriodChange?.(start, end);
   }
 
   const cleanTitle = (title || "Exporter les données").replace(/[\s:]+$/, "");
 
   return (
-    <div className={`${card} flex flex-col gap-3 p-4 text-xs sm:flex-row sm:items-center sm:justify-between`}>
+    <div className={`${card} print:hidden flex flex-col gap-3 p-4 text-xs sm:flex-row sm:items-center sm:justify-between`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1.5 font-bold text-ink">
           <Calendar className="h-4 w-4 text-brand" aria-hidden />
-          {tText(cleanTitle)} :
+          {tText(cleanTitle)}{onPeriodChange && " :"}
         </span>
+        {onPeriodChange && (<>
         <div className="flex items-center gap-1.5">
           <input
             type="date"
@@ -977,6 +1011,7 @@ export function ExportPeriodToolbar({
             {tText("Tout")}
           </button>
         </div>
+        </>)}
       </div>
 
       <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -1035,12 +1070,15 @@ export function QuittanceModal({
     mode: string;
     telephone?: string;
     encaissePar?: string;
+    periode?: string | null;
+    acompte?: boolean;
   };
   residenceNom?: string;
   onClose: () => void;
 }) {
-  const { tText, formatCurrency } = useI18n();
-  const whatsappMsg = `Bonjour ${paiement.resident}, voici votre quittance de règlement des charges de copropriété pour le logement ${paiement.logement} : Montant ${formatCurrency(paiement.montant)}, date ${paiement.date}, réf ${paiement.reference}. Document officiel délivré par le Syndic ${residenceNom}. Merci pour votre contribution !`;
+  const { tText, formatCurrency, locale } = useI18n();
+  const mois = paiement.periode ? ` de ${moisLabel(paiement.periode)}${paiement.acompte ? " (acompte)" : ""}` : "";
+  const whatsappMsg = `Bonjour ${paiement.resident}, voici votre quittance de règlement des charges de copropriété${mois} pour le logement ${paiement.logement} : Montant ${formatCurrency(paiement.montant)}, date ${paiement.date}, réf ${paiement.reference}. Document officiel délivré par le Syndic ${residenceNom}. Merci pour votre contribution !`;
 
   return (
     <Modal title={tText("Quittance de Cotisation & Charges")} description={tText("Reçu d'encaissement officiel pour le copropriétaire ou locataire.")} onClose={onClose}>
@@ -1055,7 +1093,7 @@ export function QuittanceModal({
           </div>
           <div className="text-right">
             <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-              {tText("ACQUITTÉ")}
+              {paiement.acompte ? tText("ACOMPTE REÇU") : tText("ACQUITTÉ")}
             </span>
             <p className="mt-1 font-mono text-xs text-stone-500">{tText("Réf :")} {paiement.reference}</p>
           </div>
@@ -1083,6 +1121,7 @@ export function QuittanceModal({
           <div className="flex items-center justify-between pt-3">
             <div>
               <p className="font-bold text-ink">{tText("Charges de Copropriété")}</p>
+              {paiement.periode && <p className="text-xs font-semibold text-ink">{moisLabel(paiement.periode, locale)}{paiement.acompte && ` (${tText("acompte")})`}</p>}
               <p className="text-xs text-stone-500">{tText("Règlement par")} {paiement.mode}</p>
             </div>
             <span className="text-xs text-stone-600">{paiement.date}</span>
@@ -1228,13 +1267,13 @@ export function RelanceMiseEnDemeureModal({
         <div id="relance-print" className="space-y-5 rounded-2xl border border-stone-300 bg-white p-6 shadow-xs text-stone-800">
           <div className="flex items-start justify-between border-b border-stone-200 pb-4">
             <div>
-              <p className="font-extrabold tracking-tight text-ink text-base">LE SYNDIC DE COPROPRIÉTÉ</p>
+              <p className="font-extrabold tracking-tight text-ink text-base">{tText("LE SYNDIC DE COPROPRIÉTÉ")}</p>
               <p className="text-xs text-stone-600 font-semibold">{residenceNom}</p>
-              <p className="text-xs text-stone-500">Bureau de gestion immobilière</p>
+              <p className="text-xs text-stone-500">{tText("Bureau de gestion immobilière")}</p>
             </div>
             <div className="text-right">
               <Pill tone={current.badgeTone}>{tText(current.badge)}</Pill>
-              <p className="mt-1 text-xs text-stone-500">Date : {today}</p>
+              <p className="mt-1 text-xs text-stone-500">{tText("Date :")}{" "}{today}</p>
             </div>
           </div>
 
@@ -1255,11 +1294,11 @@ export function RelanceMiseEnDemeureModal({
 
           <div className="space-y-3">
             <p className="text-xs font-bold uppercase text-stone-700 tracking-wide">
-              Objet : <span className="text-ink">{current.objet}</span>
+              {tText("Objet :")}{" "}<span className="text-ink">{current.objet}</span>
             </p>
             <p className="text-xs leading-relaxed text-stone-700">{current.intro}</p>
             <div className="rounded-lg border border-red-200 bg-red-50/60 p-3 text-xs font-medium text-red-900 leading-relaxed">
-              {current.actionText} Délai accordé : <strong className="underline">{current.delai}</strong>.
+              {current.actionText}{" "}{tText("Délai accordé :")}{" "}<strong className="underline">{current.delai}</strong>.
             </div>
             <p className="text-[11px] leading-relaxed text-stone-500 italic border-l-2 border-stone-300 pl-3">
               {current.legalNotice}
@@ -1268,11 +1307,11 @@ export function RelanceMiseEnDemeureModal({
 
           <div className="flex items-end justify-between border-t border-stone-200 pt-4 text-xs text-stone-600">
             <div>
-              <p className="font-semibold text-ink">Pour le Syndic de Copropriété</p>
-              <p className="text-[11px] text-stone-400">Signature & Cachet Officiel</p>
+              <p className="font-semibold text-ink">{tText("Pour le Syndic de Copropriété")}</p>
+              <p className="text-[11px] text-stone-400">{tText("Signature & Cachet Officiel")}</p>
             </div>
             <div className="h-14 w-32 border border-dashed border-stone-300 rounded flex items-center justify-center text-[10px] text-stone-400 italic">
-              Emplacement Cachet
+              {tText("Emplacement Cachet")}
             </div>
           </div>
         </div>

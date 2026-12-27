@@ -71,7 +71,8 @@ This document explains the security hardening currently implemented in `server/`
 **File:** `server/middleware/rateLimiters.ts`
 
 - `globalLimiter`: applied to all requests.
-- `authLimiter`: stricter limiter for auth endpoints.
+- `globalLimiter`: 120 requests a minute per signed-in account, 600 per address otherwise (neighbours share an address).
+- `authFailureLimiter`: 60 failed auth calls a minute per address. `loginLimiter`: 10 logins a minute per address and email. `changePasswordLimiter`: 10 a minute per account.
 
 ### HPP protection
 
@@ -146,7 +147,7 @@ Endpoints currently present:
   - Health check.
 - `POST /api/auth/token`
   - **Demo token minting** (not production-ready).
-  - Protected by `authLimiter` and Joi validation.
+  - Protected by `authFailureLimiter`, `loginLimiter` and Joi validation.
 - `GET /api/me`
   - Protected by `requireAuth`.
 

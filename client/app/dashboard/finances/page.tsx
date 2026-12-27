@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   FileText,
   NotebookText,
@@ -26,19 +27,25 @@ import {
   createPaiement,
   deleteCharge,
   deleteDepense,
-  encaisserCharge,
+  dettesParResident,
+  reglerDettes,
+  resteParMois,
+  moisLabel,
   genererCharges,
-  getFinances,
+  financeTotals, getFinances,
   payerFacture,
   updateCharge,
   updateDepense,
   type Depense,
+  type DetteResident,
   type Facture,
   type FinancesData,
   type Impaye,
   type Paiement,
 } from "@/lib/finances-api";
 import { formatDZD } from "@/lib/format";
+import { getMonEspace } from "@/lib/residences-api";
+import { useSession } from "../session";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import {
   ActionGroup,
@@ -60,6 +67,9 @@ import {
   card,
   describeError,
   downloadCsv,
+  inPeriod,
+  periodRange,
+  NOTHING_TO_EXPORT,
   useToast,
   type Column,
   type TabItem,
@@ -82,29 +92,36 @@ const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 
 export default function FinancesPage() {
   const { t, tText, locale, isRTL, formatCurrency } = useI18n();
+  const { account } = useSession();
+  // A sub-admin sees their building's income but the whole residence's expenses: subtracting
+  // one from the other means nothing, so no treasury is shown to them.
+  const vueBatiment = account.type === "Admin" && account.role === "sub_admin";
   const notify = useToast();
   const [data, setData] = useState<FinancesData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("impayes");
 
-  const [encaissantCharge, setEncaissantCharge] = useState<Impaye | null>(null);
-  const [relancantCharge, setRelancantCharge] = useState<Impaye | null>(null);
-  const [addingPaiement, setAddingPaiement] = useState(false);
+  // The key of the resident who pays ("" to choose in the window), null when it is closed.
+  const [payeur, setPayeur] = useState<string | null>(null);
+  const [relancant, setRelancant] = useState<DetteResident | null>(null);
+  const [ouvert, setOuvert] = useState<string | null>(null);
   const [addingDepense, setAddingDepense] = useState(false);
   const [addingFacture, setAddingFacture] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [periode, setPeriode] = useState(() => new Date().toISOString().slice(0, 7));
+  const [periode, setPeriode] = useState(() => new Date().toLocaleDateString("en-CA").slice(0, 7));
   const [editingCharge, setEditingCharge] = useState<Impaye | null>(null);
   const [editingDepense, setEditingDepense] = useState<Depense | null>(null);
   const [editingFacture, setEditingFacture] = useState<Facture | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ kind: "charge" | "depense" | "facture"; id: string; nom: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: "charge" | "depense" | "facture"; id: string; nom: string; redevientDu?: boolean } | null>(null);
 
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [startDate, setStartDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
-  const [endDate, setEndDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  const [startDate, setStartDate] = useState(() => periodRange("month").start);
+  const [endDate, setEndDate] = useState(() => periodRange("month").end);
   const [quittancePaiement, setQuittancePaiement] = useState<Paiement | null>(null);
+  const [residenceNom, setResidenceNom] = useState<string>();
+  useEffect(() => {
+    getMonEspace().then((e) => setResidenceNom(e.residence?.nom)).catch(() => {});
+  }, []);
 
   const [queryImpayes, setQueryImpayes] = useState("");
   const [filterImpayes, setFilterImpayes] = useState<"all" | "critique" | "recent">("all");
@@ -139,22 +156,26 @@ export default function FinancesPage() {
   const depenses = data?.depenses ?? [];
   const factures = data?.factures ?? [];
 
-  const totalEncaisse = sum(paiements.map((p) => p.montant));
-  const totalImpayes = sum(impayes.map((r) => r.totalDu));
-  const totalDepenses = sum(depenses.map((d) => d.montant));
-  const totalFacturesReste = sum(factures.filter((f) => f.statut !== "Payée").map((f) => f.montant));
-  const soldeTresorerie = totalEncaisse - totalDepenses;
-  const totalChargesAppelees = totalEncaisse + totalImpayes;
-  const tauxRecouvrement = totalChargesAppelees > 0 ? Math.round((totalEncaisse / totalChargesAppelees) * 100) : 100;
+  const {
+    encaisse: totalEncaisse,
+    impaye: totalImpayes,
+    appele: totalChargesAppelees,
+    paye: totalPaye,
+    resteAPayer,
+    nombreAPayer,
+    solde: soldeTresorerie,
+    tauxRecouvrement,
+  } = financeTotals({ impayes, paiements, depenses, factures });
 
-  const impayesCritiquesCount = impayes.filter((r) => r.moisImpayes >= 3).length;
-  const impayesRecentsCount = impayes.filter((r) => r.moisImpayes < 3).length;
+  // One line per resident and flat, however many months they owe.
+  const dettes = dettesParResident(impayes);
+  const critiquesCount = dettes.filter((d) => d.mois.length >= 3).length;
   const needleImpayes = queryImpayes.trim().toLowerCase();
-  const filteredImpayes = impayes.filter((r) => {
-    if (filterImpayes === "critique" && r.moisImpayes < 3) return false;
-    if (filterImpayes === "recent" && r.moisImpayes >= 3) return false;
+  const filteredDettes = dettes.filter((d) => {
+    if (filterImpayes === "critique" && d.mois.length < 3) return false;
+    if (filterImpayes === "recent" && d.mois.length >= 3) return false;
     if (!needleImpayes) return true;
-    return [r.logement, r.resident, r.telephone].some((v) => v.toLowerCase().includes(needleImpayes));
+    return [d.logement, d.resident, d.mois[0]!.telephone].some((v) => v.toLowerCase().includes(needleImpayes));
   });
 
   const edahabiaCount = paiements.filter((p) => p.mode === "Edahabia").length;
@@ -167,7 +188,6 @@ export default function FinancesPage() {
     return [p.logement, p.resident, p.reference, p.mode].some((v) => v.toLowerCase().includes(needlePaiements));
   });
 
-  const facturesAttenteCount = factures.filter((f) => f.statut !== "Payée").length;
   const facturesPayeesCount = factures.filter((f) => f.statut === "Payée").length;
   const filteredFactures = factures.filter((f) => {
     if (filterFactures === "attente" && f.statut === "Payée") return false;
@@ -176,23 +196,12 @@ export default function FinancesPage() {
   });
 
   const tabs: TabItem<TabId>[] = [
-    { id: "impayes", label: t.finances?.tabs?.impayes || "Impayés & Recouvrement", icon: TriangleAlert, count: impayes.length },
+    { id: "impayes", label: t.finances?.tabs?.impayes || "Impayés & Recouvrement", icon: TriangleAlert, count: dettes.length },
     { id: "journal", label: t.finances?.tabs?.journal || "Journal des Paiements", icon: NotebookText, count: paiements.length },
     { id: "depenses", label: t.finances?.tabs?.depenses || "Dépenses Résidence", icon: ArrowDownRight, count: depenses.length },
     { id: "factures", label: t.finances?.tabs?.factures || "Factures Services & Sonelgaz", icon: FileText, count: factures.length },
     { id: "budget", label: "Bilan par catégorie", icon: Scale },
   ];
-
-  async function handleEncaisser(charge: Impaye, modePaiement: string) {
-    try {
-      await encaisserCharge(charge.id, { modePaiement });
-      notify(`Paiement de ${formatDZD(charge.totalDu)} enregistré pour ${charge.logement}.`);
-      setEncaissantCharge(null);
-      setVersion((v) => v + 1);
-    } catch (err) {
-      notify(describeError(err).message);
-    }
-  }
 
   async function handlePayerFacture(facture: Facture) {
     try {
@@ -222,11 +231,11 @@ export default function FinancesPage() {
 
   // Real breakdown of the recorded expenses and invoices by category. Field names are kept for
   // the table below: budgetVote = committed, depenseReelle = paid, previsionnelN1 = overdue.
-  const budgetItems = Object.values(
+  const budgetPour = (garde: (date: string) => boolean) => Object.values(
     [
-      ...depenses.map((d) => ({ categorie: d.categorie || "Divers", fournisseur: d.fournisseur, montant: d.montant, statut: d.statut })),
-      ...factures.map((f) => ({ categorie: f.service || "Factures fournisseurs", fournisseur: f.fournisseur, montant: f.montant, statut: f.statut })),
-    ].reduce<Record<string, { id: string; poste: string; categorie: string; budgetVote: number; depenseReelle: number; previsionnelN1: number; fournisseurs: Set<string> }>>(
+      ...depenses.map((d) => ({ date: d.date, categorie: d.categorie || "Divers", fournisseur: d.fournisseur, montant: d.montant, statut: d.statut })),
+      ...factures.map((f) => ({ date: f.echeance, categorie: f.service || "Factures fournisseurs", fournisseur: f.fournisseur, montant: f.montant, statut: f.statut })),
+    ].filter((op) => garde(op.date)).reduce<Record<string, { id: string; poste: string; categorie: string; budgetVote: number; depenseReelle: number; previsionnelN1: number; fournisseurs: Set<string> }>>(
       (acc, op) => {
         const row = (acc[op.categorie] ??= { id: op.categorie, poste: op.categorie, categorie: op.categorie, budgetVote: 0, depenseReelle: 0, previsionnelN1: 0, fournisseurs: new Set() });
         row.budgetVote += op.montant;
@@ -240,6 +249,7 @@ export default function FinancesPage() {
   )
     .map((r) => ({ ...r, justification: [...r.fournisseurs].slice(0, 4).join(", ") }))
     .sort((a, b) => b.budgetVote - a.budgetVote);
+  const budgetItems = budgetPour(() => true);
 
   const totalBudgetVote = sum(budgetItems.map((b) => b.budgetVote));
   const totalDepenseReelleBudget = sum(budgetItems.map((b) => b.depenseReelle));
@@ -249,7 +259,7 @@ export default function FinancesPage() {
 
   function handleExportCsv() {
     if (tab === "journal") {
-      const rows = filteredPaiements.map((p) => ({
+      const rows = filteredPaiements.filter((p) => inPeriod(p.date, startDate, endDate)).map((p) => ({
         Date: p.date,
         Résident: p.resident,
         Logement: p.logement,
@@ -258,21 +268,20 @@ export default function FinancesPage() {
         Référence: p.reference,
         "Encaissé par": p.encaissePar || "Syndic",
       }));
-      downloadCsv(rows, `journal-paiements-${startDate}_${endDate}.csv`);
-      notify("Export CSV du journal des paiements généré.");
+      notify(downloadCsv(rows, `journal-paiements-${startDate}_${endDate}.csv`) ? "Export CSV du journal des paiements généré." : NOTHING_TO_EXPORT);
     } else if (tab === "impayes") {
-      const rows = filteredImpayes.map((r) => ({
+      const rows = filteredDettes.flatMap((d) => d.mois).map((r) => ({
         Logement: r.logement,
         Résident: r.resident,
         Téléphone: r.telephone,
+        Mois: moisLabel(r.periode),
         "Mois impayés": r.moisImpayes,
         "Dernier règlement": r.dernierReglement,
         "Total dû (DZD)": r.totalDu,
       }));
-      downloadCsv(rows, `impayes-recouvrement-${startDate}_${endDate}.csv`);
-      notify("Export CSV des impayés généré.");
+      notify(downloadCsv(rows, `impayes-recouvrement-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Export CSV des impayés généré." : NOTHING_TO_EXPORT);
     } else if (tab === "depenses") {
-      const rows = depenses.map((d) => ({
+      const rows = depenses.filter((d) => inPeriod(d.date, startDate, endDate)).map((d) => ({
         Date: d.date,
         Fournisseur: d.fournisseur,
         Catégorie: d.categorie,
@@ -280,10 +289,9 @@ export default function FinancesPage() {
         Statut: d.statut,
         "Montant (DZD)": d.montant,
       }));
-      downloadCsv(rows, `depenses-residence-${startDate}_${endDate}.csv`);
-      notify("Export CSV des dépenses généré.");
+      notify(downloadCsv(rows, `depenses-residence-${startDate}_${endDate}.csv`) ? "Export CSV des dépenses généré." : NOTHING_TO_EXPORT);
     } else if (tab === "budget") {
-      const rows = budgetItems.map((b) => ({
+      const rows = budgetPour((date) => inPeriod(date, startDate, endDate)).map((b) => ({
         "Poste de charge": b.poste,
         Catégorie: b.categorie,
         "Engagé (DZD)": b.budgetVote,
@@ -292,10 +300,9 @@ export default function FinancesPage() {
         "En retard (DZD)": b.previsionnelN1,
         Fournisseurs: b.justification,
       }));
-      downloadCsv(rows, `depenses-par-categorie-${startDate}_${endDate}.csv`);
-      notify("Export CSV des dépenses par catégorie généré.");
+      notify(downloadCsv(rows, `depenses-par-categorie-${startDate}_${endDate}.csv`) ? "Export CSV des dépenses par catégorie généré." : NOTHING_TO_EXPORT);
     } else {
-      const rows = filteredFactures.map((f) => ({
+      const rows = filteredFactures.filter((f) => inPeriod(f.echeance, startDate, endDate)).map((f) => ({
         Fournisseur: f.fournisseur,
         Service: f.service,
         Période: f.periode,
@@ -303,71 +310,112 @@ export default function FinancesPage() {
         Statut: f.statut,
         "Montant (DZD)": f.montant,
       }));
-      downloadCsv(rows, `factures-services-${startDate}_${endDate}.csv`);
-      notify("Export CSV des factures généré.");
+      notify(downloadCsv(rows, `factures-services-${startDate}_${endDate}.csv`) ? "Export CSV des factures généré." : NOTHING_TO_EXPORT);
     }
   }
 
-  const impayeColumns: Column<Impaye>[] = [
+  const impayeColumns: Column<DetteResident>[] = [
     {
       header: "Logement & Bâtiment",
-      cell: (r) => (
+      cell: (d) => (
         <span className="flex items-center gap-2 font-bold text-ink">
           <span className="h-2 w-2 rounded-full bg-brand" aria-hidden />
-          {r.logement}
+          {tText(d.logement)}
         </span>
       ),
     },
     {
       header: "Résident",
-      cell: (r) => (
+      cell: (d) => (
         <div className="flex items-center gap-2.5">
-          <Avatar name={r.resident} size="md" />
+          <Avatar name={d.resident} size="md" />
           <div>
-            <span className="block font-semibold text-ink">{r.resident}</span>
-            <span className="block text-xs text-stone-500">{r.telephone}</span>
+            <span className="block font-semibold text-ink">{d.resident}</span>
+            <span className="block text-xs text-stone-500">{d.mois[0]!.telephone}</span>
           </div>
         </div>
       ),
     },
-    { header: "Mois impayés", cell: (r) => <Pill tone={monthsTone(r.moisImpayes)}>{r.moisImpayes} {tText(r.moisImpayes > 1 ? "mois de retard" : "mois de retard")}</Pill> },
-    { header: "Dernier règlement", cell: (r) => <span className="text-stone-500">{tText(r.dernierReglement)}</span> },
-    { header: "Total dû", cell: (r) => <Mono strong className="font-bold text-red-600">{formatDZD(r.totalDu)}</Mono> },
+    {
+      header: "Mois impayés",
+      cell: (d) => (
+        <button
+          type="button"
+          aria-expanded={ouvert === d.key}
+          aria-label={`${tText("Voir les mois")} - ${d.resident}`}
+          onClick={() => setOuvert(ouvert === d.key ? null : d.key)}
+          className="inline-flex items-center gap-1.5 rounded-lg py-1"
+        >
+          <Pill tone={monthsTone(d.mois.length)}>{d.mois.length} {tText("mois de retard")}</Pill>
+          <ChevronDown className={`h-4 w-4 text-stone-500 transition ${ouvert === d.key ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+      ),
+    },
+    { header: "Total dû", cell: (d) => <Mono strong className="font-bold text-red-600">{formatDZD(d.total)}</Mono> },
     {
       header: "Action rapide",
       align: "right",
-      cell: (r) => (
+      cell: (d) => (
         <span className="inline-flex items-center gap-2">
-          <button type="button" onClick={() => setEncaissantCharge(r)} className={button("primary", "sm")}>
+          <button type="button" onClick={() => setPayeur(d.key)} className={button("primary", "sm")}>
             {tText("Encaisser")}
           </button>
           <button
             type="button"
-            onClick={() => setRelancantCharge(r)}
+            onClick={() => setRelancant(d)}
             className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
             title={tText("Relancer & Mise en demeure officielle")}
           >
             <ShieldAlert className="h-3.5 w-3.5 text-amber-700" aria-hidden />
             {tText("Relancer")}
           </button>
-          <a href={`tel:${r.telephone}`} className={button("secondary", "sm")} title={`${tText("Appeler")} ${r.resident}`}>
+          <a href={`tel:${d.mois[0]!.telephone}`} className={button("secondary", "sm")} title={`${tText("Appeler")} ${d.resident}`}>
             <Phone className="h-3.5 w-3.5" aria-hidden />
             {tText("Appeler")}
           </a>
-          <ActionGroup
-            editLabel={tText("Modifier la créance")}
-            deleteLabel={tText("Supprimer la créance")}
-            onEdit={() => setEditingCharge(r)}
-            onDelete={() => setConfirmDelete({ kind: "charge", id: r.id, nom: `Charge ${r.logement}` })}
-          />
         </span>
       ),
     },
   ];
 
+  const moisImpayes = (d: DetteResident) => (
+    <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white px-4 text-sm">
+      {d.mois.map((m) => (
+        <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+          <span className="font-medium text-ink">
+            {m.periode ? moisLabel(m.periode, locale) : tText("Dette")}
+            {!!m.dejaPaye && <span className="block text-xs font-normal text-stone-500">{tText("Déjà payé")} {formatDZD(m.dejaPaye)}</span>}
+          </span>
+          <span className="flex items-center gap-3">
+            <Mono strong>{formatDZD(m.totalDu)}</Mono>
+            <ActionGroup
+              editLabel={tText("Modifier la créance")}
+              deleteLabel={tText("Supprimer la créance")}
+              onEdit={() => setEditingCharge(m)}
+              onDelete={() => setConfirmDelete({ kind: "charge", id: m.id, nom: `Charge ${m.logement}` })}
+            />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
   const paiementColumns: Column<Paiement>[] = [
     { header: "Date", cell: (p) => <span className="text-stone-500">{p.date}</span> },
-    { header: "Logement", cell: (p) => <span className="font-bold text-ink">{p.logement}</span> },
+    {
+      header: "Logement",
+      cell: (p) => (
+        <div>
+          <span className="block font-bold text-ink">{tText(p.logement)}</span>
+          {p.periode && (
+            <span className="block text-xs text-stone-500">
+              {moisLabel(p.periode, locale)}
+              {p.acompte && ` (${tText("acompte")})`}
+            </span>
+          )}
+        </div>
+      ),
+    },
     {
       header: "Résident",
       cell: (p) => (
@@ -375,7 +423,7 @@ export default function FinancesPage() {
           <Avatar name={p.resident} size="md" />
           <div>
             <span className="block font-medium text-ink">{p.resident}</span>
-            <span className="block text-[10px] text-stone-400">Encaissé par : {p.encaissePar || "Syndic"}</span>
+            <span className="block text-[10px] text-stone-400">{tText("Encaissé par :")}{" "}{p.encaissePar || "Syndic"}</span>
           </div>
         </div>
       ),
@@ -392,14 +440,14 @@ export default function FinancesPage() {
             type="button"
             onClick={() => setQuittancePaiement(p)}
             className={button("secondary", "sm")}
-            title="Générer la quittance officielle"
+            title={tText("Générer la quittance officielle")}
           >
             <Receipt className="h-3.5 w-3.5 text-stone-500" aria-hidden />
-            Quittance
+            {tText("Quittance")}
           </button>
           <ActionGroup
             deleteLabel="Supprimer paiement"
-            onDelete={() => setConfirmDelete({ kind: "charge", id: p.id, nom: `Paiement ${p.resident} (${p.logement})` })}
+            onDelete={() => setConfirmDelete({ kind: "charge", id: p.id, nom: `Paiement ${p.resident} (${p.logement})`, redevientDu: p.acompte || !!p.periode })}
           />
         </span>
       ),
@@ -447,10 +495,10 @@ export default function FinancesPage() {
       cell: (f) => (
         <span className="inline-flex items-center gap-2">
           {f.statut === "Payée" ? (
-            <span className="text-xs font-semibold text-emerald-600">Acquittée</span>
+            <span className="text-xs font-semibold text-emerald-600">{tText("Acquittée")}</span>
           ) : (
             <button type="button" onClick={() => void handlePayerFacture(f)} className={button("primary", "sm")}>
-              Payer
+              {tText("Payer")}
             </button>
           )}
           <ActionGroup
@@ -500,7 +548,7 @@ export default function FinancesPage() {
                   <CalendarDays className="h-4 w-4" aria-hidden />
                   {generating ? (t.common?.loading || "Génération en cours...") : (t.finances?.genererCharges || "Générer les Appels de Charges")}
                 </button>
-                <button type="button" onClick={() => setAddingPaiement(true)} className={button("primary")}>
+                <button type="button" onClick={() => setPayeur("")} className={button("primary")}>
                   <Plus className="h-4 w-4" aria-hidden />
                   {t.finances?.encaisserPaiement || tText("Enregistrer Paiement")}
                 </button>
@@ -522,15 +570,15 @@ export default function FinancesPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className={`${card} p-5`}>
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Trésorerie Disponible")}</span>
+                <span>{tText(vueBatiment ? "Encaissé dans le bâtiment" : "Trésorerie Disponible")}</span>
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                   <Wallet className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatCurrency(soldeTresorerie)}</p>
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatCurrency(vueBatiment ? totalEncaisse : soldeTresorerie)}</p>
               <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
                 <span>{tText("Encaissé :")} {formatCurrency(totalEncaisse)}</span>
-                <span className="font-semibold text-emerald-600">{tText("Solde actif")}</span>
+                <span hidden={vueBatiment} className={`font-semibold ${soldeTresorerie < 0 ? "text-red-600" : "text-emerald-600"}`}>{tText(soldeTresorerie < 0 ? "Solde négatif" : "Solde actif")}</span>
               </div>
             </div>
 
@@ -541,12 +589,14 @@ export default function FinancesPage() {
                   <Receipt className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{tauxRecouvrement}%</p>
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{tText(tauxRecouvrement === null ? "—" : `${tauxRecouvrement}%`)}</p>
               <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
                 <span>{tText("Appels :")} {formatCurrency(totalChargesAppelees)}</span>
-                <span className={tauxRecouvrement >= 80 ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
-                  {tauxRecouvrement >= 80 ? tText("Bon niveau") : tText("À surveiller")}
-                </span>
+                {tauxRecouvrement !== null && (
+                  <span className={tauxRecouvrement >= 80 ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                    {tauxRecouvrement >= 80 ? tText("Bon niveau") : tText("À surveiller")}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -559,22 +609,22 @@ export default function FinancesPage() {
               </div>
               <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-red-700">{formatCurrency(totalImpayes)}</p>
               <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
-                <span>{impayes.length} {tText("retards constatés")}</span>
-                <span className="font-semibold text-red-600">{impayesCritiquesCount} {tText("critiques")}</span>
+                <span>{dettes.length} {tText("résident(s) concerné(s)")}</span>
+                <span className="font-semibold text-red-600">{critiquesCount} {tText("critiques")}</span>
               </div>
             </div>
 
             <div className={`${card} p-5`}>
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Dépenses Résidence")}</span>
+                <span>{tText("Dépenses payées")}</span>
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                   <FileText className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatCurrency(totalDepenses)}</p>
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatCurrency(totalPaye)}</p>
               <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
-                <span>{facturesAttenteCount} {tText("factures à payer")}</span>
-                <span className="font-mono text-stone-700">{formatCurrency(totalFacturesReste)}</span>
+                <span>{nombreAPayer} {tText("à payer")}</span>
+                <span className="font-mono text-stone-700">{formatCurrency(resteAPayer)}</span>
               </div>
             </div>
           </div>
@@ -597,17 +647,18 @@ export default function FinancesPage() {
             <div className="space-y-4">
               <DataTable
                 columns={impayeColumns}
-                rows={filteredImpayes}
-                rowKey={(r) => r.id}
+                rows={filteredDettes}
+                rowKey={(d) => d.key}
+                details={(d) => (ouvert === d.key ? moisImpayes(d) : null)}
                 toolbar={
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <FacetFilter
                       value={filterImpayes}
                       onChange={setFilterImpayes}
                       options={[
-                        { id: "all", label: "Tous les impayés", count: impayes.length },
-                        { id: "critique", label: "Critique (3+ mois)", count: impayesCritiquesCount },
-                        { id: "recent", label: "Récent (1-2 mois)", count: impayesRecentsCount },
+                        { id: "all", label: "Tous les impayés", count: dettes.length },
+                        { id: "critique", label: "Critique (3+ mois)", count: critiquesCount },
+                        { id: "recent", label: "Récent (1-2 mois)", count: dettes.length - critiquesCount },
                       ]}
                     />
                     <div className="relative min-w-[240px]">
@@ -663,9 +714,29 @@ export default function FinancesPage() {
 
           {tab === "depenses" && (
             <div className="space-y-4">
-              <SummaryStrip label="Total dépenses" value={formatDZD(sum(depenses.map((d) => d.montant)))} hint={`${depenses.filter((d) => d.statut === "En attente").length} dépense(s) en attente de règlement`} />
+              <SummaryStrip label="Total dépenses" value={formatDZD(sum(depenses.map((d) => d.montant)))} hint={`${depenses.filter((d) => d.statut !== "Payée").length} dépense(s) en attente de règlement`} />
               <DataTable columns={depenseColumns} rows={depenses} rowKey={(d) => d.id} empty="Aucune dépense enregistrée." />
             </div>
+          )}
+
+          {tab === "factures" && (
+            <DataTable
+              columns={factureColumns}
+              rows={filteredFactures}
+              rowKey={(f) => f.id}
+              toolbar={
+                <FacetFilter
+                  value={filterFactures}
+                  onChange={setFilterFactures}
+                  options={[
+                    { id: "all", label: "Toutes les factures", count: factures.length },
+                    { id: "attente", label: "À payer", count: factures.filter((f) => f.statut !== "Payée").length },
+                    { id: "payee", label: "Payées", count: factures.filter((f) => f.statut === "Payée").length },
+                  ]}
+                />
+              }
+              empty={tText("Aucune facture enregistrée.")}
+            />
           )}
 
           {tab === "budget" && (
@@ -674,54 +745,54 @@ export default function FinancesPage() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Total engagé</span>
+                    <span>{tText("Total engagé")}</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                       <Scale className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalBudgetVote)}</p>
-                  <p className="mt-1 text-xs text-stone-500">Dépenses et factures enregistrées</p>
+                  <p className="mt-1 text-xs text-stone-500">{tText("Dépenses et factures enregistrées")}</p>
                 </div>
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Payé</span>
+                    <span>{tText("Payé")}</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-brand">
                       <ArrowDownRight className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalDepenseReelleBudget)}</p>
                   <div className="mt-1 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">Consommation</span>
+                    <span className="text-stone-500">{tText("Consommation")}</span>
                     <span className="font-semibold text-brand">{tauxConsoGlobal}%</span>
                   </div>
                 </div>
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>Reste à payer</span>
+                    <span>{tText("Reste à payer")}</span>
                     <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${ecartGlobal >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}>
                       {ecartGlobal >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
                     </span>
                   </div>
                   <p className={`mt-2 font-mono text-2xl font-bold tracking-tight ${ecartGlobal >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-                    {ecartGlobal >= 0 ? `+${formatDZD(ecartGlobal)}` : formatDZD(ecartGlobal)}
+                    {formatDZD(ecartGlobal)}
                   </p>
                   <p className="mt-1 text-xs text-stone-500 font-semibold">
-                    Montant restant à régler aux fournisseurs
+                    {tText("Montant restant à régler aux fournisseurs")}
                   </p>
                 </div>
 
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <span>En retard</span>
+                    <span>{tText("En retard")}</span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                       <CalendarDays className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalPrevisionnelN1)}</p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Montants dont l&apos;échéance est dépassée
+                    {tText("Montants dont l'échéance est dépassée")}
                   </p>
                 </div>
               </div>
@@ -730,8 +801,8 @@ export default function FinancesPage() {
               <div className={`${card} overflow-hidden`}>
                 <div className="flex flex-col gap-2 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-ink">Dépenses par catégorie : engagé, payé, en retard</h2>
-                    <p className="text-xs text-stone-500">Calculé à partir des dépenses et factures enregistrées</p>
+                    <h2 className="text-base font-bold text-ink">{tText("Dépenses par catégorie : engagé, payé, en retard")}</h2>
+                    <p className="text-xs text-stone-500">{tText("Calculé à partir des dépenses et factures enregistrées")}</p>
                   </div>
                   <button
                     type="button"
@@ -739,7 +810,7 @@ export default function FinancesPage() {
                     className={button("secondary", "sm")}
                   >
                     <Printer className="h-3.5 w-3.5 text-stone-600" aria-hidden />
-                    Imprimer le Tableau Budgétaire
+                    {tText("Imprimer le Tableau Budgétaire")}
                   </button>
                 </div>
 
@@ -747,14 +818,13 @@ export default function FinancesPage() {
                   <table className="w-full text-start text-xs">
                     <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
                       <tr>
-                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Catégorie</th>
-                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Catégorie</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Engagé</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Payé</th>
-                        <th className="px-4 py-3 text-center font-bold uppercase tracking-wider">Payé (%)</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">Reste (DZD)</th>
-                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">En retard</th>
-                        <th className="px-4 py-3 font-bold uppercase tracking-wider">Fournisseurs</th>
+                        <th className="px-4 py-3 font-bold uppercase tracking-wider">{tText("Catégorie")}</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">{tText("Engagé")}</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">{tText("Payé")}</th>
+                        <th className="px-4 py-3 text-center font-bold uppercase tracking-wider">{tText("Payé (%)")}</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">{tText("Reste (DZD)")}</th>
+                        <th className="px-4 py-3 text-end font-bold uppercase tracking-wider">{tText("En retard")}</th>
+                        <th className="px-4 py-3 font-bold uppercase tracking-wider">{tText("Fournisseurs")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
@@ -763,7 +833,6 @@ export default function FinancesPage() {
                         const pct = b.budgetVote > 0 ? Math.round((b.depenseReelle / b.budgetVote) * 100) : 0;
                         return (
                           <tr key={b.id} className="hover:bg-stone-50/70 transition">
-                            <td className="px-4 py-3 font-semibold text-ink">{b.poste}</td>
                             <td className="px-4 py-3"><Pill>{b.categorie}</Pill></td>
                             <td className="px-4 py-3 text-end font-mono font-medium">{formatDZD(b.budgetVote)}</td>
                             <td className="px-4 py-3 text-end font-mono font-medium">{formatDZD(b.depenseReelle)}</td>
@@ -775,7 +844,7 @@ export default function FinancesPage() {
                               </span>
                             </td>
                             <td className={`px-4 py-3 text-end font-mono font-bold ${variance >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-                              {variance >= 0 ? `+${formatDZD(variance)}` : formatDZD(variance)}
+                              {formatDZD(variance)}
                             </td>
                             <td className="px-4 py-3 text-end font-mono font-bold text-ink">{formatDZD(b.previsionnelN1)}</td>
                             <td className="px-4 py-3 text-stone-500 max-w-xs">{b.justification}</td>
@@ -785,37 +854,37 @@ export default function FinancesPage() {
                     </tbody>
                     <tfoot className="border-t-2 border-stone-200 bg-stone-100/70 font-bold text-ink">
                       <tr>
-                        <td className="px-4 py-3 font-extrabold uppercase" colSpan={2}>{tText("Total")}</td>
+                        <td className="px-4 py-3 font-extrabold uppercase">{tText("Total")}</td>
                         <td className="px-4 py-3 text-end font-mono text-sm">{formatDZD(totalBudgetVote)}</td>
                         <td className="px-4 py-3 text-end font-mono text-sm">{formatDZD(totalDepenseReelleBudget)}</td>
                         <td className="px-4 py-3 text-center text-sm font-extrabold">{tauxConsoGlobal}%</td>
                         <td className={`px-4 py-3 text-end font-mono text-sm ${ecartGlobal >= 0 ? "text-emerald-800" : "text-red-800"}`}>
-                          {ecartGlobal >= 0 ? `+${formatDZD(ecartGlobal)}` : formatDZD(ecartGlobal)}
+                          {formatDZD(ecartGlobal)}
                         </td>
                         <td className="px-4 py-3 text-end font-mono text-sm text-brand">{formatDZD(totalPrevisionnelN1)}</td>
-                        <td className="px-4 py-3 text-xs text-stone-500">{tText("Équilibre budgétaire préconisé")}</td>
+                        <td className="px-4 py-3" />
                       </tr>
                     </tfoot>
                   </table>
                 </div>
               </div>
 
-              {/* Printable Bilan Officiel for General Assembly (AG) */}
-              <div id="bilan-officiel-ag" className={`${card} space-y-6 p-6`}>
+              {/* Printable Bilan Officiel */}
+              <div id="bilan-officiel" className={`${card} space-y-6 p-6`}>
                 <div className="flex flex-col gap-3 border-b border-stone-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white font-black text-sm">C</span>
                       <span className="text-base font-extrabold tracking-tight text-ink">CITY SYNDIC</span>
                       <span className="rounded-md border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-600">
-                        {tText("Document Officiel d'AG")}
+                        {tText("Document Officiel")}
                       </span>
                     </div>
                     <h3 className="mt-2 text-lg font-bold text-ink">
                       {tText("Bilan Financier & Compte de Gestion de l'Exercice")}
                     </h3>
                     <p className="text-xs text-stone-500">
-                      {tText("Rapport certifié pour approbation des comptes par l'Assemblée Générale des Copropriétaires")}
+                      {tText("Rapport certifié des comptes de la résidence")}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -825,7 +894,7 @@ export default function FinancesPage() {
                       className={button("primary")}
                     >
                       <Printer className="h-4 w-4" aria-hidden />
-                      {tText("Imprimer le Bilan Officiel pour l'AG")}
+                      {tText("Imprimer le Bilan Officiel")}
                     </button>
                   </div>
                 </div>
@@ -846,13 +915,9 @@ export default function FinancesPage() {
                         <span className="text-stone-600">{tText("Créances à recouvrer (Impayés)")}</span>
                         <span className="font-mono font-semibold text-amber-700">{formatDZD(totalImpayes)}</span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-stone-200">
-                        <span className="text-stone-600">{tText("Fonds de roulement initial")}</span>
-                        <span className="font-mono text-stone-600">250 000 DZD</span>
-                      </div>
                       <div className="flex justify-between pt-2 font-bold text-sm text-emerald-900 border-t border-stone-300">
                         <span>{tText("Total Produits d'Appels")}</span>
-                        <span className="font-mono">{formatDZD(totalEncaisse + totalImpayes + 250000)}</span>
+                        <span className="font-mono">{formatDZD(totalEncaisse + totalImpayes)}</span>
                       </div>
                     </div>
                   </div>
@@ -865,27 +930,23 @@ export default function FinancesPage() {
                     </h4>
                     <div className="space-y-2 text-xs">
                       <div className="flex justify-between py-1 border-b border-stone-200">
-                        <span className="text-stone-600">{tText("Charges courantes d'exploitation payées")}</span>
-                        <span className="font-mono font-bold text-ink">{formatDZD(totalDepenses)}</span>
+                        <span className="text-stone-600">{tText("Dépenses et factures payées")}</span>
+                        <span className="font-mono font-bold text-ink">{formatDZD(totalPaye)}</span>
                       </div>
                       <div className="flex justify-between py-1 border-b border-stone-200">
-                        <span className="text-stone-600">{tText("Factures engagées restant à régler")}</span>
-                        <span className="font-mono font-semibold text-stone-700">{formatDZD(totalFacturesReste)}</span>
-                      </div>
-                      <div className="flex justify-between py-1 border-b border-stone-200">
-                        <span className="text-stone-600">{tText("Dotation Fonds de Réserve Travaux (10%)")}</span>
-                        <span className="font-mono text-stone-600">{formatDZD(Math.round(totalBudgetVote * 0.1))}</span>
+                        <span className="text-stone-600">{tText("Dépenses et factures restant à payer")}</span>
+                        <span className="font-mono font-semibold text-stone-700">{formatDZD(resteAPayer)}</span>
                       </div>
                       <div className="flex justify-between pt-2 font-bold text-sm text-red-900 border-t border-stone-300">
                         <span>{tText("Total Dépenses Engagées")}</span>
-                        <span className="font-mono">{formatDZD(totalDepenses + totalFacturesReste + Math.round(totalBudgetVote * 0.1))}</span>
+                        <span className="font-mono">{formatDZD(totalPaye + resteAPayer)}</span>
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Synthesis & Signatures */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs">
+                <div hidden={vueBatiment} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-bold text-emerald-900 text-sm">
@@ -893,13 +954,13 @@ export default function FinancesPage() {
                       </p>
                       <p className="text-emerald-700 text-xs">
                         {soldeTresorerie >= 0
-                          ? tText("Trésorerie positive à reporter à nouveau ou à affecter au fonds travaux sur décision de l'AG.")
-                          : tText("Déficit d'exploitation nécessitant un appel exceptionnel de régularisation lors de l'AG.")}
+                          ? tText("Trésorerie positive à reporter à nouveau ou à affecter au fonds travaux.")
+                          : tText("Déficit d'exploitation nécessitant un appel exceptionnel de régularisation.")}
                       </p>
                     </div>
                     <div className="text-end">
                       <span className="font-mono text-xs font-bold text-stone-500">{tText("Taux de Recouvrement Effectif :")} </span>
-                      <span className="font-mono text-sm font-black text-emerald-800">{tauxRecouvrement}%</span>
+                      <span className="font-mono text-sm font-black text-emerald-800">{tText(tauxRecouvrement === null ? "—" : `${tauxRecouvrement}%`)}</span>
                     </div>
                   </div>
                 </div>
@@ -914,7 +975,7 @@ export default function FinancesPage() {
                   </div>
                   <div className="sm:text-end">
                     <p className="font-bold text-ink">{tText("Pour le Conseil Syndical")}</p>
-                    <p className="text-[11px] text-stone-400">{tText("Visa d'approbation pour soumission à l'AG")}</p>
+                    <p className="text-[11px] text-stone-400">{tText("Visa d'approbation des comptes")}</p>
                     <div className="mt-2 sm:ml-auto h-16 w-40 rounded border border-dashed border-stone-300 flex items-center justify-center text-[10px] text-stone-400 italic">
                       {tText("Signature Président Conseil")}
                     </div>
@@ -926,21 +987,15 @@ export default function FinancesPage() {
         </>
       )}
 
-      {encaissantCharge && (
-        <EncaisserModal
-          charge={encaissantCharge}
-          onClose={() => setEncaissantCharge(null)}
-          onConfirm={(mode) => void handleEncaisser(encaissantCharge, mode)}
-        />
-      )}
-
-      {addingPaiement && (
+      {payeur !== null && (
         <NouveauPaiementModal
-          onClose={() => setAddingPaiement(false)}
-          onCreated={() => {
-            setAddingPaiement(false);
+          dettes={dettes}
+          payeur={payeur}
+          onClose={() => setPayeur(null)}
+          onCreated={(message) => {
+            setPayeur(null);
             setVersion((v) => v + 1);
-            notify("Paiement enregistré avec succès.");
+            notify(message);
           }}
         />
       )}
@@ -1007,13 +1062,13 @@ export default function FinancesPage() {
         <ConfirmModal
           isOpen={true}
           title={`${tText("Supprimer")} ${confirmDelete.nom.startsWith("Paiement") ? tText("le paiement") : confirmDelete.kind === "charge" ? tText("la créance") : confirmDelete.kind === "depense" ? tText("la dépense") : tText("la facture")}`}
-          message={`${tText("Êtes-vous sûr de vouloir supprimer")} « ${confirmDelete.nom} » ? ${tText("Cette action est irréversible.")}`}
+          message={`${tText("Êtes-vous sûr de vouloir supprimer")} « ${confirmDelete.nom} » ? ${confirmDelete.redevientDu ? `${tText("Le résident devra de nouveau cette somme.")} ` : ""}${tText("Cette action est irréversible.")}`}
           confirmLabel="Supprimer définitivement"
           onCancel={() => setConfirmDelete(null)}
           onConfirm={async () => {
             try {
               if (confirmDelete.kind === "charge") {
-                await deleteCharge(confirmDelete.id);
+                await deleteCharge(confirmDelete.id, confirmDelete.nom.startsWith("Paiement") ? "paye" : "impaye");
                 notify(confirmDelete.nom.startsWith("Paiement") ? "Paiement supprimé." : "Créance supprimée.");
               } else {
                 await deleteDepense(confirmDelete.id);
@@ -1031,14 +1086,22 @@ export default function FinancesPage() {
       {quittancePaiement && (
         <QuittanceModal
           paiement={quittancePaiement}
+          residenceNom={residenceNom}
           onClose={() => setQuittancePaiement(null)}
         />
       )}
 
-      {relancantCharge && (
+      {relancant && (
         <RelanceMiseEnDemeureModal
-          impaye={relancantCharge}
-          onClose={() => setRelancantCharge(null)}
+          impaye={{
+            logement: relancant.logement,
+            resident: relancant.resident,
+            telephone: relancant.mois[0]!.telephone,
+            totalDu: relancant.total,
+            moisImpayes: relancant.mois.length,
+          }}
+          residenceNom={residenceNom}
+          onClose={() => setRelancant(null)}
         />
       )}
     </div>
@@ -1046,94 +1109,110 @@ export default function FinancesPage() {
 }
 
 function SummaryStrip({ label, value, hint }: { label: string; value: string; hint: string }) {
+  const { tText } = useI18n();
   return (
     <div className={`${card} flex flex-wrap items-center justify-between gap-3 px-5 py-4`}>
-      <p className="text-xs text-stone-500">{hint}</p>
+      <p className="text-xs text-stone-500">{tText(hint)}</p>
       <p className="text-end">
-        <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500">{label}</span>
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500">{tText(label)}</span>
         <span className="font-mono text-lg font-bold text-ink">{value}</span>
       </p>
     </div>
   );
 }
 
-function EncaisserModal({
-  charge,
-  onClose,
-  onConfirm,
-}: {
-  charge: Impaye;
-  onClose: () => void;
-  onConfirm: (mode: string) => void;
-}) {
-  const { tText } = useI18n();
-  const [mode, setMode] = useState("Espèces");
-
-  return (
-    <Modal
-      title={`${tText("Encaisser")} ${formatDZD(charge.totalDu)}`}
-      description={`${tText("Règlement des charges pour")} ${charge.logement} (${charge.resident})`}
-      onClose={onClose}
-    >
-      <div className="space-y-4">
-        <SelectField label="Mode de paiement" value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="Espèces">Espèces au bureau syndic</option>
-          <option value="Edahabia">Carte Edahabia</option>
-          <option value="CIB">Carte CIB</option>
-          <option value="Virement CCP">Virement CCP / Bancaire</option>
-          <option value="Chèque">Chèque bancaire</option>
-        </SelectField>
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={button("secondary")}>
-            {tText("Annuler")}
-          </button>
-          <button type="button" onClick={() => onConfirm(mode)} className={button("primary")}>
-            {tText("Valider l'encaissement")}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
+const AUTRE_PAIEMENT = "autre";
 
 function NouveauPaiementModal({
+  dettes,
+  payeur,
   onClose,
   onCreated,
 }: {
+  dettes: DetteResident[];
+  payeur: string;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (message: string) => void;
 }) {
+  const { tText, locale } = useI18n();
   const { submitting, error, run } = useSubmit();
   const [mode, setMode] = useState("Espèces");
+  const [choix, setChoix] = useState(dettes.length > 0 ? payeur : AUTRE_PAIEMENT);
+  const [montant, setMontant] = useState(() => String(dettes.find((d) => d.key === payeur)?.total ?? ""));
+  const dette = dettes.find((d) => d.key === choix);
+  const restes = dette ? resteParMois(dette.mois, Math.max(0, Number(montant) || 0)) : [];
+
+  function choisir(key: string) {
+    setChoix(key);
+    const choisie = dettes.find((d) => d.key === key);
+    setMontant(choisie ? String(choisie.total) : "");
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const commun = { montant: Number(montant), modePaiement: mode, reference: formText(form, "reference") };
     void run(async () => {
+      if (dette) {
+        const r = await reglerDettes({ ...commun, idCharges: dette.mois.map((m) => m.id) });
+        onCreated(
+          r.resteDu > 0
+            ? `Paiement de ${formatDZD(r.montant)} enregistré. Il reste ${formatDZD(r.resteDu)} à payer.`
+            : `Paiement de ${formatDZD(r.montant)} enregistré pour ${r.logement}.`,
+        );
+        return;
+      }
       await createPaiement({
+        ...commun,
         logement: formText(form, "logement"),
         resident: formText(form, "resident"),
         telephone: formText(form, "telephone"),
-        montant: Number(form.get("montant") ?? 3500),
-        modePaiement: mode,
-        reference: formText(form, "reference"),
       });
-      onCreated();
+      onCreated("Paiement enregistré avec succès.");
     });
   }
 
   return (
     <Modal title="Enregistrer un paiement" description="Enregistrement d'un règlement de charges" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
+        {dettes.length > 0 && (
+          <SelectField label="Qui paie ?" value={choix} onChange={(e) => choisir(e.target.value)} required autoFocus>
+            <option value="" disabled>
+              Choisir un résident
+            </option>
+            {dettes.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.logement} - {d.resident} ({formatDZD(d.total)})
+              </option>
+            ))}
+            <option value={AUTRE_PAIEMENT}>Autre paiement, sans dette</option>
+          </SelectField>
+        )}
+
+        {choix === AUTRE_PAIEMENT && (
+          <>
+            {dettes.length > 0 && <p className="text-xs text-stone-500">{tText("Ce paiement ne réduira la dette d'aucun résident.")}</p>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Logement" name="logement" required placeholder="Logement A12" />
+              <Field label="Résident" name="resident" required placeholder="Nom du résident" />
+            </div>
+            <Field label="Téléphone" name="telephone" required placeholder="0555123456" />
+          </>
+        )}
+
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Logement" name="logement" required placeholder="Logement A12" autoFocus />
-          <Field label="Résident" name="resident" required placeholder="Nom du résident" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Téléphone" name="telephone" required placeholder="0555123456" />
-          <Field label="Montant (DZD)" name="montant" type="number" required defaultValue={3500} min={100} />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Montant (DZD)"
+            name="montant"
+            type="number"
+            step={0.01}
+            required
+            min={dette ? 0.01 : 100}
+            max={dette?.total}
+            value={montant}
+            onChange={(e) => setMontant(e.target.value)}
+            placeholder="Ex: 3500"
+          />
           <SelectField label="Mode de paiement" value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="Espèces">Espèces</option>
             <option value="Edahabia">Carte Edahabia</option>
@@ -1141,8 +1220,30 @@ function NouveauPaiementModal({
             <option value="Virement CCP">Virement CCP</option>
             <option value="Chèque">Chèque</option>
           </SelectField>
-          <Field label="Référence reçu / chèque" name="reference" placeholder="Optionnel" />
         </div>
+
+        {dette && (
+          <div>
+            <p className="text-xs text-stone-500">{tText("Le mois le plus ancien est payé en premier.")}</p>
+            <ul className="mt-2 max-h-48 divide-y divide-stone-100 overflow-y-auto rounded-xl border border-stone-200 px-4 text-sm">
+              {dette.mois.map((m, i) => {
+                const reste = restes[i]!;
+                return (
+                  <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="font-medium text-ink">
+                      {m.periode ? moisLabel(m.periode, locale) : tText("Dette")} <span className="text-stone-500">({formatDZD(m.totalDu)})</span>
+                    </span>
+                    <Pill tone={reste === 0 ? "success" : reste < m.totalDu ? "warning" : "neutral"}>
+                      {reste === 0 ? tText("Payé") : reste < m.totalDu ? `${tText("Reste")} ${formatDZD(reste)}` : tText("Non payé")}
+                    </Pill>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        <Field label="Référence reçu / chèque" name="reference" placeholder="Optionnel" />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Enregistrer le paiement" onCancel={onClose} />
       </form>
@@ -1174,7 +1275,7 @@ function EditChargeModal({
   return (
     <Modal title="Modifier la créance" description={`${charge.logement} · ${charge.resident}`} onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Montant total dû (DZD)" type="number" value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
+        <Field label="Montant total dû (DZD)" type="number" step={0.01} value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
         <SelectField label="Statut de la créance" value={statut} onChange={(e) => setStatut(e.target.value as any)}>
           <option value="À payer">À payer</option>
           <option value="En retard">En retard</option>
@@ -1217,7 +1318,7 @@ function EditDepenseModal({
         <Field label="Catégorie" value={categorie} onChange={(e) => setCategorie(e.target.value)} required />
         <Field label="Fournisseur" value={fournisseur} onChange={(e) => setFournisseur(e.target.value)} required />
         <Field label="Description" value={description} onChange={(e) => setDescription(e.target.value)} required />
-        <Field label="Montant (DZD)" type="number" value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
+        <Field label="Montant (DZD)" type="number" step={0.01} value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
         <SelectField label="Statut" value={statut} onChange={(e) => setStatut(e.target.value as any)}>
           <option value="Payée">Payée</option>
           <option value="À payer">À payer</option>
@@ -1249,7 +1350,7 @@ function EditFactureModal({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      await updateDepense(facture.id, { fournisseur, description: service, montant: Number(montant), statut });
+      await updateDepense(facture.id, { fournisseur, service, description: service, montant: Number(montant), statut });
       onUpdated();
     });
   }
@@ -1259,7 +1360,7 @@ function EditFactureModal({
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Fournisseur" value={fournisseur} onChange={(e) => setFournisseur(e.target.value)} required />
         <Field label="Service" value={service} onChange={(e) => setService(e.target.value)} required />
-        <Field label="Montant (DZD)" type="number" value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
+        <Field label="Montant (DZD)" type="number" step={0.01} value={montant} onChange={(e) => setMontant(Number(e.target.value))} required min={0} />
         <SelectField label="Statut" value={statut} onChange={(e) => setStatut(e.target.value as any)}>
           <option value="Payée">Payée</option>
           <option value="À payer">À payer</option>
@@ -1315,7 +1416,7 @@ function NouvelleDepenseModal({
         </div>
         <Field label="Description de la dépense" name="description" required placeholder="Ex: Remplacement lampe hall et serrures portail" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Montant (DZD)" name="montant" type="number" required placeholder="Ex: 8500" min={0} />
+          <Field label="Montant (DZD)" name="montant" type="number" step={0.01} required placeholder="Ex: 8500" min={0} />
           <SelectField label="Statut du règlement" value={statut} onChange={(e) => setStatut(e.target.value as any)}>
             <option value="Payée">Payée (Décaissée)</option>
             <option value="À payer">À payer</option>
@@ -1377,7 +1478,7 @@ function NouvelleFactureModal({
           <Field label="Date d'échéance" name="echeance" required placeholder="Ex: 15/11/2026" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Montant à payer (DZD)" name="montant" type="number" required placeholder="Ex: 24500" min={0} />
+          <Field label="Montant à payer (DZD)" name="montant" type="number" step={0.01} required placeholder="Ex: 24500" min={0} />
           <SelectField label="Statut de la facture" value={statut} onChange={(e) => setStatut(e.target.value as any)}>
             <option value="À payer">À payer</option>
             <option value="Payée">Payée (Acquittée)</option>

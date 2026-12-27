@@ -4,10 +4,8 @@ import {
   BadgeCheck,
   Building,
   Building2,
-  Calendar,
   ChartColumn,
   ChartLine,
-  CheckCircle2,
   ChevronRight,
   CircleDollarSign,
   Clock,
@@ -20,7 +18,6 @@ import {
   Megaphone,
   Plus,
   Receipt,
-  ScrollText,
   ShieldAlert,
   ShieldCheck,
   ShieldPlus,
@@ -44,7 +41,7 @@ import { ROLE_BADGE, ROLE_LABELS, displayName } from "@/lib/roles";
 import { useSession } from "./session";
 import { useI18n } from "@/lib/i18n";
 import { SkeletonDashboard } from "./skeletons";
-import { FormError, Mono, Panel, Pill, ProgressBar, button, card, describeError } from "./ui";
+import { FormError, Mono, Panel, Pill, button, card, describeError } from "./ui";
 
 export function SuperAdminOverview() {
   const { account } = useSession();
@@ -65,16 +62,17 @@ export function SuperAdminOverview() {
       listResidents(),
       getPersonnel(),
     ])
-      .then(([resList, statsData, formulesData, residentsData, personnelData]) => {
+      .then((results) => {
         if (!active) return;
+        const [resList, statsData, formulesData, residentsData, personnelData] = results;
+        // allSettled never rejects: report the failure here, or the page would load forever.
+        const failed = results.find((r) => r.status === "rejected");
+        setError(failed?.status === "rejected" ? describeError(failed.reason).message : null);
         if (resList.status === "fulfilled") setResidences(resList.value);
         if (statsData.status === "fulfilled") setStats(statsData.value);
         if (formulesData.status === "fulfilled") setFormules(formulesData.value);
         if (residentsData.status === "fulfilled") setResidents(residentsData.value);
         if (personnelData.status === "fulfilled") setPersonnel(personnelData.value);
-      })
-      .catch((err) => {
-        if (active) setError(describeError(err).message);
       });
     return () => {
       active = false;
@@ -131,7 +129,7 @@ export function SuperAdminOverview() {
     },
   ];
 
-  // The 8 Super Admin Pages Grid Modules
+  // Super Admin Pages Grid Modules
   const modules = [
     {
       title: "Résidences & Bâtiments",
@@ -170,20 +168,11 @@ export function SuperAdminOverview() {
       color: "bg-purple-50 text-purple-600 border-purple-100",
     },
     {
-      title: "Assemblées Générales (AG)",
-      route: "/dashboard/assemblees",
-      icon: ScrollText,
-      badge: tText("Session 2026"),
-      description: "Supervision des votes en ligne des copropriétaires, suivi du quorum des tantièmes et certification PV.",
-      meta: tText("Quorum 74.5% tantièmes atteint"),
-      color: "bg-indigo-50 text-indigo-600 border-indigo-100",
-    },
-    {
       title: "Statistiques & Croissance",
       route: "/dashboard/statistiques",
       icon: ChartLine,
-      badge: tText("+100% rétention"),
-      description: "Évolution mensuelle du parc, projection de croissance, répartition géographique des résidences.",
+      badge: tText("Temps réel"),
+      description: "Évolution mensuelle du parc, revenus des abonnements et occupation des appartements.",
       meta: tText("Chiffre d'affaires & métriques SaaS"),
       color: "bg-amber-50 text-amber-600 border-amber-100",
     },
@@ -200,8 +189,8 @@ export function SuperAdminOverview() {
       title: "Équipe Super Admin & Accès",
       route: "/dashboard/profil",
       icon: ShieldPlus,
-      badge: `${stats?.totaux.superAdmins ?? 1} ${tText("Super Admin(s)")}`,
-      description: "Gestion des comptes maîtres plateforme, journaux d'audit de sécurité et clés de chiffrement.",
+      badge: `${stats?.totaux.superAdmins ?? "—"} ${tText("Super Admin(s)")}`,
+      description: "Vos informations personnelles et votre mot de passe.",
       meta: tText("Droits d'accès totaux"),
       color: "bg-stone-100 text-stone-700 border-stone-200",
     },
@@ -273,7 +262,7 @@ export function SuperAdminOverview() {
         ))}
       </div>
 
-      {/* 3. The 8 Platform Modules Hub (Direct 360° Page View) */}
+      {/* 3. Platform Modules Hub (Direct 360° Page View) */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -281,7 +270,7 @@ export function SuperAdminOverview() {
             <p className="text-xs text-stone-500">{t.dashboard.modulesHubSubtitle}</p>
           </div>
           <span className="text-xs font-semibold text-stone-400">
-            {locale === "ar" ? "8 صفحات نشطة" : locale === "en" ? "8 active pages" : "8 pages actives"}
+            {locale === "ar" ? `${modules.length} صفحات نشطة` : locale === "en" ? `${modules.length} active pages` : `${modules.length} pages actives`}
           </span>
         </div>
 
@@ -319,7 +308,7 @@ export function SuperAdminOverview() {
       </section>
 
       {/* 4. Detailed Live Workspaces */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-3 [&>*]:min-w-0">
         {/* Panel 1: Dernières résidences créées */}
         <div className="lg:col-span-2">
           <Panel
@@ -431,65 +420,8 @@ export function SuperAdminOverview() {
         </div>
       </div>
 
-      {/* 5. Additional Executive Row: Assemblées Générales & Gouvernance Consolidée */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Assemblées Panel */}
-        <section className={`${card} p-5 lg:col-span-2`}>
-          <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                <ScrollText className="h-4 w-4" aria-hidden />
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-ink">{tText("Gouvernance & Assemblées Générales (AG)")}</h3>
-                <p className="text-xs text-stone-500">{tText("Suivi des sessions ordinaires & extraordinaires dans les résidences")}</p>
-              </div>
-            </div>
-            <Link href="/dashboard/assemblees" className="text-xs font-semibold text-brand hover:underline">
-              {tText("Consulter l'AG")} →
-            </Link>
-          </div>
-
-          <div className="my-4 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500">{tText("Session Actuelle")}</span>
-                <Pill tone="brand">{tText("En cours")}</Pill>
-              </div>
-              <p className="mt-2 font-bold text-ink">{tText("Assemblée Générale Ordinaire Annuelle (2026)")}</p>
-              <p className="mt-1 text-xs text-stone-500 flex items-center gap-1">
-                <Calendar className="h-3 w-3" aria-hidden /> 20 {tText("Novembre")} 2026 · {tText("Hall d'Honneur & Salle Polyvalente")}
-              </p>
-              <div className="mt-3">
-                <div className="flex justify-between text-xs text-stone-600 font-semibold mb-1">
-                  <span>{tText("Quorum des tantièmes")}</span>
-                  <span className="text-emerald-600">745 / 1000 (74.5%)</span>
-                </div>
-                <ProgressBar value={74.5} label={tText("Quorum tantièmes")} />
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-4 flex flex-col justify-between">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500">{tText("Résolutions & Délibérations")}</span>
-                <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-                  {tText("8 résolutions soumises au vote des copropriétaires (approbation des comptes, budget prévisionnel N+1, travaux digicode, fonds de travaux).")}
-                </p>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-stone-200/60 pt-3">
-                <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                  {tText("PV d'AG certifié conforme")}
-                </span>
-                <Link href="/dashboard/assemblees" className="text-xs font-bold text-brand hover:underline">
-                  {tText("Mode Vidéoprojection")} →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Rapports & Exports SaaS Quick Box */}
+      {/* 5. Rapports & Exports */}
+      <div>
         <section className={`${card} flex flex-col justify-between p-5`}>
           <div>
             <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
@@ -506,7 +438,7 @@ export function SuperAdminOverview() {
             </p>
           </div>
 
-          <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
+          <div className="mt-4 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-2">
             <Link
               href="/dashboard/rapports"
               className="flex w-full items-center justify-between rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-ink hover:border-brand/40 hover:bg-stone-50 transition"

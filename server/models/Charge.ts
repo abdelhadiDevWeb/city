@@ -27,6 +27,13 @@ export interface ChargeDocument extends Document {
   reference?: string;
   datePaiement?: Date;
   encaissePar?: string;
+  // On a debt: what was already paid towards it. `totalDu` is what remains.
+  dejaPaye?: number;
+  // On a part payment: the debt it was paid towards, and that debt's month.
+  idChargeSource?: Types.ObjectId;
+  acomptePeriode?: string;
+  // When the automatic reminder for this debt went out.
+  rappelLe?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -50,6 +57,10 @@ const chargeSchema = new Schema<ChargeDocument>(
     reference: { type: String, trim: true },
     datePaiement: { type: Date },
     encaissePar: { type: String, trim: true },
+    dejaPaye: { type: Number, min: 0 },
+    idChargeSource: { type: Schema.Types.ObjectId, ref: "Charge" },
+    acomptePeriode: { type: String, trim: true },
+    rappelLe: { type: Date },
   },
   {
     timestamps: true,

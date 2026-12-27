@@ -24,11 +24,23 @@ export interface ModePaiementItem {
   actif: boolean;
 }
 
+// What the residence lets the platform do by itself, and what residents may see. All off by default.
+export interface Automatisation {
+  chargesAuto: boolean;
+  jourCharges: number;
+  // Last month handled automatically ("2026-12"), so that it is not billed again.
+  dernierePeriodeAuto?: string;
+  rappelAuto: boolean;
+  rappelJours: number;
+  comptesVisibles: boolean;
+}
+
 export interface ConfigResidenceDocument extends Document {
   idResidence: Types.ObjectId;
   typesCharges: TypeChargeItem[];
   typesIncidents: TypeIncidentItem[];
   modesPaiement: ModePaiementItem[];
+  automatisation: Automatisation;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +82,15 @@ const configResidenceSchema = new Schema<ConfigResidenceDocument>(
         },
       ],
       default: [],
+    },
+    automatisation: {
+      chargesAuto: { type: Boolean, default: false },
+      // 28 at most: every month has that day.
+      jourCharges: { type: Number, default: 5, min: 1, max: 28 },
+      dernierePeriodeAuto: { type: String },
+      rappelAuto: { type: Boolean, default: false },
+      rappelJours: { type: Number, default: 10, min: 1, max: 90 },
+      comptesVisibles: { type: Boolean, default: false },
     },
   },
   {

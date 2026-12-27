@@ -106,6 +106,49 @@ async function findOrCreateFlat(batiment: BatimentDocument, nom: string, etage: 
   }
 }
 
+function assertFloor(batiment: BatimentDocument, etage: number) {
+  if (etage > batiment.etages) {
+    throw new AppError(400, `Le bâtiment ${batiment.nom} a ${batiment.etages} étage(s) : choisissez un étage entre 0 (rez-de-chaussée) et ${batiment.etages}`);
+  }
+}
+
+// Moves a resident to another flat of the same residence, or corrects the floor of the current one.
+// The old flat becomes vacant; charges already issued stay with the resident.
+async function moveResident(user: UserDocument, actor: ActorInfo, input: { idBatiment?: string; etage?: number; appartement?: string }) {
+  const batiment = await Batiment.findById(input.idBatiment ?? user.idBatiment);
+  if (!batiment || !user.idResidence || !batiment.idResidence.equals(user.idResidence)) {
+    throw new AppError(404, "Bâtiment introuvable dans cette résidence");
+  }
+  if (!isSuperAdminActor(actor)) {
+    const scope = scopeOf(actor);
+    if ("idBatiment" in scope && !batiment._id.equals(scope.idBatiment)) {
+      throw new AppError(403, "Vous ne pouvez ajouter des résidents que dans votre bâtiment");
+    }
+  }
+
+  const current = user.idAppartement ? await Appartement.findById(user.idAppartement) : null;
+  const nom = input.appartement ?? current?.nom;
+  const etage = input.etage ?? current?.etage ?? 0;
+  if (!nom) return;
+
+  const sameFlat = !!current && current.idBatiment.equals(batiment._id) && current.nom.toLowerCase() === nom.toLowerCase();
+  if (sameFlat && current.etage === etage) return;
+  assertFloor(batiment, etage);
+  if (sameFlat) {
+    current.etage = etage;
+    await current.save();
+    return;
+  }
+
+  const flat = await findOrCreateFlat(batiment, nom, etage);
+  const claimed = await Appartement.updateOne({ _id: flat._id, idProprietaire: null }, { $set: { idProprietaire: user._id } });
+  if (claimed.modifiedCount === 0) throw new AppError(409, `L'appartement ${flat.nom} vient d'être attribué à un autre propriétaire`);
+  user.idBatiment = batiment._id;
+  user.idAppartement = flat._id;
+  await user.save();
+  if (current) await Appartement.updateOne({ _id: current._id, idProprietaire: user._id }, { $set: { idProprietaire: null } });
+}
+
 export async function createResident(actor: ActorInfo, input: NewResident) {
   const batiment = await Batiment.findById(input.idBatiment);
   if (!batiment) throw new AppError(404, "Bâtiment introuvable");
@@ -122,9 +165,7 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
     }
   }
 
-  if (input.etage > batiment.etages) {
-    throw new AppError(400, `Le bâtiment ${batiment.nom} a ${batiment.etages} étage(s) : choisissez un étage entre 0 (rez-de-chaussée) et ${batiment.etages}`);
-  }
+  assertFloor(batiment, input.etage);
 
   if (batiment.idResidence) {
     const residence = await Residence.findById(batiment.idResidence);
@@ -215,6 +256,10 @@ export async function updateResident(
     nom: string;
     telephone: string;
     email: string;
+    nin: string | null;
+    idBatiment: string;
+    etage: number;
+    appartement: string;
   }>,
 ) {
   const user = await User.findById(id);
@@ -230,10 +275,19 @@ export async function updateResident(
     if (await isLoginEmailTaken(input.email)) throw new AppError(409, "Cet email est déjà utilisé");
     user.email = input.email;
   }
+  if (input.nin !== undefined) {
+    const nin = input.nin?.trim() || null;
+    if (nin && nin !== user.nin && (await User.exists({ nin }))) throw new AppError(409, "Ce NIN est déjà enregistré pour un autre résident");
+    user.nin = nin;
+  }
   if (input.prenom !== undefined) user.prenom = input.prenom;
   if (input.nom !== undefined) user.nom = input.nom;
   if (input.telephone !== undefined) user.telephone = input.telephone;
 
+  // First, so that a refused move changes nothing at all.
+  if (input.idBatiment !== undefined || input.etage !== undefined || input.appartement !== undefined) {
+    await moveResident(user, actor, input);
+  }
   await user.save();
   return user.toJSON();
 }

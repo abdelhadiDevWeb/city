@@ -79,14 +79,14 @@ export async function updateTacheStatut(idResidence: string, tacheId: string, st
 
 export async function createPersonnel(
   idResidence: string,
-  input: { nom: string; poste: string; telephone?: string; horaire?: string; statut?: "En service" | "Repos" | "Congé" },
+  input: { nom: string; poste: string; telephone: string; horaire: string; statut?: "En service" | "Repos" | "Congé" },
 ) {
   const staff = await Personnel.create({
     idResidence,
     nom: input.nom,
     poste: input.poste,
-    telephone: input.telephone || "0550000000",
-    horaire: input.horaire || "8h - 16h",
+    telephone: input.telephone,
+    horaire: input.horaire,
     statut: input.statut || "En service",
   });
   return staff.toJSON();

@@ -33,7 +33,7 @@ personnelRouter.use(requireAuth, requireRole("super_admin", "admin", "sub_admin"
 
 personnelRouter.get("/", personnel.getPersonnel);
 
-personnelRouter.post("/", validate(withBody(Joi.object({ ...staff, nom: staff.nom.required(), poste: staff.poste.required() }))), personnel.createPersonnel);
+personnelRouter.post("/", validate(withBody(Joi.object({ ...staff, nom: staff.nom.required(), poste: staff.poste.required(), telephone: telephone.required(), horaire: Joi.string().trim().min(1).max(60).required() }))), personnel.createPersonnel);
 personnelRouter.put("/:id", validate(withId(Joi.object(staff).min(1))), personnel.updatePersonnel);
 personnelRouter.delete("/:id", validate(paramsOnly), personnel.deletePersonnel);
 

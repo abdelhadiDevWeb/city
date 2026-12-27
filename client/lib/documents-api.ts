@@ -1,4 +1,4 @@
-import { apiRaw, apiRequest, downloadFromApi } from "./api";
+import { ApiError, apiRaw, apiRequest, downloadFromApi } from "./api";
 import { cachedFetch, invalidateTags } from "./cache";
 
 export type Contrat = {
@@ -46,11 +46,10 @@ export async function createDocument(input: {
   fin?: string;
   montantAnnuel?: number;
   categorie?: string;
-  format?: string;
-  taille?: string;
-}): Promise<void> {
-  await apiRequest("/documents", { method: "POST", body: input });
+}): Promise<{ id: string }> {
+  const { document: created } = await apiRequest<{ document: { id?: string; _id?: string } }>("/documents", { method: "POST", body: input });
   invalidateTags(["documents", "dashboard"]);
+  return { id: String(created.id ?? created._id) };
 }
 
 export async function updateDocument(
@@ -63,9 +62,6 @@ export async function updateDocument(
     fin?: string;
     montantAnnuel?: number;
     categorie?: string;
-    format?: string;
-    taille?: string;
-    statut?: "Actif" | "Expire bientôt" | "Expiré";
   },
 ): Promise<void> {
   await apiRequest(`/documents/${encodeURIComponent(id)}`, { method: "PUT", body: input });
@@ -82,7 +78,7 @@ export const MAX_FILE_MB = 10;
 
 // Attaches (or replaces) the file of a document. The server checks type, size and content.
 export async function uploadDocumentFile(id: string, file: File): Promise<void> {
-  if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`Fichier trop volumineux (${MAX_FILE_MB} Mo max)`);
+  if (file.size > MAX_FILE_MB * 1024 * 1024) throw new ApiError(413, `Fichier trop volumineux (${MAX_FILE_MB} Mo max)`);
   await apiRaw(`/documents/${encodeURIComponent(id)}/fichier`, {
     method: "PUT",
     rawBody: file,

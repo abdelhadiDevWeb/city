@@ -73,6 +73,12 @@ export async function assertImageOwnedBy(path: string, owner: { userId: string; 
   }
 }
 
+// Every photo uploaded by these residents, or in this residence, when they are deleted.
+export async function deleteImagesOf(owner: { idResidence: string } | { userIds: string[] }): Promise<void> {
+  const filter = "userIds" in owner ? { "metadata.idUser": { $in: owner.userIds } } : { "metadata.idResidence": owner.idResidence };
+  for (const file of await bucket().find(filter).toArray()) await bucket().delete(file._id);
+}
+
 export async function deleteImage(path: string | undefined | null): Promise<void> {
   const match = path ? IMAGE_PATH.exec(path) : null;
   if (!match) return;

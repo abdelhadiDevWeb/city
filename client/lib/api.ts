@@ -64,6 +64,8 @@ async function parse(res: Response): Promise<ApiBody> {
   try {
     return JSON.parse(text) as ApiBody;
   } catch {
+    // Not JSON: the answer comes from the web server in front of the API, which is down.
+    if (res.status >= 500) return { ok: false, message: "Serveur injoignable. Vérifiez votre connexion." };
     return { ok: false, message: res.statusText || "Unexpected response" };
   }
 }
@@ -174,9 +176,12 @@ async function doRefresh(): Promise<Account | null> {
     });
     accessToken = token;
     return account;
-  } catch {
+  } catch (err) {
     accessToken = null;
-    return null;
+    // Only a clear refusal means "signed out". A server that is down or busy says nothing about
+    // the session, so the caller gets the error and can try again.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null;
+    throw err;
   }
 }
 

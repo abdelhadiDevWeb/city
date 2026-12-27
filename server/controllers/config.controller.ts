@@ -33,6 +33,8 @@ function write(action: string, label: string, run: Writer, status = 200) {
 
 const id = (req: Request) => req.params.id as string;
 
+export const updateAutomatisation = write("automatisation.update", "Automatisation modifiée", (r, req) => configService.updateAutomatisation(r, req.body));
+
 export const addChargeType = write("charge.add", "Type de charge ajouté", (r, req) => configService.addChargeType(r, req.body), 201);
 export const toggleChargeType = write("charge.toggle", "Type de charge activé/désactivé", (r, req) => configService.toggleChargeType(r, id(req)));
 export const updateChargeType = write("charge.update", "Type de charge modifié", (r, req) => configService.updateChargeType(r, id(req), req.body));

@@ -45,6 +45,23 @@ export const createPaiement = asyncHandler(async (req, res) => {
   res.status(201).json({ ok: true, paiement });
 });
 
+export const reglerDettes = asyncHandler(async (req, res) => {
+  const scope = await staffScope(req);
+  const reglement = await financesService.reglerDettes(scope.idResidence, { ...req.body, encaissePar: scope.actorName }, scope.idBatiment);
+  const mois = reglement.mois
+    .map((m) => `${m.periode ? financesService.periodeLabel(m.periode) : "dette"}${m.reste > 0 ? ` (reste ${formatMontant(m.reste)})` : ""}`)
+    .join(", ");
+  await audit(req, {
+    action: "paiement.create",
+    targetType: "Charge",
+    targetId: req.body.idCharges[0],
+    idResidence: scope.idResidence,
+    summary: `Paiement saisi : ${formatMontant(reglement.montant)} — ${reglement.logement} (${reglement.resident}) — ${mois}`,
+    details: { mode: req.body.modePaiement, reference: reglement.reference, resteDu: reglement.resteDu },
+  });
+  res.status(201).json({ ok: true, reglement });
+});
+
 export const createDepense = asyncHandler(async (req, res) => {
   const scope = await staffScope(req);
   assertResidenceWriter(scope);
@@ -123,7 +140,7 @@ export const updateCharge = asyncHandler(async (req, res) => {
   const charge = await financesService.updateCharge(
     scope.idResidence,
     req.params.id as string,
-    { totalDu: body.totalDu ?? body.montant, statut, logement: body.logement, resident: body.resident, telephone: body.telephone },
+    { totalDu: body.totalDu ?? body.montant, statut, logement: body.logement, resident: body.resident, telephone: body.telephone, encaissePar: scope.actorName },
     scope.idBatiment,
   );
   await audit(req, {
@@ -139,13 +156,20 @@ export const updateCharge = asyncHandler(async (req, res) => {
 
 export const deleteCharge = asyncHandler(async (req, res) => {
   const scope = await staffScope(req);
-  const { charge } = await financesService.deleteCharge(scope.idResidence, req.params.id as string, scope.idBatiment);
+  const { charge, detteRetablie } = await financesService.deleteCharge(
+    scope.idResidence,
+    req.params.id as string,
+    scope.idBatiment,
+    typeof req.query.statut === "string" ? req.query.statut : undefined,
+  );
   await audit(req, {
     action: "charge.delete",
     targetType: "Charge",
     targetId: req.params.id as string,
     idResidence: scope.idResidence,
-    summary: `Charge supprimée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
+    summary: detteRetablie
+      ? `Paiement annulé, somme de nouveau due : ${charge.logement} — ${formatMontant(charge.totalDu as number)}`
+      : `Charge supprimée : ${charge.logement} — ${formatMontant(charge.totalDu as number)} (${charge.statut})`,
   });
   res.status(200).json({ ok: true });
 });

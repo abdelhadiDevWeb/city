@@ -27,8 +27,6 @@ function getNavLabel(href: string, defaultLabel: string, t: Translations): strin
       return t.nav.personnel;
     case "/dashboard/annonces":
       return t.nav.annonces;
-    case "/dashboard/assemblees":
-      return t.nav.assemblees;
     case "/dashboard/documents":
       return t.nav.documents;
     case "/dashboard/abonnements":
@@ -49,7 +47,7 @@ function getNavLabel(href: string, defaultLabel: string, t: Translations): strin
 export function Sidebar({ onClose }: { onClose?: () => void }) {
   const pathname = usePathname();
   const { account, logout } = useSession();
-  const { t, locale } = useI18n();
+  const { t, locale, tText } = useI18n();
   const [signingOut, setSigningOut] = useState(false);
   const role = primaryRole(account);
 
@@ -87,14 +85,14 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         )}
       </div>
 
-      <nav aria-label="Menu" className="flex-1 overflow-y-auto px-3 py-4">
+      <nav aria-label={tText("Menu")} className="flex-1 overflow-y-auto px-3 py-4">
         <p className="px-3 pb-2.5 text-[11px] font-bold uppercase tracking-wider text-stone-400">
           {locale === "ar" ? "القائمة الرئيسية" : locale === "en" ? "Main Menu" : "Menu opérationnel"}
         </p>
         <ul className="space-y-1">
           {navFor(role).map(({ href, label, icon: Icon, count }) => {
             const active = isActive(pathname, href);
-            const localizedLabel = getNavLabel(href, label, t);
+            const localizedLabel = tText(getNavLabel(href, label, t));
             return (
               <li key={href}>
                 <Link

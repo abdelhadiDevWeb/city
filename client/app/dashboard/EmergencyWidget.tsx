@@ -3,7 +3,6 @@
 import { useI18n } from "@/lib/i18n";
 import {
   AlertTriangle,
-  Building2,
   Check,
   Copy,
   Flame,
@@ -14,7 +13,6 @@ import {
   Shield,
   ShieldAlert,
   Siren,
-  Wrench,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -67,49 +65,18 @@ const EMERGENCY_CONTACTS: EmergencyContact[] = [
     color: "bg-indigo-50 text-indigo-600 border-indigo-200",
     isNational: true,
   },
-  {
-    nom: "Astreinte Ascenseurs",
-    service: "SARL Otis Algérie (Contrat Résidence)",
-    numero: "0560123456",
-    disponible: "Astreinte 24/7 · Blocage cabine",
-    icon: Wrench,
-    color: "bg-stone-50 text-stone-700 border-stone-200",
-  },
-  {
-    nom: "Plomberie Colonnes",
-    service: "Plomberie Express (Fuite générale)",
-    numero: "0661987654",
-    disponible: "Intervention d'urgence sous 2h",
-    icon: Wrench,
-    color: "bg-stone-50 text-stone-700 border-stone-200",
-  },
-  {
-    nom: "Poste de Sécurité",
-    service: "Gardiennage & Accueil Résidence",
-    numero: "0555443322",
-    disponible: "Poste central Hall principal",
-    icon: Building2,
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
 ];
 
 export function EmergencyWidget({
-  isOpenExternal,
-  onCloseExternal,
+  isOpen,
+  onOpenChange,
 }: {
-  isOpenExternal?: boolean;
-  onCloseExternal?: () => void;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { tText, locale } = useI18n();
   const notify = useToast();
-  const [internalOpen, setInternalOpen] = useState(false);
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
-
-  const isOpen = isOpenExternal !== undefined ? isOpenExternal : internalOpen;
-  const setIsOpen = (val: boolean) => {
-    if (onCloseExternal && !val) onCloseExternal();
-    setInternalOpen(val);
-  };
 
   function copyToClipboard(numero: string, nom: string) {
     void navigator.clipboard.writeText(numero);
@@ -119,14 +86,14 @@ export function EmergencyWidget({
   }
 
   return (
-    <aside aria-label={tText("Numéros d'urgence & astreinte 24h/24")} className="fixed bottom-5 end-5 z-40 max-w-[calc(100vw-2rem)]">
+    <aside aria-label={tText("Numéros d'urgence 24h/24")} className="print:hidden fixed bottom-5 end-5 z-40 max-w-[calc(100vw-2rem)]">
       {/* Floating Action Button */}
       {!isOpen && (
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={() => onOpenChange(true)}
           className="group flex items-center gap-2 rounded-full border border-red-300 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl shadow-red-600/30 transition hover:bg-red-700 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-          title={tText("Numéros d'urgence & astreinte 24h/24")}
+          title={tText("Numéros d'urgence 24h/24")}
         >
           <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -142,7 +109,7 @@ export function EmergencyWidget({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={tText("Numéros d'urgence & astreinte 24h/24")}
+          aria-label={tText("Numéros d'urgence 24h/24")}
           className="w-[320px] sm:w-[380px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-2xl animate-in zoom-in-95 duration-150"
         >
           {/* Header */}
@@ -153,12 +120,12 @@ export function EmergencyWidget({
               </span>
               <div>
                 <h2 className="text-xs font-black uppercase tracking-wide">{tText("Urgences 24/7")}</h2>
-                <p className="text-[10px] text-white/80">{locale === "ar" ? "أرقام النجدة والمداومة للإقامة" : locale === "en" ? "Emergency & residence on-call numbers" : "Secours d'urgence & astreinte résidence"}</p>
+                <p className="text-[10px] text-white/80">{locale === "ar" ? "أرقام النجدة الوطنية" : locale === "en" ? "National emergency numbers" : "Numéros de secours nationaux"}</p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={() => onOpenChange(false)}
               className="rounded-lg p-1 text-white/80 hover:bg-white/20 hover:text-white"
             >
               <X className="h-4 w-4" />

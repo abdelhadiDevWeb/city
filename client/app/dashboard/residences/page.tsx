@@ -251,7 +251,7 @@ export default function ResidencesPage() {
               <span className="font-medium text-stone-600">{nbOccupes} {tText("occupés")}</span>
               <span className="font-bold text-ink">{taux}%</span>
             </div>
-            <ProgressBar value={taux} label={`Occupation Bâtiment ${b.nom}`} />
+            <ProgressBar value={taux} label={`${tText("Occupation")} ${b.nom}`} />
           </div>
         );
       },
@@ -316,13 +316,13 @@ export default function ResidencesPage() {
       cell: (b) => (
         <span className="flex items-center gap-2 font-bold text-ink">
           <Building2 className="h-4 w-4 text-brand" />
-          Bâtiment {b.nom}
+          {tText("Bâtiment")}{" "}{b.nom}
         </span>
       ),
     },
     {
       header: "Étages",
-      cell: (b) => <span className="text-stone-600">{b.etages} étages ({etageLabel(b.etages)})</span>,
+      cell: (b) => <span className="text-stone-600">{b.etages}{" "}{tText("étages (")}{etageLabel(b.etages)})</span>,
     },
     {
       header: "Logements créés",
@@ -341,7 +341,7 @@ export default function ResidencesPage() {
         return (
           <div className="flex items-center gap-2">
             <Pill tone={taux > 50 ? "success" : "neutral"}>{taux}%</Pill>
-            <span className="text-xs text-stone-500">{nbOccupes} occupés ({nbAppart - nbOccupes} vacants)</span>
+            <span className="text-xs text-stone-500">{nbOccupes}{" "}{tText("occupés (")}{nbAppart - nbOccupes}{" "}{tText("vacants)")}</span>
           </div>
         );
       },
@@ -355,7 +355,7 @@ export default function ResidencesPage() {
             <span className="block text-[11px] text-stone-400">{b.sousAdmin.telephone}</span>
           </div>
         ) : (
-          <span className="text-xs text-stone-400 italic">Aucun sous-admin</span>
+          <span className="text-xs text-stone-400 italic">{tText("Aucun sous-admin")}</span>
         ),
     },
     {
@@ -368,7 +368,7 @@ export default function ResidencesPage() {
           className={button("secondary", "sm")}
         >
           <DoorOpen className="h-3.5 w-3.5" aria-hidden />
-          Appartements ({b.appartements.length})
+          {tText("Appartements (")}{b.appartements.length})
         </button>
       ),
     },
@@ -392,20 +392,20 @@ export default function ResidencesPage() {
     { header: "Rôle", cell: () => <Pill>{ROLE_LABELS.sub_admin}</Pill> },
     {
       header: "Statut",
-      cell: (g) => (g.actif ? <Pill tone="success">Actif</Pill> : <Pill tone="danger">Inactif</Pill>),
+      cell: (g) => (g.actif ? <Pill tone="success">{tText("Actif")}</Pill> : <Pill tone="danger">{tText("Inactif")}</Pill>),
     },
     {
       header: "Actions",
       align: "right",
       cell: (g) => (
         <div className="flex items-center justify-end gap-1.5">
-          <a href={`tel:${g.telephone}`} title={`Appeler ${fullName(g)}`} className={button("secondary", "sm")}>
+          <a href={`tel:${g.telephone}`} title={`${tText("Appeler")} ${fullName(g)}`} className={button("secondary", "sm")}>
             <Phone className="h-3.5 w-3.5" aria-hidden />
-            Appeler
+            {tText("Appeler")}
           </a>
-          <a href={`mailto:${g.email}`} title={`Envoyer un email à ${fullName(g)}`} className={button("secondary", "sm")}>
+          <a href={`mailto:${g.email}`} title={`${tText("Email")} ${fullName(g)}`} className={button("secondary", "sm")}>
             <Mail className="h-3.5 w-3.5" aria-hidden />
-            Email
+            {tText("Email")}
           </a>
           {isAdmin && (
             <ActionGroup
@@ -437,7 +437,7 @@ export default function ResidencesPage() {
       header: "Abonnement",
       cell: (s) => {
         const sub = s.souscriptions[0];
-        if (!sub?.abonnement) return <span className="text-xs text-stone-400">Aucune formule</span>;
+        if (!sub?.abonnement) return <span className="text-xs text-stone-400">{tText("Aucune formule")}</span>;
         return (
           <div className="text-xs">
             <span className="font-semibold text-ink">{sub.abonnement.nom}</span>
@@ -452,8 +452,8 @@ export default function ResidencesPage() {
       header: "Paiement",
       cell: (s) => {
         const sub = s.souscriptions[0];
-        if (!sub) return <Pill tone="neutral">Sans formule</Pill>;
-        return sub.statutPaiement ? <Pill tone="success">À jour (Payé)</Pill> : <Pill tone="danger">Non payé</Pill>;
+        if (!sub) return <Pill tone="neutral">{tText("Sans formule")}</Pill>;
+        return sub.statutPaiement ? <Pill tone="success">{tText("À jour (Payé)")}</Pill> : <Pill tone="danger">{tText("Non payé")}</Pill>;
       },
     },
     {
@@ -471,12 +471,12 @@ export default function ResidencesPage() {
                 onClick={() => handleTogglePaiement(sub)}
                 className={button(sub.statutPaiement ? "secondary" : "primary", "sm")}
               >
-                {sub.statutPaiement ? "Marquer impayé" : "Valider le paiement"}
+                {tText(sub.statutPaiement ? "Marquer impayé" : "Valider le paiement")}
               </button>
             )}
             <button type="button" onClick={() => setAssigningPlanTarget(s)} className={button("secondary", "sm")}>
               <Plus className="h-3.5 w-3.5" aria-hidden />
-              {sub ? "Renouveler" : "Attribuer formule"}
+              {tText(sub ? "Renouveler" : "Attribuer formule")}
             </button>
           </div>
         );
@@ -497,7 +497,7 @@ export default function ResidencesPage() {
             <span className="block text-xs text-stone-500">{a.proprietaire.telephone}</span>
           </div>
         ) : (
-          <span className="text-xs text-stone-400">Logement vacant</span>
+          <span className="text-xs text-stone-400">{tText("Logement vacant")}</span>
         ),
     },
   ];
@@ -563,7 +563,7 @@ export default function ResidencesPage() {
               </button>
               {quotaAtteint ? (
                 <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
-                  Quota atteint ({maxBatiments} max)
+                  {tText("Quota atteint (")}{maxBatiments} max)
                 </span>
               ) : (
                 <button type="button" onClick={() => setAddingBatiment(true)} className={button("secondary")}>
@@ -593,12 +593,12 @@ export default function ResidencesPage() {
           {tab === "batiments" &&
             (batiments.length === 0 ? (
               <section className={`${card} p-12 text-center text-sm text-stone-500`}>
-                Aucun bâtiment n&apos;a encore été créé dans cette résidence.
+                {tText("Aucun bâtiment n'a encore été créé dans cette résidence.")}
                 {isAdmin && (
                   <div className="mt-4">
                     <button type="button" onClick={() => setAddingBatiment(true)} className={button("primary")}>
                       <Plus className="h-4 w-4" aria-hidden />
-                      Ajouter le premier bâtiment
+                      {tText("Ajouter le premier bâtiment")}
                     </button>
                   </div>
                 )}
@@ -681,7 +681,7 @@ export default function ResidencesPage() {
                         type="text"
                         value={queryGestionnaires}
                         onChange={(e) => setQueryGestionnaires(e.target.value)}
-                        placeholder="Rechercher nom, bloc..."
+                        placeholder={tText("Rechercher nom, bloc...")}
                         className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
                       />
                     </div>
@@ -690,14 +690,14 @@ export default function ResidencesPage() {
                 empty={
                   isAdmin ? (
                     <div className="py-8 text-center">
-                      <p className="text-sm text-stone-500">Aucun gestionnaire ne correspond aux critères.</p>
+                      <p className="text-sm text-stone-500">{tText("Aucun gestionnaire ne correspond aux critères.")}</p>
                       <button
                         type="button"
                         onClick={() => setCreatingSubAdminBatiment({ id: "", nom: "" })}
                         className={`${button("primary", "sm")} mt-4`}
                       >
                         <UserPlus className="h-3.5 w-3.5" aria-hidden />
-                        Créer un Sous-Admin
+                        {tText("Créer un Sous-Admin")}
                       </button>
                     </div>
                   ) : (
@@ -713,7 +713,7 @@ export default function ResidencesPage() {
               {/* Top Banner with Actions */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-stone-500">
-                  Suivez les abonnements des sous-admins et validez leurs cotisations de bâtiment.
+                  {tText("Suivez les abonnements des sous-admins et validez leurs cotisations de bâtiment.")}
                 </p>
                 <button
                   type="button"
@@ -721,7 +721,7 @@ export default function ResidencesPage() {
                   className={button("secondary", "sm")}
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden />
-                  Nouveau Sous-Admin
+                  {tText("Nouveau Sous-Admin")}
                 </button>
               </div>
 
@@ -729,27 +729,27 @@ export default function ResidencesPage() {
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-stone-500">Total Sous-Admins</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-stone-500">{tText("Total Sous-Admins")}</span>
                     <UsersRound className="h-5 w-5 text-stone-400" />
                   </div>
                   <p className="mt-2 text-3xl font-extrabold text-ink">{totalSubAdmins}</p>
-                  <p className="mt-1 text-xs text-stone-400">Responsables de blocs dans votre résidence</p>
+                  <p className="mt-1 text-xs text-stone-400">{tText("Responsables de blocs dans votre résidence")}</p>
                 </div>
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">Abonnements à jour</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">{tText("Abonnements à jour")}</span>
                     <UserCheck className="h-5 w-5 text-emerald-600" />
                   </div>
                   <p className="mt-2 text-3xl font-extrabold text-emerald-950">{subAdminsPayes}</p>
-                  <p className="mt-1 text-xs text-emerald-700">Cotisations validées et actives</p>
+                  <p className="mt-1 text-xs text-emerald-700">{tText("Cotisations validées et actives")}</p>
                 </div>
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-amber-800">En attente / Impayés</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-800">{tText("En attente / Impayés")}</span>
                     <XCircle className="h-5 w-5 text-amber-600" />
                   </div>
                   <p className="mt-2 text-3xl font-extrabold text-amber-950">{subAdminsImpayes}</p>
-                  <p className="mt-1 text-xs text-amber-700">À régulariser par l&apos;administrateur</p>
+                  <p className="mt-1 text-xs text-amber-700">{tText("À régulariser par l'administrateur")}</p>
                 </div>
               </div>
 
@@ -770,7 +770,7 @@ export default function ResidencesPage() {
                       ]}
                     />
                     <span className="text-xs font-semibold text-stone-500">
-                      {filteredSousAdmins.length} {filteredSousAdmins.length > 1 ? "gestionnaires affichés" : "gestionnaire affiché"}
+                      {filteredSousAdmins.length} {tText(filteredSousAdmins.length > 1 ? "gestionnaires affichés" : "gestionnaire affiché")}
                     </span>
                   </div>
                 }
@@ -834,7 +834,7 @@ export default function ResidencesPage() {
                   </div>
                   {isAdmin && (
                     <button type="button" onClick={() => setEditingResidence(true)} className={button("secondary", "sm")}>
-                      Modifier la résidence
+                      {tText("Modifier la résidence")}
                     </button>
                   )}
                 </div>
@@ -843,41 +843,41 @@ export default function ResidencesPage() {
                   <table className="w-full text-start text-sm">
                     <tbody className="divide-y divide-stone-100">
                       <tr className="hover:bg-stone-50/50">
-                        <td className="w-1/3 px-6 py-3.5 font-bold text-stone-600">Nom de la résidence</td>
+                        <td className="w-1/3 px-6 py-3.5 font-bold text-stone-600">{tText("Nom de la résidence")}</td>
                         <td className="px-6 py-3.5 font-semibold text-ink">{residence.nom}</td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Emplacement & Adresse</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Emplacement & Adresse")}</td>
                         <td className="px-6 py-3.5 text-ink">{residence.localisation}</td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Capacité Bâtiments (Quota)</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Capacité Bâtiments (Quota)")}</td>
                         <td className="px-6 py-3.5">
                           <span className="inline-flex items-center gap-2">
-                            <span className="font-bold text-ink">{batiments.length} / {maxBatiments} blocs créés</span>
+                            <span className="font-bold text-ink">{batiments.length} / {maxBatiments}{" "}{tText("blocs créés")}</span>
                             {quotaAtteint ? (
-                              <Pill tone="warning">Quota atteint</Pill>
+                              <Pill tone="warning">{tText("Quota atteint")}</Pill>
                             ) : (
-                              <Pill tone="success">{maxBatiments - batiments.length} disponibles</Pill>
+                              <Pill tone="success">{maxBatiments - batiments.length}{" "}{tText("disponibles")}</Pill>
                             )}
                           </span>
                         </td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Capacité Logements & Résidents</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Capacité Logements & Résidents")}</td>
                         <td className="px-6 py-3.5">
                           <div className="space-y-1.5 max-w-md">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-ink">{totalOccupes} occupés / {totalAppartements} logements créés</span>
+                              <span className="font-semibold text-ink">{totalOccupes}{" "}{tText("occupés /")}{" "}{totalAppartements}{" "}{tText("logements créés")}</span>
                               <span className="font-bold text-brand">{tauxOccupation}%</span>
                             </div>
-                            <ProgressBar value={tauxOccupation} label="Occupation" />
-                            <span className="text-[11px] text-stone-400">Limite autorisée : {residence.maxResidents || 100} résidents max</span>
+                            <ProgressBar value={tauxOccupation} label={tText("Occupation")} />
+                            <span className="text-[11px] text-stone-400">{tText("Limite autorisée :")}{" "}{residence.maxResidents || 100}{" "}{tText("résidents max")}</span>
                           </div>
                         </td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Administrateur Responsable</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Administrateur Responsable")}</td>
                         <td className="px-6 py-3.5">
                           {espace.admin ? (
                             <div className="flex items-center gap-3">
@@ -888,26 +888,26 @@ export default function ResidencesPage() {
                               </div>
                             </div>
                           ) : (
-                            <span className="text-xs text-stone-400 italic">Non affecté</span>
+                            <span className="text-xs text-stone-400 italic">{tText("Non affecté")}</span>
                           )}
                         </td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Formule d&apos;Abonnement Résidence</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Formule d'Abonnement Résidence")}</td>
                         <td className="px-6 py-3.5">
                           {espace.abonnement ? (
                             <div className="inline-flex items-center gap-2">
                               <Pill tone="success">{espace.abonnement.nom ?? "Actif"}</Pill>
-                              <span className="text-xs text-stone-500 font-medium">Standard 12 mois</span>
+                              <span className="text-xs text-stone-500 font-medium">{formatDate(espace.abonnement.debut)} → {formatDate(espace.abonnement.fin)}</span>
                             </div>
                           ) : (
-                            <Pill tone="neutral">Standard</Pill>
+                            <Pill tone="neutral">{tText("Aucun abonnement")}</Pill>
                           )}
                         </td>
                       </tr>
                       <tr className="hover:bg-stone-50/50">
-                        <td className="px-6 py-3.5 font-bold text-stone-600">Date d&apos;enregistrement</td>
-                        <td className="px-6 py-3.5 text-stone-600">{residence.createdAt ? formatDate(residence.createdAt) : "01/01/2026"}</td>
+                        <td className="px-6 py-3.5 font-bold text-stone-600">{tText("Date d'enregistrement")}</td>
+                        <td className="px-6 py-3.5 text-stone-600">{residence.createdAt ? formatDate(residence.createdAt) : "—"}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -918,10 +918,10 @@ export default function ResidencesPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-sm font-bold text-ink">Répartition Détaillée par Bâtiment</h4>
-                    <p className="text-xs text-stone-500">Statistiques d&apos;occupation, étages et sous-administrateurs de chaque bloc</p>
+                    <h4 className="text-sm font-bold text-ink">{tText("Répartition Détaillée par Bâtiment")}</h4>
+                    <p className="text-xs text-stone-500">{tText("Statistiques d'occupation, étages et sous-administrateurs de chaque bloc")}</p>
                   </div>
-                  <span className="text-xs font-semibold text-stone-500">{batiments.length} blocs au total</span>
+                  <span className="text-xs font-semibold text-stone-500">{batiments.length}{" "}{tText("blocs au total")}</span>
                 </div>
 
                 <DataTable
@@ -1023,14 +1023,18 @@ export default function ResidencesPage() {
         confirmLabel="Supprimer"
         onConfirm={async () => {
           if (!deletingItem || !residence) return;
-          if (deletingItem.type === "batiment") {
-            await deleteBatiment(residence.id, deletingItem.id);
-          } else {
-            await deleteAccount(deletingItem.id);
+          try {
+            if (deletingItem.type === "batiment") {
+              await deleteBatiment(residence.id, deletingItem.id);
+            } else {
+              await deleteAccount(deletingItem.id);
+            }
+            setDeletingItem(null);
+            setVersion((v) => v + 1);
+            notify("Élément supprimé avec succès.");
+          } catch (err) {
+            notify(describeError(err).message);
           }
-          setDeletingItem(null);
-          setVersion((v) => v + 1);
-          notify("Élément supprimé avec succès.");
         }}
         onCancel={() => setDeletingItem(null)}
       />
@@ -1057,7 +1061,8 @@ function BatimentModal({
   const { submitting, error, run } = useSubmit();
   const [etages, setEtages] = useState(5);
   const [appartementsParEtage, setAppartementsParEtage] = useState(4);
-  const totalCalcule = etages * appartementsParEtage;
+  const [capacite, setCapacite] = useState<string | null>(null);
+  const totalCalcule = Math.max(1, etages) * appartementsParEtage;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1108,10 +1113,11 @@ function BatimentModal({
           label="Capacité max d'appartements"
           name="maxAppartements"
           type="number"
-          value={totalCalcule}
+          value={capacite ?? totalCalcule}
+          onChange={(e) => setCapacite(e.target.value)}
           min={1}
           max={2000}
-          hint={`${tText("Calcul automatique :")} ${etages} ${tText("étages")} × ${appartementsParEtage} ${tText("logements")} = ${totalCalcule} ${tText("appartements")}`}
+          hint={`${tText("Calcul automatique :")} ${Math.max(1, etages)} ${tText("étages")} × ${appartementsParEtage} ${tText("logements")} = ${totalCalcule} ${tText("appartements")}`}
         />
         <FormError error={error} />
         <ModalActions submitting={submitting} label="Créer le bâtiment" onCancel={onClose} />
@@ -1234,7 +1240,7 @@ function SubAdminModal({
             >
               {batiments.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {tText("Bâtiment")} {b.nom} {b.sousAdmin ? `(${tText("Gestionnaire actuel :")} ${fullName(b.sousAdmin)})` : `— [${tText("DISPONIBLE")}]`}
+                  {tText("Bâtiment")} {b.nom} {tText(b.sousAdmin ? `(${tText("Gestionnaire actuel :")} ${fullName(b.sousAdmin)})` : `— [${tText("DISPONIBLE")}]`)}
                 </option>
               ))}
             </SelectField>
@@ -1270,9 +1276,9 @@ function SubAdminModal({
           <Field label="Téléphone mobile" name="telephone" type="tel" required pattern="\+?[0-9]{8,15}" placeholder="0555123456" />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Wilaya" name="wilaya" required maxLength={80} defaultValue="Alger" />
-          <Field label="Daïra" name="daira" required maxLength={80} defaultValue="Sidi M'Hamed" />
-          <Field label="Baladia" name="baladia" required maxLength={80} defaultValue="Alger Centre" />
+          <Field label="Wilaya" name="wilaya" required maxLength={80} placeholder="Ex: Alger" />
+          <Field label="Daïra" name="daira" required maxLength={80} placeholder="Ex: Sidi M'Hamed" />
+          <Field label="Baladia" name="baladia" required maxLength={80} placeholder="Ex: Alger Centre" />
         </div>
         
         <PasswordGeneratorInput
@@ -1302,7 +1308,7 @@ function AttribuerPlanModal({
   const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
   const [formuleId, setFormuleId] = useState(formules[0]?.id ?? "");
-  const [debut, setDebut] = useState(new Date().toISOString().split("T")[0]);
+  const [debut, setDebut] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [paye, setPaye] = useState(true);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

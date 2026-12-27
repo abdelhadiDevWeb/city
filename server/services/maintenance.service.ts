@@ -1,10 +1,12 @@
 import mongoose from "mongoose";
+import { Appartement } from "../models/Appartement";
 import { Batiment } from "../models/Batiment";
 import { Incident, type IncidentDocument } from "../models/Incident";
 import { User } from "../models/User";
-import { broadcastNotification, notifyStaff } from "../socket";
+import { broadcastNotification, notifyStaff, notifyUser } from "../socket";
 import { AppError } from "../utils/AppError";
 import { dispatchMobilePushForResidence } from "./push.service";
+import { assertImageOwnedBy, deleteImage } from "./postImages.service";
 import { assertCanEditRecord, visibleToScope, type StaffScope } from "./scope.service";
 
 type Priorite = "Haute" | "Moyenne" | "Basse";
@@ -157,6 +159,12 @@ async function findEditable(scope: StaffScope, incidentId: string): Promise<Inci
   return incident;
 }
 
+// The closing date follows the status: set when resolved, removed when reopened.
+function applyStatut(incident: IncidentDocument, statut: Statut) {
+  incident.statut = statut;
+  incident.clotureLe = statut === "Résolu" ? incident.clotureLe || today() : undefined;
+}
+
 // A resident who reported the incident hears about every status change.
 async function notifyReporter(incident: IncidentDocument, previous: Statut) {
   if (!incident.idUser || incident.statut === previous) return;
@@ -166,12 +174,29 @@ async function notifyReporter(incident: IncidentDocument, previous: Statut) {
     "En cours": "est en cours de traitement",
     Résolu: "est résolu",
   };
+  const titre = `🔧 Votre signalement « ${incident.titre} »`;
+  const detail = `Votre signalement ${label[incident.statut]}.`;
+  // Live for an open app, push for a closed one.
+  notifyUser(String(incident.idUser), {
+    id: String(incident._id),
+    titre,
+    detail,
+    isAlerte: false,
+    niveau: "info",
+    audience: "Vous",
+    canaux: ["Application"],
+    date: today(),
+    idResidence: String(incident.idResidence),
+    webUrl: "/dashboard/maintenance",
+    mobileRoute: "/signalements",
+    kind: "maintenance",
+  });
   void dispatchMobilePushForResidence(
     String(incident.idResidence),
     {
       id: String(incident._id),
-      titre: `🔧 Votre signalement « ${incident.titre} »`,
-      detail: `Votre signalement ${label[incident.statut]}.`,
+      titre,
+      detail,
       kind: "maintenance",
       route: "/signalements",
     },
@@ -182,8 +207,7 @@ async function notifyReporter(incident: IncidentDocument, previous: Statut) {
 export async function updateIncidentStatut(scope: StaffScope, incidentId: string, statut: Statut) {
   const incident = await findEditable(scope, incidentId);
   const previous = incident.statut;
-  incident.statut = statut;
-  if (statut === "Résolu" && !incident.clotureLe) incident.clotureLe = today();
+  applyStatut(incident, statut);
   await incident.save();
   await notifyReporter(incident, previous);
   return incident.toJSON();
@@ -212,10 +236,7 @@ export async function updateIncident(
   if (input.prestataire !== undefined) incident.prestataire = input.prestataire;
   if (input.cout !== undefined) incident.cout = input.cout;
   if (input.photoUrl !== undefined) incident.photoUrl = input.photoUrl;
-  if (input.statut !== undefined) {
-    incident.statut = input.statut;
-    if (input.statut === "Résolu" && !incident.clotureLe) incident.clotureLe = today();
-  }
+  if (input.statut !== undefined) applyStatut(incident, input.statut);
   await incident.save();
   await notifyReporter(incident, previous);
   return incident.toJSON();
@@ -224,6 +245,7 @@ export async function updateIncident(
 export async function deleteIncident(scope: StaffScope, incidentId: string) {
   const incident = await findEditable(scope, incidentId);
   await incident.deleteOne();
+  if (incident.idUser) await deleteImage(incident.photoUrl);
   return { ok: true };
 }
 
@@ -237,7 +259,10 @@ export async function reportIncidentAsResident(
 ) {
   const user = await User.findById(userId);
   if (!user || !user.idResidence) throw new AppError(403, "Aucune résidence attribuée");
+  if (input.photoUrl) await assertImageOwnedBy(input.photoUrl, { userId, idResidence: String(user.idResidence) });
   const batiment = user.idBatiment ? await Batiment.findById(user.idBatiment) : null;
+  const appartement = user.idAppartement ? await Appartement.findById(user.idAppartement) : null;
+  const logement = batiment ? `Bâtiment ${batiment.nom}${appartement ? `, appt ${appartement.nom}` : ""}` : "Résidence";
 
   const idBatiment = input.partiesCommunes ? null : user.idBatiment ?? null;
   const incident = await Incident.create({
@@ -246,7 +271,7 @@ export async function reportIncidentAsResident(
     idUser: user._id,
     titre: input.titre,
     description: input.description || "",
-    lieu: input.lieu || (batiment ? `Bâtiment ${batiment.nom}` : "Résidence"),
+    lieu: input.lieu || (input.partiesCommunes ? "Parties communes" : logement),
     signalePar: `${user.prenom} ${user.nom} (résident)`,
     signaleLe: today(),
     priorite: input.priorite || "Moyenne",
@@ -281,6 +306,7 @@ function residentIncidentJson(i: IncidentDocument) {
     lieu: i.lieu,
     priorite: i.priorite,
     statut: i.statut,
+    photoUrl: i.photoUrl || "",
     signaleLe: i.signaleLe,
     clotureLe: i.clotureLe ?? null,
     createdAt: i.createdAt?.toISOString(),

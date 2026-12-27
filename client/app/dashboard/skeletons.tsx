@@ -9,7 +9,7 @@ export function SkeletonBox({ className = "h-4 w-full" }: { className?: string }
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-xl bg-stone-200/70 dark:bg-stone-100 ${className}`}
+      className={`animate-pulse rounded-xl bg-stone-200/70 ${className}`}
     />
   );
 }
@@ -236,7 +236,7 @@ export function SkeletonDashboard() {
       {/* 4 KPIs Hero */}
       <SkeletonKpiGrid count={4} />
 
-      {/* 8/10 Modules Grid */}
+      {/* Modules Grid */}
       <SkeletonModulesGrid count={8} />
 
       {/* 2 Detailed Workspaces Panels */}
@@ -346,27 +346,6 @@ export function SkeletonMaintenancePage() {
       <SkeletonKpiGrid count={3} />
       <SkeletonTabs count={3} />
       <SkeletonTable columns={5} rows={5} />
-    </div>
-  );
-}
-
-/**
- * Assemblees Page Skeleton
- */
-export function SkeletonAssembleesPage() {
-  return (
-    <div className="space-y-6">
-      <SkeletonHeader titleWidth="w-72" subtitleWidth="w-96" />
-      <div className={`${card} p-6 space-y-4`}>
-        <div className="flex items-center justify-between">
-          <SkeletonBox className="h-5 w-64" />
-          <SkeletonBox className="h-6 w-24 rounded-full" />
-        </div>
-        <SkeletonBox className="h-4 w-96" />
-        <SkeletonBox className="h-3 w-full rounded-full" />
-      </div>
-      <SkeletonTabs count={2} />
-      <SkeletonTable columns={4} rows={4} />
     </div>
   );
 }

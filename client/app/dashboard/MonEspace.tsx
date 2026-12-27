@@ -7,9 +7,7 @@ import {
   Bell,
   Building,
   Building2,
-  Calendar,
   ChartColumn,
-  CheckCircle2,
   ChevronRight,
   CircleDollarSign,
   CreditCard,
@@ -28,7 +26,6 @@ import {
   Phone,
   Plus,
   Receipt,
-  ScrollText,
   ShieldAlert,
   ShieldCheck,
   Siren,
@@ -44,11 +41,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { ApiError } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { getAnnonces, type Alerte, type Annonce, type AnnoncesData } from "@/lib/annonces-api";
 import { getConfig, type ConfigData } from "@/lib/config-api";
 import { getDocuments, type Contrat, type DocumentsData } from "@/lib/documents-api";
-import { getFinances, type Depense, type Facture, type FinancesData, type Impaye, type Paiement } from "@/lib/finances-api";
+import { financeTotals, getFinances, type Depense, type Facture, type FinancesData, type Impaye, type Paiement } from "@/lib/finances-api";
 import { formatDZD } from "@/lib/format";
 import { getMaintenance, type Incident, type MaintenanceData, type PanneEquipement, type Priorite } from "@/lib/maintenance-api";
 import { getPersonnel, type Employe, type PersonnelData, type Tache } from "@/lib/personnel-api";
@@ -66,10 +64,10 @@ import { SmartActionCenter } from "./SmartActionCenter";
 import { SkeletonDashboard } from "./skeletons";
 import { useSession } from "./session";
 import { useI18n } from "@/lib/i18n";
-import { FormError, Mono, Panel, Pill, ProgressBar, button, card, describeError, type Tone } from "./ui";
+import { FormError, Mono, Panel, Pill, button, card, describeError, type Tone } from "./ui";
 
-const formatDate = (iso: string, loc?: string) => new Date(iso).toLocaleDateString(loc === "ar" ? "ar-DZ" : loc === "en" ? "en-US" : "fr-FR");
-const formatUtcDate = (iso: string, loc?: string) => new Date(iso).toLocaleDateString(loc === "ar" ? "ar-DZ" : loc === "en" ? "en-US" : "fr-FR", { timeZone: "UTC" });
+const formatDate = (iso: string, loc?: string) => new Date(iso).toLocaleDateString(loc === "ar" ? "ar-DZ" : loc === "en" ? "en-GB" : "fr-FR");
+const formatUtcDate = (iso: string, loc?: string) => new Date(iso).toLocaleDateString(loc === "ar" ? "ar-DZ" : loc === "en" ? "en-GB" : "fr-FR", { timeZone: "UTC" });
 const fullName = (p: { prenom: string; nom: string }) => `${p.prenom} ${p.nom}`;
 
 const PRIORITE_TONE: Record<Priorite, Tone> = {
@@ -99,6 +97,7 @@ export function MonEspace() {
   const [documents, setDocuments] = useState<DocumentsData | null>(null);
   const [config, setConfig] = useState<ConfigData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -112,8 +111,13 @@ export function MonEspace() {
       getDocuments(),
       getConfig(),
     ])
-      .then(([resEspace, resFin, resMaint, resResid, resPers, resAnn, resDocs, resConf]) => {
+      .then((results) => {
         if (!active) return;
+        const [resEspace, resFin, resMaint, resResid, resPers, resAnn, resDocs, resConf] = results;
+        // A figure that failed to load must never pass for a real zero.
+        // (403 is a normal refusal, e.g. no paid subscription yet: explained by its own screen.)
+        const failed = results.find((r) => r.status === "rejected" && !(r.reason instanceof ApiError && r.reason.status === 403));
+        setError(failed?.status === "rejected" ? describeError(failed.reason).message : null);
         if (resEspace.status === "fulfilled") setEspace(resEspace.value);
         if (resFin.status === "fulfilled") setFinances(resFin.value);
         if (resMaint.status === "fulfilled") setMaintenance(resMaint.value);
@@ -123,21 +127,34 @@ export function MonEspace() {
         if (resDocs.status === "fulfilled") setDocuments(resDocs.value);
         if (resConf.status === "fulfilled") setConfig(resConf.value);
         setLoading(false);
-      })
-      .catch((err) => {
-        if (active) {
-          setError(describeError(err).message);
-          setLoading(false);
-        }
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
 
   if (loading) {
     return <SkeletonDashboard />;
+  }
+
+  if (error) {
+    return (
+      <section className={`${card} p-12 text-center`}>
+        <h2 className="text-xl font-bold text-ink">{tText("Impossible de charger le tableau de bord")}</h2>
+        <p className="mt-1 text-sm text-stone-500">{tText(error)}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setVersion((v) => v + 1);
+          }}
+          className={`${button("primary")} mt-6`}
+        >
+          {tText("Réessayer")}
+        </button>
+      </section>
+    );
   }
 
   const residence = espace?.residence;
@@ -190,13 +207,7 @@ export function MonEspace() {
   const depenses = finances?.depenses ?? [];
   const factures = finances?.factures ?? [];
   const impayes = finances?.impayes ?? [];
-  const totalEncaisse = paiements.reduce((sum, p) => sum + p.montant, 0);
-  const totalDepenses = depenses.reduce((sum, d) => sum + d.montant, 0);
-  const totalFactures = factures.reduce((sum, f) => sum + f.montant, 0);
-  const totalImpayes = impayes.reduce((sum, i) => sum + i.totalDu, 0);
-  const solde = totalEncaisse - totalDepenses;
-  const chargesAppelees = totalEncaisse + totalImpayes;
-  const tauxRecouvrement = chargesAppelees > 0 ? Math.round((totalEncaisse / chargesAppelees) * 100) : 100;
+  const { encaisse: totalEncaisse, impaye: totalImpayes, paye: totalPaye, resteAPayer, solde, tauxRecouvrement } = financeTotals({ impayes, paiements, depenses, factures });
 
   // Global Maintenance
   const incidents = maintenance?.incidents ?? [];
@@ -235,41 +246,17 @@ export function MonEspace() {
       (r.appartement && myAppartementIds.has(r.appartement.id)) ||
       myAppartementNames.has((r.appartement?.nom ?? "").toLowerCase())
   );
-  const myResidentNames = new Set(myResidents.map((r) => fullName(r).toLowerCase()));
-
-  const myPaiements = paiements.filter(
-    (p) =>
-      myResidentNames.has(p.resident.toLowerCase()) ||
-      myAppartementNames.has(p.logement.toLowerCase()) ||
-      (myBatiment && p.logement.toLowerCase().includes(myBatiment.nom.toLowerCase()))
-  );
-
-  const myImpayes = impayes.filter(
-    (i) =>
-      myResidentNames.has(i.resident.toLowerCase()) ||
-      myAppartementNames.has(i.logement.toLowerCase()) ||
-      (myBatiment && i.logement.toLowerCase().includes(myBatiment.nom.toLowerCase()))
-  );
+  // The server already limits a sub-admin to their own building.
+  const myPaiements = paiements;
+  const myImpayes = impayes;
 
   const myEncaisse = myPaiements.reduce((sum, p) => sum + p.montant, 0);
   const myTotalImpayes = myImpayes.reduce((sum, i) => sum + i.totalDu, 0);
   const myChargesAppelees = myEncaisse + myTotalImpayes;
-  const myTauxRecouvrement = myChargesAppelees > 0 ? Math.round((myEncaisse / myChargesAppelees) * 100) : 100;
+  const myTauxRecouvrement = myChargesAppelees > 0 ? Math.round((myEncaisse / myChargesAppelees) * 100) : null;
 
-  const myIncidents = incidents.filter(
-    (i) =>
-      !myBatiment ||
-      i.lieu.toLowerCase().includes(myBatiment.nom.toLowerCase()) ||
-      i.lieu.toLowerCase().includes("commun") ||
-      i.lieu.toLowerCase().includes("hall")
-  );
-
-  const myPannes = pannes.filter(
-    (p) =>
-      !myBatiment ||
-      p.lieu.toLowerCase().includes(myBatiment.nom.toLowerCase()) ||
-      p.lieu.toLowerCase().includes("commun")
-  );
+  const myIncidents = incidents;
+  const myPannes = pannes;
 
   const myTaches = taches.filter(
     (t) =>
@@ -290,7 +277,7 @@ export function MonEspace() {
         icon: Building2,
         badge: `${myAppartements.length} ${tText("lots")}`,
         meta: `${myBatiment?.etages ?? 0} ${tText("étages")}`,
-        description: "Gestion des appartements, étages et répartition des tantièmes de votre bâtiment.",
+        description: "Gestion des appartements et des étages de votre bâtiment.",
         color: "bg-orange-50 text-brand border-orange-100",
       },
       {
@@ -306,7 +293,7 @@ export function MonEspace() {
         title: "Paiements & Cotisations",
         route: "/dashboard/finances",
         icon: Wallet,
-        badge: `${myTauxRecouvrement}% ${tText("payé")}`,
+        badge: `${myTauxRecouvrement === null ? "—" : `${myTauxRecouvrement ?? "—"}%`} ${tText("payé")}`,
         meta: formatDZD(myEncaisse, locale),
         description: "Enregistrement des paiements des résidents, suivi de qui a payé et qui est en retard.",
         color: "bg-emerald-50 text-emerald-600 border-emerald-100",
@@ -409,7 +396,7 @@ export function MonEspace() {
                 <Receipt className="h-4 w-4" aria-hidden />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{myTauxRecouvrement}%</p>
+            <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{tText(myTauxRecouvrement === null ? "—" : `${myTauxRecouvrement ?? "—"}%`)}</p>
             <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
               <span>{tText("Encaissé :")} {formatDZD(myEncaisse)}</span>
               <span className={myImpayes.length > 0 ? "text-amber-600 font-semibold" : "text-emerald-600 font-semibold"}>
@@ -555,7 +542,7 @@ export function MonEspace() {
                     <tbody className="divide-y divide-stone-100">
                       {myAppartements.slice(0, 6).map((apt) => {
                         const occupant = apt.proprietaire;
-                        const isImpaye = myImpayes.some((i) => i.logement.toLowerCase() === apt.nom.toLowerCase());
+                        const isImpaye = Boolean(occupant) && myImpayes.some((i) => i.idUser === occupant!.id);
                         return (
                           <tr key={apt.id} className="hover:bg-stone-50/60 transition">
                             <td className="py-2.5 font-bold text-ink">{apt.nom}</td>
@@ -624,7 +611,7 @@ export function MonEspace() {
                       <div>
                         <p className="font-semibold text-ink">{p.resident}</p>
                         <p className="text-[11px] text-stone-500">
-                          {p.logement} · <span className="font-medium text-stone-600">{tText(p.mode)}</span> · {p.date}
+                          {tText(p.logement)} · <span className="font-medium text-stone-600">{tText(p.mode)}</span> · {p.date}
                         </p>
                       </div>
                       <Mono strong className="text-emerald-700">
@@ -641,7 +628,7 @@ export function MonEspace() {
                 href="/dashboard/finances"
                 className="flex items-center justify-between text-xs font-semibold text-stone-600 hover:text-brand"
               >
-                <span>Voir la liste des retards de paiement ({myImpayes.length} impayés)</span>
+                <span>{tText("Voir la liste des retards de paiement (")}{myImpayes.length}{" "}{tText("impayés)")}</span>
                 <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden />
               </Link>
             </div>
@@ -724,7 +711,7 @@ export function MonEspace() {
       icon: Building2,
       badge: `${batiments.length} ${tText("bâtiments")}`,
       meta: batimentsWithoutSubAdmin > 0 ? `${batimentsWithoutSubAdmin} ${tText("sans sous-admin")}` : tText("Tous délégués"),
-      description: "Gestion des blocs, étages, tantièmes et nomination des responsables de bâtiment.",
+      description: "Gestion des blocs, étages et nomination des responsables de bâtiment.",
       color: "bg-orange-50 text-brand border-orange-100",
     },
     {
@@ -740,7 +727,7 @@ export function MonEspace() {
       title: "Finances & Règlements",
       route: "/dashboard/finances",
       icon: Wallet,
-      badge: `${tauxRecouvrement}% ${tText("recouvré")}`,
+      badge: tauxRecouvrement === null ? tText("Aucune charge") : `${tauxRecouvrement}% ${tText("recouvré")}`,
       meta: formatDZD(solde, locale),
       description: "Journal de caisse, encaissement des charges, quittances WhatsApp et relances d'impayés.",
       color: "bg-emerald-50 text-emerald-600 border-emerald-100",
@@ -753,15 +740,6 @@ export function MonEspace() {
       meta: `${pannes.length} ${tText("panne(s) équipement")}`,
       description: "Suivi des pannes d'ascenseurs, interventions techniques avec photos et clôture des tickets.",
       color: "bg-amber-50 text-amber-600 border-amber-100",
-    },
-    {
-      title: "Assemblées Générales (AG)",
-      route: "/dashboard/assemblees",
-      icon: ScrollText,
-      badge: tText("AGO 2026"),
-      meta: tText("Quorum 74.5% tantièmes"),
-      description: "Convocations, vote en ligne par tantièmes, mode projection vidéoprojecteur et PV certifié.",
-      color: "bg-indigo-50 text-indigo-600 border-indigo-100",
     },
     {
       title: "Personnel & Tâches",
@@ -862,10 +840,6 @@ export function MonEspace() {
             <UserPlus className="h-3.5 w-3.5" aria-hidden />
             {tText("Nouveau Résident")}
           </Link>
-          <Link href="/dashboard/assemblees" className={button("secondary", "sm")}>
-            <ScrollText className="h-3.5 w-3.5" aria-hidden />
-            {tText("Assemblées (AG)")}
-          </Link>
         </div>
       </section>
 
@@ -878,8 +852,6 @@ export function MonEspace() {
         pannesCount={pannes.length}
         pannesSummary={pannes.map((p) => p.equipement).slice(0, 2).join(", ")}
         contratsExpirantCount={contrats.filter((c) => c.statut === "Expire bientôt" || c.statut === "Expiré").length}
-        agDate="20 Novembre 2026"
-        agQuorumPct={74.5}
       />
 
       {/* 2. Top 4 Executive KPI Hero Cards */}
@@ -895,7 +867,7 @@ export function MonEspace() {
           <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{formatDZD(solde, locale)}</p>
           <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
             <span>{tText("Encaissé :")} {formatDZD(totalEncaisse, locale)}</span>
-            <span className="text-emerald-600 font-semibold">{tText("Caisse active")}</span>
+            <span className={`font-semibold ${solde < 0 ? "text-red-600" : "text-emerald-600"}`}>{tText(solde < 0 ? "Solde négatif" : "Caisse active")}</span>
           </div>
         </div>
 
@@ -907,7 +879,7 @@ export function MonEspace() {
               <Receipt className="h-4 w-4" aria-hidden />
             </span>
           </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{tauxRecouvrement}%</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{tText(tauxRecouvrement === null ? "—" : `${tauxRecouvrement}%`)}</p>
           <div className="mt-2 flex items-center justify-between text-xs text-stone-500 border-t border-stone-100 pt-2">
             <span>{tText("Impayés :")} {formatDZD(totalImpayes, locale)}</span>
             <span className={impayes.length > 0 ? "text-amber-600 font-semibold" : "text-emerald-600 font-semibold"}>
@@ -959,19 +931,19 @@ export function MonEspace() {
         </div>
       </div>
 
-      {/* 3. The 10 Modules 360° Management Hub */}
+      {/* 3. Modules Management Hub */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-ink">{tText("Hub des 10 Modules de Gestion Résidence")}</h2>
+            <h2 className="text-lg font-bold text-ink">{tText("Hub des Modules de Gestion Résidence")}</h2>
             <p className="text-xs text-stone-500">{tText("Supervision globale et accès direct à l'ensemble des pages du Syndic")}</p>
           </div>
           <span className="text-xs font-semibold text-stone-400">
-            {locale === "ar" ? "10 صفحات تشغيلية" : locale === "en" ? "10 operational pages" : "10 pages opérationnelles"}
+            {locale === "ar" ? `${adminModules.length} صفحات تشغيلية` : locale === "en" ? `${adminModules.length} operational pages` : `${adminModules.length} pages opérationnelles`}
           </span>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {adminModules.map((m) => {
             const Icon = m.icon;
             return (
@@ -1096,12 +1068,12 @@ export function MonEspace() {
               <p className="mt-1 font-bold text-emerald-600 truncate">{formatDZD(totalEncaisse, locale)}</p>
             </div>
             <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-stone-400">{tText("Dépenses")}</p>
-              <p className="mt-1 font-bold text-stone-700 truncate">{formatDZD(totalDepenses, locale)}</p>
+              <p className="text-[10px] uppercase font-bold text-stone-400">{tText("Dépenses payées")}</p>
+              <p className="mt-1 font-bold text-stone-700 truncate">{formatDZD(totalPaye, locale)}</p>
             </div>
             <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-stone-400">{tText("Factures Serv.")}</p>
-              <p className="mt-1 font-bold text-stone-700 truncate">{formatDZD(totalFactures, locale)}</p>
+              <p className="text-[10px] uppercase font-bold text-stone-400">{tText("Reste à payer")}</p>
+              <p className="mt-1 font-bold text-stone-700 truncate">{formatDZD(resteAPayer, locale)}</p>
             </div>
           </div>
 
@@ -1117,7 +1089,7 @@ export function MonEspace() {
                     <div>
                       <p className="font-semibold text-ink">{p.resident}</p>
                       <p className="text-[11px] text-stone-500">
-                        {p.logement} · <span className="font-medium text-stone-600">{tText(p.mode)}</span> · {p.date}
+                        {tText(p.logement)} · <span className="font-medium text-stone-600">{tText(p.mode)}</span> · {p.date}
                       </p>
                     </div>
                     <Mono strong className="text-emerald-700">
@@ -1141,69 +1113,8 @@ export function MonEspace() {
         </section>
       </div>
 
-      {/* 5. Assemblées Générales & Maintenance Grid */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Card: Assemblées Générales (AG) & Quorum des Tantièmes */}
-        <section className={`${card} flex flex-col p-6`}>
-          <div className="flex items-center justify-between border-b border-stone-100 pb-4">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                <ScrollText className="h-5 w-5" aria-hidden />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-ink">{tText("Gouvernance & Assemblée Générale")}</h2>
-                <p className="text-xs text-stone-500">{tText("Délibérations, votes des copropriétaires & quorum")}</p>
-              </div>
-            </div>
-            <Link href="/dashboard/assemblees" className="text-xs font-semibold text-brand hover:underline">
-              {tText("Gérer")} →
-            </Link>
-          </div>
-
-          <div className="my-4 flex-1 space-y-4">
-            <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{tText("Prochaine Session")}</span>
-                <Pill tone="brand">{tText("En cours")}</Pill>
-              </div>
-              <p className="mt-1.5 font-bold text-ink">{tText("Assemblée Générale Ordinaire Annuelle (2026)")}</p>
-              <p className="mt-1 text-xs text-stone-500 flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-                20 {tText("Novembre")} 2026 · {tText("Hall d'Honneur & Salle Polyvalente - Bloc A")}
-              </p>
-
-              <div className="mt-3">
-                <div className="flex justify-between text-xs font-semibold mb-1">
-                  <span className="text-stone-600">{tText("Quorum des tantièmes atteint")}</span>
-                  <span className="text-emerald-600">745 / 1000 (74.5%)</span>
-                </div>
-                <ProgressBar value={74.5} label={tText("Quorum des tantièmes")} />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-stone-600 border border-stone-100 rounded-xl p-3 bg-white">
-              <span className="flex items-center gap-2 font-medium">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
-                {tText("Procès-verbal (PV) certifié conforme")}
-              </span>
-              <Link href="/dashboard/assemblees" className="font-bold text-brand hover:underline">
-                {tText("Mode Vidéoprojection")} →
-              </Link>
-            </div>
-          </div>
-
-          <div className="border-t border-stone-100 pt-3">
-            <Link
-              href="/dashboard/assemblees"
-              className="flex items-center justify-between text-xs font-semibold text-stone-600 hover:text-brand transition"
-            >
-              <span>{tText("Accéder aux résolutions et résultats de vote")}</span>
-              <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden />
-            </Link>
-          </div>
-        </section>
-
-        {/* Card: Maintenance & Pannes */}
+      {/* 5. Maintenance & Pannes */}
+      <div>
         <section className={`${card} flex flex-col p-6`}>
           <div className="flex items-center justify-between border-b border-stone-100 pb-4">
             <div className="flex items-center gap-2.5">

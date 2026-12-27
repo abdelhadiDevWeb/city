@@ -18,7 +18,6 @@ import { Abonnement } from "./models/Abonnement";
 import { AbonnementUser } from "./models/AbonnementUser";
 import { Admin } from "./models/Admin";
 import { Annonce } from "./models/Annonce";
-import { Assemblee } from "./models/Assemblee";
 import { AuditLog } from "./models/AuditLog";
 import { Appartement } from "./models/Appartement";
 import { Batiment } from "./models/Batiment";
@@ -36,6 +35,7 @@ import { SuperAdmin } from "./models/SuperAdmin";
 import { Tache } from "./models/Tache";
 import { User } from "./models/User";
 import { apiRouter } from "./routes";
+import { demarrerAutomatisations } from "./services/automatisation.service";
 import { ensureDefaultAccounts } from "./scripts_for_superadmin_and_admin";
 import { initSocket } from "./socket";
 import { AppError } from "./utils/AppError";
@@ -109,13 +109,13 @@ async function start(): Promise<void> {
     ConfigResidence.createIndexes(),
     Message.createIndexes(),
     Post.createIndexes(),
-    Assemblee.createIndexes(),
     AuditLog.createIndexes(),
   ]);
   await ensureDefaultAccounts();
   server.listen(env.port, () => {
     // eslint-disable-next-line no-console
     console.log(`server running on port ${env.port}`);
+    demarrerAutomatisations();
   });
 }
 

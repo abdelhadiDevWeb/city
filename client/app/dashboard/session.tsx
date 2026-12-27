@@ -4,6 +4,7 @@ import { KeyRound, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
+  ApiError,
   changePassword,
   getMeWithSubscription,
   logout as apiLogout,
@@ -30,26 +31,41 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [abonnement, setAbonnement] = useState<SubscriptionInfo>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  const { tText } = useI18n();
 
   useEffect(() => {
     let active = true;
-    getMeWithSubscription()
-      .then((me) => {
-        if (!active) return;
-        setAccount(me.account);
-        setAbonnement(me.abonnement);
-      })
-      .catch(() => {
-        if (active) router.replace("/login");
-      });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const check = () =>
+      getMeWithSubscription()
+        .then((me) => {
+          if (!active) return;
+          setAccount(me.account);
+          setAbonnement(me.abonnement);
+        })
+        .catch((err) => {
+          if (!active) return;
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return router.replace("/login");
+          // Server unreachable: the session may still be valid, so keep trying instead of signing out.
+          setUnreachable(true);
+          retry = setTimeout(check, 4000);
+        });
+    void check();
     return () => {
       active = false;
+      clearTimeout(retry);
     };
   }, [router]);
 
   if (!account) {
     return (
-      <div className="flex min-h-screen flex-1 items-center justify-center bg-background">
+      <div className="flex min-h-screen flex-1 flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+        {unreachable && (
+          <p role="alert" className="max-w-sm text-sm text-stone-600">
+            {tText("Le serveur ne répond pas. Nouvelle tentative automatique, vous restez connecté.")}
+          </p>
+        )}
         <span aria-label="Checking your session" className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
       </div>
     );

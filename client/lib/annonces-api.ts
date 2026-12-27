@@ -9,6 +9,7 @@ export type Annonce = {
   canaux: string[];
   date: string;
   epinglee: boolean;
+  batiment?: { id: string; nom: string } | null;
 };
 
 export type Alerte = {
@@ -19,6 +20,7 @@ export type Alerte = {
   audience?: string;
   canaux?: string[];
   date: string;
+  batiment?: { id: string; nom: string } | null;
 };
 
 export type AnnoncesData = {
@@ -37,6 +39,7 @@ export async function createAnnonce(input: {
   titre: string;
   contenu: string;
   audience?: string;
+  idBatiment?: string;
   canaux?: string[];
   epinglee?: boolean;
 }): Promise<void> {
@@ -67,19 +70,15 @@ export async function createAlerte(input: {
   detail: string;
   niveau?: "critique" | "attention" | "info";
   audience?: string;
+  idBatiment?: string;
   canaux?: string[];
 }): Promise<void> {
   await apiRequest("/annonces/alertes", { method: "POST", body: input });
   invalidateTags(["annonces", "dashboard"]);
 }
 
-export async function leverAlerte(id: string): Promise<void> {
-  await apiRequest(`/annonces/alertes/${encodeURIComponent(id)}/lever`, { method: "POST" });
-  invalidateTags(["annonces", "dashboard"]);
-}
-
 export async function renvoyerAlerte(id: string): Promise<void> {
-  await apiRequest(`/annonces/alertes/${encodeURIComponent(id)}/renvoyer`, { method: "POST" });
+  await apiRequest(`/annonces/${encodeURIComponent(id)}/renvoyer`, { method: "POST" });
   invalidateTags(["annonces", "dashboard"]);
 }
 
@@ -92,6 +91,6 @@ export async function updateAlerte(
 }
 
 export async function deleteAlerte(id: string): Promise<void> {
-  await apiRequest(`/annonces/alertes/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await apiRequest(`/annonces/${encodeURIComponent(id)}`, { method: "DELETE" });
   invalidateTags(["annonces", "dashboard"]);
 }

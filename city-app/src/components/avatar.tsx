@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { Brand, Ink } from '@/constants/theme';
 import type { Author } from '@/data/types';
 import { initials } from '@/utils/format';
