@@ -42,44 +42,12 @@ export interface Translations {
     resident: string;
   };
   nav: {
-    dashboard: string;
-    residences: string;
-    residents: string;
-    finances: string;
-    maintenance: string;
-    personnel: string;
-    annonces: string;
-    documents: string;
-    abonnements: string;
-    statistiques: string;
-    rapports: string;
-    configuration: string;
     profil: string;
     logout: string;
     quickAction: string;
     searchPlaceholder: string;
     notifications: string;
     noNotifications: string;
-  };
-  dashboard: {
-    superAdminBadge: string;
-    superAdminTitle: string;
-    superAdminSubtitle: string;
-    adminBadge: string;
-    subAdminBadge: string;
-    buildingScope: string;
-    treasuryAvailable: string;
-    recoveryRate: string;
-    unpaidCharges: string;
-    openIncidents: string;
-    totalResidents: string;
-    occupiedApartments: string;
-    modulesHubTitle: string;
-    modulesHubSubtitle: string;
-    workspacesTitle: string;
-    recentPayments: string;
-    recentIncidents: string;
-    quickExports: string;
   };
   finances: {
     title: string;

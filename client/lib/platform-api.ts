@@ -118,6 +118,60 @@ export async function listSousAdminsAbonnes(forceRefresh = false): Promise<SousA
   );
 }
 
+type LigneSuivi = { id: string; idCompte: string; nom: string; lieu: string | null };
+export type SuiviAbonnement = LigneSuivi &
+  (
+    | { kind: "paiement"; souscription: Souscription; montant: number }
+    | { kind: "aucun"; fin: string | null } // access closed; `fin`: when the last paid one ended
+    | { kind: "fin"; fin: string }
+  );
+
+const JOUR = 86_400_000;
+
+// What the Super Admin has to act on: payments to confirm, then closed accesses, then paid
+// subscriptions ending within 30 days with nothing after them. `finPayee`: until when each
+// account is paid without a gap, for those with access today (same rule as the server).
+export function suiviAbonnements(admins: AdminAbonne[], sousAdmins: SousAdminAbonne[], now = Date.now()) {
+  const t = (iso: string) => new Date(iso).getTime();
+  const lignes: SuiviAbonnement[] = [];
+  const finPayee = new Map<string, string>();
+  const comptes = [
+    ...admins.map((a) => ({ ...a, role: "admin" as const, lieu: a.residence?.nom ?? null })),
+    ...sousAdmins.map((a) => ({ ...a, role: "sub_admin" as const, lieu: [a.batiment?.nom, a.residence?.nom].filter(Boolean).join(", ") || null })),
+  ];
+  for (const c of comptes) {
+    const base = { idCompte: c.id, nom: `${c.prenom} ${c.nom}`, lieu: c.lieu };
+    const payes = c.souscriptions.filter((s) => s.statutPaiement).sort((a, b) => t(a.debut) - t(b.debut));
+    const aConfirmer = c.souscriptions.filter((s) => !s.statutPaiement && t(s.fin) > now);
+    for (const s of aConfirmer) {
+      lignes.push({ ...base, id: s.id, kind: "paiement", souscription: s, montant: s.montantPaye ?? s.abonnement?.prix ?? 0 });
+    }
+
+    let fin = payes.find((s) => t(s.debut) <= now && t(s.fin) > now)?.fin;
+    for (const s of payes) if (fin && t(s.debut) <= t(fin) && t(s.fin) > t(fin)) fin = s.fin;
+    if (fin) finPayee.set(c.id, fin);
+
+    if (aConfirmer.length > 0) continue;
+    if (fin) {
+      if (t(fin) - now <= 30 * JOUR) lignes.push({ ...base, id: c.id, kind: "fin", fin });
+    } else if (c.role === "admin" && c.residence && !payes.some((s) => t(s.debut) > now)) {
+      // A sub-admin's access follows their Admin's subscription, so only an Admin is blocked here.
+      lignes.push({ ...base, id: c.id, kind: "aucun", fin: payes.at(-1)?.fin ?? null });
+    }
+  }
+  const ordre = { paiement: 0, aucun: 1, fin: 2 };
+  lignes.sort((a, b) => ordre[a.kind] - ordre[b.kind] || (a.kind === "fin" && b.kind === "fin" ? t(a.fin) - t(b.fin) : 0));
+  return { lignes, finPayee };
+}
+
+// The first day a new subscription can start: today, or the day the last one ends.
+export function prochainDebut(souscriptions: Souscription[], now = new Date()): string {
+  const aujourdhui = now.toLocaleDateString("en-CA");
+  const fin = Math.max(0, ...souscriptions.map((s) => new Date(s.fin).getTime()));
+  const jour = new Date(Math.ceil(fin / JOUR) * JOUR).toISOString().slice(0, 10);
+  return jour > aujourdhui ? jour : aujourdhui;
+}
+
 export async function getSousAdminKPIs(): Promise<{ total: number; payes: number; impayes: number }> {
   return (await apiRequest<{ kpis: { total: number; payes: number; impayes: number } }>("/abonnements/sous-admins/kpis")).kpis;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, ShieldPlus, User } from "lucide-react";
+import { ShieldPlus } from "lucide-react";
 import { changePassword, passwordProblem, PASSWORD_RULE } from "@/lib/api";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -10,7 +10,7 @@ import {
   updateSuperAdmin,
   type SuperAdminAccount,
 } from "@/lib/platform-api";
-import { ROLE_BADGE, ROLE_LABELS, displayName, initials, primaryRole } from "@/lib/roles";
+import { ROLE_LABELS, displayName, initials, primaryRole } from "@/lib/roles";
 import { ModalActions, PasswordField, formText, useSubmit } from "../forms";
 import { useSession } from "../session";
 import { useI18n } from "@/lib/i18n";
@@ -34,7 +34,7 @@ function Field({ label, value }: { label: string; value: string }) {
   const { tText } = useI18n();
   return (
     <div className="space-y-1">
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText(label)}</dt>
+      <dt className="text-xs font-bold text-stone-500">{tText(label)}</dt>
       <dd className="text-sm font-medium text-ink">{value}</dd>
     </div>
   );
@@ -47,18 +47,17 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader icon={User} title={tText("Mon profil")} subtitle={tText("Informations de votre compte et rôle sur la plateforme.")} />
+      <PageHeader title={tText("Mon profil")} />
 
       <section className={`${card} p-6 sm:p-8`}>
         <div className="flex items-center gap-4 border-b border-stone-100 pb-6">
-          <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-ink text-lg font-bold text-brand">
+          <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-stone-100 text-lg font-semibold text-ink">
             {initials(account)}
           </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-bold text-ink">{displayName(account)}</p>
             <p className="truncate text-sm text-stone-500">{account.email}</p>
           </div>
-          <span className={`ml-auto rounded-full px-3 py-1 text-xs font-bold ${ROLE_BADGE[role]}`}>{tText(ROLE_LABELS[role])}</span>
         </div>
 
         <dl className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -118,8 +117,7 @@ function ChangePasswordSection() {
 
   return (
     <section className={`${card} p-6 sm:p-8`}>
-      <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-        <KeyRound className="h-5 w-5 text-brand" aria-hidden />
+      <h2 className="text-base font-semibold text-ink">
         {tText("Changer mon mot de passe")}
       </h2>
       <p className="mt-1 text-sm text-stone-500">{tText("Toutes vos autres sessions seront déconnectées.")}</p>
@@ -194,7 +192,7 @@ function SuperAdminsSection({ currentId }: { currentId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
-            <ShieldPlus className="h-4 w-4 text-brand" aria-hidden />
+            <ShieldPlus className="h-4 w-4 text-accent" aria-hidden />
             {tText("Super Admins")}{tText(superAdmins ? ` (${superAdmins.length})` : "")}
           </h2>
           <p className="mt-0.5 text-xs text-stone-500">{tText("Les Super Admins ont un accès complet à la plateforme.")}</p>
@@ -211,7 +209,7 @@ function SuperAdminsSection({ currentId }: { currentId: string }) {
         <DataTable columns={columns} rows={superAdmins} rowKey={(s) => s.id} />
       ) : (
         <div className={`${card} flex items-center justify-center p-10`}>
-          <span aria-label="Chargement" className="h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       )}
 

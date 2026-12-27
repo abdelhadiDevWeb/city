@@ -1,19 +1,11 @@
 "use client";
 
 import {
-  BadgeCheck,
   Building2,
-  CalendarRange,
-  CircleDollarSign,
-  CreditCard,
   Plus,
-  Receipt,
-  ShieldCheck,
-  Trash2,
-  UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { formatDZD } from "@/lib/format";
+import { formatDZD, nomBatiment } from "@/lib/format";
 import {
   createFormule,
   createSouscription,
@@ -23,6 +15,7 @@ import {
   listFormules,
   listSousAdminsAbonnes,
   reassignAdmin,
+  prochainDebut,
   setStatutPaiement,
   updateFormule,
   type AdminAbonne,
@@ -33,11 +26,11 @@ import {
 import { deleteAccount, listResidences } from "@/lib/residences-api";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import {
-  AccountStatusPill,
   ActionGroup,
   ConfirmModal,
   DataTable,
   ExportPeriodToolbar,
+  DeleteButton,
   FacetFilter,
   Field,
   FormError,
@@ -123,6 +116,12 @@ export default function AbonnementsPage() {
         setAdmins(a);
         setSousAdmins(sa);
         setError(null);
+        // Opened from the home page: "?attribuer=<account>" or "?nouvelle=1" opens that window once.
+        const params = new URLSearchParams(window.location.search);
+        if (params.size > 0) window.history.replaceState(null, "", window.location.pathname);
+        const compte = [...a, ...sa].find((x) => x.id === params.get("attribuer"));
+        if (compte) setModal({ kind: "attribuer", target: { id: compte.id, nom: fullName(compte), role: a.some((x) => x.id === compte.id) ? "admin" : "sub_admin" } });
+        else if (params.has("nouvelle")) setModal({ kind: "formule" });
       })
       .catch((err) => {
         if (active) setError(describeError(err).message);
@@ -184,7 +183,7 @@ export default function AbonnementsPage() {
         <span className="flex flex-col items-start gap-1">
           <span className="font-semibold text-ink">{fullName(a)}</span>
           <span className="text-xs text-stone-500">{a.email}</span>
-          <AccountStatusPill actif={a.actif} />
+          {!a.actif && <Pill tone="warning">Accès bloqué</Pill>}
         </span>
       ),
     },
@@ -209,7 +208,7 @@ export default function AbonnementsPage() {
           <span className="flex flex-col items-start gap-1">
             <span className="flex items-center gap-1.5">
               <span className="font-semibold text-ink">{c.abonnement?.nom ?? "Formule supprimée"}</span>
-              <Pill tone={ETAT_TONE[etat(c)]}>{etat(c)}</Pill>
+              {etat(c) !== "Actif" && <Pill>{etat(c)}</Pill>}
             </span>
             <span className="text-xs text-stone-500">
               {formatDate(c.debut)} → {formatDate(c.fin)}
@@ -223,7 +222,7 @@ export default function AbonnementsPage() {
       header: "Paiement",
       cell: (a) => {
         const c = current(a.souscriptions);
-        if (!c) return <span className="text-xs text-stone-400">—</span>;
+        if (!c) return <span className="text-stone-500">—</span>;
         return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
       },
     },
@@ -237,7 +236,6 @@ export default function AbonnementsPage() {
             onClick={() => setModal({ kind: "attribuer", target: { id: a.id, nom: fullName(a), detail: a.residence ? `Résidence ${a.residence.nom}` : undefined, role: "admin" } })}
             className={button("secondary", "sm")}
           >
-            <CalendarRange className="h-3.5 w-3.5" aria-hidden />
             {tText("Attribuer")}
           </button>
           <button
@@ -247,7 +245,7 @@ export default function AbonnementsPage() {
           >
             {tText("Historique")} ({a.souscriptions.length})
           </button>
-          {!a.residence && <DeleteAccountButton onClick={() => setConfirmDelete({ kind: "compte", id: a.id, nom: fullName(a) })} />}
+          {!a.residence && <DeleteButton label="Supprimer le compte" onClick={() => setConfirmDelete({ kind: "compte", id: a.id, nom: fullName(a) })} />}
         </div>
       ),
     },
@@ -260,7 +258,7 @@ export default function AbonnementsPage() {
         <span className="flex flex-col items-start gap-1">
           <span className="font-semibold text-ink">{fullName(sa)}</span>
           <span className="text-xs text-stone-500">{sa.email}</span>
-          <AccountStatusPill actif={sa.actif} />
+          {!sa.actif && <Pill tone="warning">Accès bloqué</Pill>}
         </span>
       ),
     },
@@ -269,7 +267,7 @@ export default function AbonnementsPage() {
       cell: (sa) => (
         <span className="flex flex-col text-xs">
           <span className="font-semibold text-ink">{sa.residence?.nom ?? "—"}</span>
-          <span className="text-stone-500">{sa.batiment?.nom ? `${tText("Bâtiment")} ${sa.batiment.nom}` : tText("Bâtiment non assigné")}</span>
+          <span className="text-stone-500">{sa.batiment?.nom ? nomBatiment(sa.batiment.nom, tText) : tText("Bâtiment non assigné")}</span>
         </span>
       ),
     },
@@ -282,7 +280,7 @@ export default function AbonnementsPage() {
           <span className="flex flex-col items-start gap-1">
             <span className="flex items-center gap-1.5">
               <span className="font-semibold text-ink">{c.abonnement?.nom ?? "Formule"}</span>
-              <Pill tone={ETAT_TONE[etat(c)]}>{tText(etat(c))}</Pill>
+              {etat(c) !== "Actif" && <Pill>{etat(c)}</Pill>}
             </span>
             <span className="text-xs text-stone-500">
               {formatDate(c.debut)} → {formatDate(c.fin)}
@@ -296,7 +294,7 @@ export default function AbonnementsPage() {
       header: "Paiement",
       cell: (sa) => {
         const c = current(sa.souscriptions);
-        if (!c) return <span className="text-xs text-stone-400">—</span>;
+        if (!c) return <span className="text-stone-500">—</span>;
         return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
       },
     },
@@ -315,7 +313,6 @@ export default function AbonnementsPage() {
             }
             className={button("secondary", "sm")}
           >
-            <CalendarRange className="h-3.5 w-3.5" aria-hidden />
             {tText("Attribuer")}
           </button>
           <button
@@ -330,7 +327,7 @@ export default function AbonnementsPage() {
           >
             {tText("Historique")} ({sa.souscriptions.length})
           </button>
-          {!sa.residence && <DeleteAccountButton onClick={() => setConfirmDelete({ kind: "compte", id: sa.id, nom: fullName(sa) })} />}
+          {!sa.residence && <DeleteButton label="Supprimer le compte" onClick={() => setConfirmDelete({ kind: "compte", id: sa.id, nom: fullName(sa) })} />}
         </div>
       ),
     },
@@ -342,29 +339,20 @@ export default function AbonnementsPage() {
       cell: (f) => (
         <div>
           <span className="block font-semibold text-ink">{f.nom}</span>
-          <span className="block text-xs text-stone-400">{tText("Créée le")}{" "}{formatDate(f.createdAt)}</span>
+          <span className="block text-xs text-stone-500">{tText("Créée le")}{" "}{formatDate(f.createdAt)}</span>
         </div>
       ),
     },
     {
       header: "Cible",
       cell: (f) => (
-        <Pill tone={f.cible === "sub_admin" ? "brand" : "dark"}>
-          {f.cible === "sub_admin" ? tText("Sous-Admin (Bâtiment)") : tText("Admin (Résidence)")}
-        </Pill>
+        <span>{f.cible === "sub_admin" ? tText("Sous-Admin (Bâtiment)") : tText("Admin (Résidence)")}</span>
       ),
     },
     {
       header: "Durée",
       cell: (f) => (
-        <span className="inline-flex items-center gap-1.5">
-          <span>{dureeLabel(f.duree)}</span>
-          {f.duree === 12 && (
-            <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
-              {tText("Standard 1 An")}
-            </span>
-          )}
-        </span>
+        <span>{tText(dureeLabel(f.duree))}</span>
       ),
     },
     { header: "Prix", cell: (f) => <span className="font-semibold text-ink">{formatDZD(f.prix)}</span> },
@@ -372,7 +360,7 @@ export default function AbonnementsPage() {
       header: "Souscriptions",
       cell: (f) => (
         <span className="text-stone-600">
-          {f.souscriptions} {tText("souscriptions")}
+          {f.souscriptions}
         </span>
       ),
     },
@@ -421,9 +409,9 @@ export default function AbonnementsPage() {
   });
 
   const tabs: TabItem<"admins" | "sous_admins" | "formules">[] = [
-    { id: "admins", label: "Abonnements Admins", icon: ShieldCheck, count: admins?.length },
-    { id: "sous_admins", label: "Abonnements Sous-Admins", icon: UsersRound, count: sousAdmins?.length },
-    { id: "formules", label: "Formules", icon: CircleDollarSign, count: formules?.length },
+    { id: "admins", label: "Admins", count: admins?.length },
+    { id: "sous_admins", label: "Sous-admins", count: sousAdmins?.length },
+    { id: "formules", label: "Formules", count: formules?.length },
   ];
 
   function handleExportCsv() {
@@ -475,9 +463,7 @@ export default function AbonnementsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={CreditCard}
-        title={tText("Gestion Abonnements (Plateforme)")}
-        subtitle={tText("Contrôlez les abonnements et paiements des Administrateurs et Sous-Administrateurs de l'ensemble des résidences.")}
+        title="Abonnements"
         actions={
           <button type="button" onClick={() => setModal({ kind: "formule" })} className={button("primary")}>
             <Plus className="h-4 w-4" aria-hidden />
@@ -490,17 +476,17 @@ export default function AbonnementsPage() {
 
       {(!formules || !admins || !sousAdmins) && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>
+
+          <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
           <ExportPeriodToolbar
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title="Exporter les données"
           />
-
-          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "admins" && (
             <DataTable
@@ -513,14 +499,11 @@ export default function AbonnementsPage() {
                     value={adminFilter}
                     onChange={setAdminFilter}
                     options={[
-                      { id: "all", label: "Tous les admins", count: totalAdmins },
-                      { id: "paye", label: "Accès Actif (Payé)", count: paidAdmins },
-                      { id: "impaye", label: "Accès Bloqué (Impayé)", count: unpaidAdmins },
+                      { id: "all", label: "Tous", count: totalAdmins },
+                      { id: "paye", label: "Payés", count: paidAdmins },
+                      { id: "impaye", label: "Non payés", count: unpaidAdmins },
                     ]}
                   />
-                  <span className="text-xs font-semibold text-stone-500">
-                    {filteredAdmins.length} {tText("administrateurs")}
-                  </span>
                 </div>
               }
               empty={tText("Aucun administrateur ne correspond aux critères sélectionnés.")}
@@ -538,14 +521,11 @@ export default function AbonnementsPage() {
                     value={sousAdminFilter}
                     onChange={setSousAdminFilter}
                     options={[
-                      { id: "all", label: "Tous les sous-admins", count: totalSousAdmins },
-                      { id: "paye", label: "Accès Actif (Payé)", count: paidSousAdmins },
-                      { id: "impaye", label: "Accès Bloqué (Impayé)", count: unpaidSousAdmins },
+                      { id: "all", label: "Tous", count: totalSousAdmins },
+                      { id: "paye", label: "Payés", count: paidSousAdmins },
+                      { id: "impaye", label: "Non payés", count: unpaidSousAdmins },
                     ]}
                   />
-                  <span className="text-xs font-semibold text-stone-500">
-                    {filteredSousAdmins.length} {tText("sous-administrateurs")}
-                  </span>
                 </div>
               }
               empty={tText("Aucun sous-administrateur ne correspond aux critères sélectionnés.")}
@@ -585,6 +565,7 @@ export default function AbonnementsPage() {
           target={modal.target}
           formules={formules.filter((f) => (f.cible ?? "admin") === modal.target.role)}
           onClose={closeModal}
+          debutPropose={prochainDebut([...(admins ?? []), ...(sousAdmins ?? [])].find((a) => a.id === modal.target.id)?.souscriptions ?? [])}
           onCreateFormule={() => setModal({ kind: "formule" })}
           onCreated={() => onCreated("Abonnement attribué.")}
         />
@@ -660,21 +641,6 @@ export default function AbonnementsPage() {
   );
 }
 
-function DeleteAccountButton({ onClick }: { onClick: () => void }) {
-  const { tText } = useI18n();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={tText("Supprimer le compte")}
-      aria-label={tText("Supprimer le compte")}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50/70 text-red-600 transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-    >
-      <Trash2 className="h-3.5 w-3.5" aria-hidden />
-    </button>
-  );
-}
-
 // Puts an admin whose residence was deleted in charge of one that has no admin.
 function ResidenceModal({ target, onClose, onDone }: { target: { id: string; nom: string }; onClose: () => void; onDone: (nom: string) => void }) {
   const { tText } = useI18n();
@@ -739,11 +705,11 @@ function PaiementToggle({ s, busy, onToggle }: { s: Souscription; busy: boolean;
       type="button"
       disabled={busy}
       onClick={() => onToggle(s)}
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-        paye ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "bg-amber-50 text-amber-700 hover:bg-amber-100"
+      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition sm:min-h-7 ${
+        paye ? "text-ink hover:bg-stone-100" : "bg-amber-50 text-amber-800 hover:bg-amber-100"
       }`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${paye ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden />
+      <span className={`h-1.5 w-1.5 rounded-full ${paye ? "bg-emerald-600" : "bg-brand"}`} aria-hidden />
       {tText(busy ? "Mise à jour..." : paye ? "Payé" : "En attente")}
     </button>
   );
@@ -791,12 +757,14 @@ function FormuleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
 function AttribuerModal({
   target,
   formules,
+  debutPropose,
   onClose,
   onCreateFormule,
   onCreated,
 }: {
   target: { id: string; nom: string; detail?: string; role: "admin" | "sub_admin" };
   formules: Formule[];
+  debutPropose: string;
   onClose: () => void;
   onCreateFormule: () => void;
   onCreated: () => void;
@@ -804,7 +772,7 @@ function AttribuerModal({
   const { tText } = useI18n();
   const { submitting, error, run } = useSubmit();
   const [formuleId, setFormuleId] = useState(formules[0]?.id ?? "");
-  const [debut, setDebut] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const [debut, setDebut] = useState(debutPropose);
   const [paye, setPaye] = useState(true);
   const [modePaiement, setModePaiement] = useState("Virement bancaire");
   const [montantPaye, setMontantPaye] = useState<string>(() => String(formules[0]?.prix ?? 0));
@@ -889,7 +857,7 @@ function AttribuerModal({
           />
 
           <label className="flex items-center gap-3 rounded-xl border border-stone-200 px-4 py-3 text-sm font-medium text-ink cursor-pointer">
-            <input type="checkbox" checked={paye} onChange={(e) => setPaye(e.target.checked)} className="h-4 w-4 accent-brand" />
+            <input type="checkbox" checked={paye} onChange={(e) => setPaye(e.target.checked)} className="h-4 w-4 accent-accent" />
             <div>
               <span className="block font-semibold">{tText("Paiement validé (Accès immédiat au dashboard)")}</span>
               <span className="block text-xs text-stone-500">{tText("Si décoché, le compte reste bloqué jusqu'à confirmation du règlement.")}</span>
@@ -935,15 +903,7 @@ function HistoriqueModal({
               </p>
               <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
                 <PaiementToggle s={s} busy={busyId === s.id} onToggle={onToggle} />
-                <button
-                  type="button"
-                  onClick={() => onDeleteSouscription(s)}
-                  title={tText("Supprimer cette souscription")}
-                  aria-label={tText("Supprimer cette souscription")}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50/70 text-red-600 shadow-xs transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                </button>
+                <DeleteButton onClick={() => onDeleteSouscription(s)} />
               </div>
             </li>
           ))}

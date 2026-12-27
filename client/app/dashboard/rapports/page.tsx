@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChartColumn, FileSpreadsheet, Printer, Receipt, ScrollText, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, Printer, ScrollText } from "lucide-react";
 import { useState } from "react";
 import { apiRequest, downloadFromApi } from "@/lib/api";
 import { primaryRole } from "@/lib/roles";
@@ -15,7 +15,6 @@ type Rapport = {
   type: RapportType;
   titre: string;
   description: string;
-  icon: LucideIcon;
   // Whether the from/to dates filter this report.
   periode: boolean;
   // Residence-level reports a sub-admin can't see in full.
@@ -23,12 +22,12 @@ type Rapport = {
 };
 
 const RAPPORTS: Rapport[] = [
-  { type: "synthese", titre: "Synthèse financière", description: "Encaissé, impayé, taux de recouvrement, dépenses et solde de trésorerie.", icon: ChartColumn, periode: false },
-  { type: "paiements", titre: "Journal des encaissements", description: "Tous les paiements reçus : date, logement, montant, mode, référence et qui l'a encaissé.", icon: Wallet, periode: true },
-  { type: "impayes", titre: "État des impayés", description: "Charges non réglées par logement, avec le détail des postes et la date d'émission.", icon: AlertTriangle, periode: false },
-  { type: "depenses", titre: "Dépenses & factures", description: "Toutes les dépenses et factures fournisseurs avec leur statut de paiement.", icon: Receipt, periode: true, residenceOnly: true },
-  { type: "residents", titre: "Registre des résidents", description: "Propriétaires, coordonnées, bâtiment, étage et appartement.", icon: Users, periode: false },
-  { type: "incidents", titre: "Incidents & interventions", description: "Signalements, priorités, prestataires, statuts et coûts d'intervention.", icon: Wrench, periode: true },
+  { type: "synthese", titre: "Synthèse financière", description: "Encaissé, impayé, taux de recouvrement, dépenses et solde de trésorerie.", periode: false },
+  { type: "paiements", titre: "Journal des encaissements", description: "Tous les paiements reçus : date, logement, montant, mode, référence et qui l'a encaissé.", periode: true },
+  { type: "impayes", titre: "État des impayés", description: "Charges non réglées par logement, avec le détail des postes et la date d'émission.", periode: false },
+  { type: "depenses", titre: "Dépenses & factures", description: "Toutes les dépenses et factures fournisseurs avec leur statut de paiement.", periode: true, residenceOnly: true },
+  { type: "residents", titre: "Registre des résidents", description: "Propriétaires, coordonnées, bâtiment, étage et appartement.", periode: false },
+  { type: "incidents", titre: "Incidents & interventions", description: "Signalements, priorités, prestataires, statuts et coûts d'intervention.", periode: true },
 ];
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -95,9 +94,7 @@ export default function RapportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ScrollText}
-        title={tText("Rapports & Exports")}
-        subtitle={tText("Exports générés à partir des données réelles de la résidence.")}
+        title="Rapports"
         actions={<ResidencePicker scope={scope} />}
       />
 
@@ -110,29 +107,28 @@ export default function RapportsPage() {
           {tText("Au")}
           <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className={`${inputClass} mt-1`} />
         </label>
-        <p className="text-xs text-stone-500">{tText("La période s'applique aux encaissements, dépenses et incidents.")}</p>
+        <p className="pb-2.5 text-sm text-stone-600">{tText("La période s'applique aux encaissements, dépenses et incidents.")}</p>
         {isSubAdmin && <Pill>{tText("Limité à votre bâtiment")}</Pill>}
       </section>
 
       {scope.empty ? (
         <EmptyState icon={ScrollText} title={tText("Aucune résidence")} description={tText("Créez une résidence pour générer des rapports.")} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className={`${card} divide-y divide-stone-100`}>
           {rapports.map((r) => (
-            <article key={r.type} className={`${card} flex flex-col p-5`}>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-brand">
-                <r.icon className="h-5 w-5" aria-hidden />
-              </span>
-              <h2 className="mt-3 text-base font-bold text-ink">{tText(r.titre)}</h2>
-              <p className="mt-1 flex-1 text-sm text-stone-500">{tText(r.description)}</p>
-              <div className="mt-4 flex flex-wrap gap-2">
+            <article key={r.type} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-ink">{tText(r.titre)}</h2>
+                <p className="mt-0.5 text-sm text-stone-600">{tText(r.description)}</p>
+              </div>
+              <div className="flex shrink-0 gap-2">
                 <button type="button" disabled={!scope.ready || !!busy} onClick={() => void run(r, "csv")} className={button("secondary", "sm")}>
-                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />
-                  {busy === `${r.type}:csv` ? tText("Export...") : "Excel (CSV)"}
+                  <FileSpreadsheet className="h-4 w-4" aria-hidden />
+                  {tText(busy === `${r.type}:csv` ? "Export..." : "Exporter")}
                 </button>
                 <button type="button" disabled={!scope.ready || !!busy} onClick={() => void run(r, "print")} className={button("secondary", "sm")}>
-                  <Printer className="h-3.5 w-3.5" aria-hidden />
-                  {busy === `${r.type}:print` ? tText("Préparation...") : tText("Imprimer / PDF")}
+                  <Printer className="h-4 w-4" aria-hidden />
+                  {tText(busy === `${r.type}:print` ? "Préparation..." : "Imprimer")}
                 </button>
               </div>
             </article>

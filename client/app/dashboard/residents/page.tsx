@@ -1,8 +1,8 @@
 "use client";
 
-import { Building2, Check, CheckCircle2, Copy, CreditCard, FileSpreadsheet, KeyRound, Mail, Phone, Search, UserPlus, Users } from "lucide-react";
+import { Building2, Check, Copy, FileSpreadsheet, KeyRound, Mail, Phone, UserPlus } from "lucide-react";
 import { encaisserCharge, getFinances, type Impaye } from "@/lib/finances-api";
-import { formatDZD } from "@/lib/format";
+import { formatDZD, nomBatiment } from "@/lib/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   createResident,
@@ -12,7 +12,6 @@ import {
   getMonEspace,
   getResidence,
   listResidences,
-  type ResidenceDetails,
   type ResidenceSummary,
   listResidents,
   updateResident,
@@ -25,11 +24,11 @@ import { useSession } from "../session";
 import { useI18n } from "@/lib/i18n";
 import {
   ActionGroup,
-  Avatar,
-  Breadcrumbs,
   ConfirmModal,
   DataTable,
   ExportPeriodToolbar,
+  SearchInput,
+  iconButton,
   FacetFilter,
   Field,
   FormError,
@@ -65,7 +64,7 @@ function dettesParResident(impayes: Impaye[]): Map<string, Dette> {
 }
 
 export default function ResidentsPage() {
-  const { t, tText, locale, isRTL, formatCurrency } = useI18n();
+  const { tText, locale, formatCurrency } = useI18n();
   const notify = useToast();
   const { account } = useSession();
   const isSuperAdmin = account.type === "SuperAdmin";
@@ -167,7 +166,6 @@ export default function ResidentsPage() {
       header: "Résident",
       cell: (r) => (
         <span className="flex items-center gap-3">
-          <Avatar name={fullName(r)} />
           <span>
             <span className="block font-semibold text-ink">{fullName(r)}</span>
             <span className="block text-xs text-stone-500">{r.email}</span>
@@ -175,42 +173,43 @@ export default function ResidentsPage() {
         </span>
       ),
     },
-    { header: "NIN", cell: (r) => r.nin ? <Mono>{r.nin}</Mono> : <span className="text-stone-400">—</span> },
     { header: "Téléphone", cell: (r) => <Mono>{r.telephone}</Mono> },
-    { header: "Bâtiment", cell: (r) => (r.batiment ? <span className="font-semibold text-ink">{r.batiment.nom}</span> : "—") },
     {
       header: "Appartement",
       cell: (r) =>
         r.appartement ? (
           <span>
             <span className="block font-semibold text-ink">{r.appartement.nom}</span>
-            <span className="block text-xs text-stone-500">{tText(etageLabel(r.appartement.etage))}</span>
+            <span className="block text-xs text-stone-600">
+              {r.batiment && `${nomBatiment(r.batiment.nom, tText)}, `}
+              {tText(etageLabel(r.appartement.etage))}
+            </span>
           </span>
         ) : (
           "—"
         ),
     },
+    { header: "NIN", cell: (r) => (r.nin ? <Mono>{r.nin}</Mono> : <span className="text-stone-500">—</span>) },
     {
-      header: "Cotisations & Charges",
+      header: "Charges",
       cell: (r) => {
-        if (!dettes) return <span className="text-stone-400" title={tText("Choisissez une résidence pour voir les cotisations.")}>—</span>;
+        if (!dettes) return <span className="text-stone-500" title={tText("Choisissez une résidence pour voir les cotisations.")}>—</span>;
         const impaye = dettes.get(r.id);
         const isBusy = busyId === r.id;
         if (!impaye) {
-          return <Pill tone="success">{tText("À jour (Payé)")}</Pill>;
+          return <Pill tone="success">{tText("À jour")}</Pill>;
         }
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            <Pill tone="danger">{tText("Impayé")} ({formatCurrency(impaye.totalDu)})</Pill>
+            <Pill tone="warning">{tText(`${formatCurrency(impaye.totalDu)} à payer`)}</Pill>
             <button
               type="button"
               disabled={isBusy}
               onClick={() => handleValiderPaiement(r, impaye)}
-              className={button("primary", "sm")}
+              className={button("secondary", "sm")}
               title={tText("Valider la réception de la cotisation et débloquer l'accès")}
             >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-              {isBusy ? "..." : tText("Valider")}
+              {isBusy ? "..." : tText("Encaisser")}
             </button>
           </div>
         );
@@ -221,21 +220,21 @@ export default function ResidentsPage() {
       header: "Actions",
       align: "right",
       cell: (r) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <a href={`tel:${r.telephone}`} title={`${tText("Appeler")} ${fullName(r)}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={button("secondary", "sm")}>
-            <Phone className="h-3.5 w-3.5" aria-hidden />
+        <div className="flex items-center justify-end gap-0.5">
+          <a href={`tel:${r.telephone}`} title={`${tText("Appeler")} ${fullName(r)}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={iconButton}>
+            <Phone className="h-4 w-4" aria-hidden />
           </a>
-          <a href={`mailto:${r.email}`} title={`${tText("Email")} ${fullName(r)}`} aria-label={`${tText("Email")} ${fullName(r)}`} className={button("secondary", "sm")}>
-            <Mail className="h-3.5 w-3.5" aria-hidden />
+          <a href={`mailto:${r.email}`} title={`${tText("Email")} ${fullName(r)}`} aria-label={`${tText("Email")} ${fullName(r)}`} className={iconButton}>
+            <Mail className="h-4 w-4" aria-hidden />
           </a>
           <button
             type="button"
             title={tText("Réinitialiser le mot de passe")}
             aria-label={`${tText("Réinitialiser le mot de passe")} ${fullName(r)}`}
             onClick={() => setResettingResident(r)}
-            className={button("secondary", "sm")}
+            className={iconButton}
           >
-            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            <KeyRound className="h-4 w-4" aria-hidden />
           </button>
           <ActionGroup
             editLabel="Modifier résident"
@@ -265,24 +264,32 @@ export default function ResidentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Users}
-        title={t.residents.title}
-        subtitle={
-          isSuperAdmin
-            ? tText("Gestion globale des résidents et propriétaires de toutes les résidences.")
-            : espace?.residence
-            ? `${isSubAdmin ? `${tText("Bâtiment")} ${espace.batiments[0]?.nom ?? ""} · ` : ""}${espace.residence.nom} — ${tText("gestion des propriétaires et logements.")}`
-            : tText("Gestion des propriétaires et de leurs appartements.")
-        }
+        title="Résidents"
+        subtitle={isSubAdmin && espace?.batiments[0] ? nomBatiment(espace.batiments[0].nom, tText) : undefined}
         actions={
           <>
+            {isSuperAdmin && (
+              <select
+                aria-label={tText("Résidence")}
+                value={selectedResidenceId}
+                onChange={(e) => setSelectedResidenceId(e.target.value)}
+                className="min-h-10 max-w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-ink sm:min-h-9"
+              >
+                <option value="all">{tText("Toutes les résidences")}</option>
+                {residencesList.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.nom} ({r.localisation})
+                  </option>
+                ))}
+              </select>
+            )}
             <button type="button" disabled={!canAdd} onClick={() => setImporting(true)} className={button("secondary")}>
               <FileSpreadsheet className="h-4 w-4" aria-hidden />
               {tText("Importer depuis Excel")}
             </button>
             <button type="button" disabled={!canAdd} onClick={() => setAdding(true)} className={button("primary")}>
               <UserPlus className="h-4 w-4" aria-hidden />
-              {t.residents.ajouterResident}
+              {tText("Ajouter un résident")}
             </button>
           </>
         }
@@ -292,11 +299,11 @@ export default function ResidentsPage() {
 
       {residents === null && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : espace && !canAdd ? (
         <section className={`${card} flex flex-col items-center p-12 text-center`}>
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-brand">
+          <span className="text-stone-500">
             <Building2 className="h-6 w-6" aria-hidden />
           </span>
           <p className="mt-4 max-w-sm text-sm text-stone-500">
@@ -307,39 +314,6 @@ export default function ResidentsPage() {
         </section>
       ) : residents ? (
         <>
-          {isSuperAdmin && (
-            <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{tText("Filtrer par résidence :")}</span>
-                <select
-                  value={selectedResidenceId}
-                  onChange={(e) => setSelectedResidenceId(e.target.value)}
-                  className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-sm font-semibold text-ink shadow-xs"
-                >
-                  <option value="all">{tText("Toutes les résidences")} ({residents.length})</option>
-                  {residencesList.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.nom} ({r.localisation})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <span className="text-xs text-stone-500">
-                {rows.length} {locale === "ar" ? "ساكن معروض" : locale === "en" ? "resident(s) displayed" : `résident${rows.length > 1 ? "s" : ""} affiché${rows.length > 1 ? "s" : ""}`}
-              </span>
-            </div>
-          )}
-          <label className={`${card} flex items-center gap-3 px-4 py-3`}>
-            <Search className="h-4 w-4 text-stone-400" aria-hidden />
-            <span className="sr-only">{tText("Rechercher")}</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={tText("Rechercher...")}
-              className="w-full bg-transparent text-sm text-ink placeholder:text-stone-400 focus:outline-none"
-            />
-          </label>
-
           <ExportPeriodToolbar
             onExportCsv={() => {
               const dataToExport = rows.map((r) => {
@@ -358,27 +332,26 @@ export default function ResidentsPage() {
               notify(downloadCsv(dataToExport, `registre-residents-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Registre des résidents exporté en CSV." : NOTHING_TO_EXPORT);
             }}
             onPrint={() => window.print()}
-            title="Exporter le registre"
           />
 
           <DataTable
-            columns={columns}
+            columns={dettes ? columns : columns.filter((c) => c.header !== "Charges")}
             rows={rows}
             rowKey={(r) => r.id}
             toolbar={
               <div className="flex flex-wrap items-center justify-between gap-3">
+                {dettes && (
                 <FacetFilter
                   value={statutFilter}
                   onChange={setStatutFilter}
                   options={[
-                    { id: "all", label: "Tous les résidents", count: totalCount },
-                    { id: "paye", label: "À jour (Cotisations payées)", count: payesCount },
-                    { id: "impaye", label: "Cotisations impayées", count: impayesCount },
+                    { id: "all", label: "Tous", count: totalCount },
+                    { id: "paye", label: "À jour", count: payesCount },
+                    { id: "impaye", label: "Impayés", count: impayesCount },
                   ]}
                 />
-                <span className="text-xs font-semibold text-stone-500">
-                  {rows.length} {locale === "ar" ? "ساكن معروض" : locale === "en" ? "resident(s) displayed" : `résident${rows.length > 1 ? "s" : ""} affiché${rows.length > 1 ? "s" : ""}`}
-                </span>
+                )}
+                <SearchInput value={query} onChange={setQuery} placeholder="Nom, téléphone, appartement..." />
               </div>
             }
             empty={
@@ -503,25 +476,25 @@ function ResidentCredentialsModal({
       <div className="space-y-4">
         <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wide">{tText("Email de connexion")}</span>
+            <span className="text-xs font-semibold text-stone-500">{tText("Email de connexion")}</span>
             <Mono className="font-bold text-ink">{resident.email}</Mono>
           </div>
           <div className="flex items-center justify-between border-t border-stone-200/70 pt-2.5">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wide">{tText("Mot de passe initial")}</span>
+            <span className="text-xs font-semibold text-stone-500">{tText("Mot de passe initial")}</span>
             <div className="flex items-center gap-2">
-              <KeyRound className="h-3.5 w-3.5 text-brand" />
-              <Mono className="font-bold text-brand">{password}</Mono>
+              <KeyRound className="h-3.5 w-3.5 text-accent" />
+              <Mono className="font-bold text-accent">{password}</Mono>
             </div>
           </div>
           <div className="flex items-center justify-between border-t border-stone-200/70 pt-2.5">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wide">{tText("Logement")}</span>
+            <span className="text-xs font-semibold text-stone-500">{tText("Logement")}</span>
             <span className="text-sm font-semibold text-ink">
               {resident.batiment?.nom ?? tText("Bâtiment")} · {tText("Appt")} {resident.appartement?.nom ?? "—"}
             </span>
           </div>
         </div>
 
-        <div className="rounded-xl bg-orange-50/70 border border-orange-200/60 p-3.5 text-xs text-stone-600 leading-relaxed">
+        <div className="rounded-xl bg-stone-50 border border-stone-200 p-3.5 text-xs text-stone-600 leading-relaxed">
           {tText("Le résident peut maintenant ouvrir l'application mobile City sur Android / iOS, saisir cet email et ce mot de passe, et accéder à son espace.")}
         </div>
 
@@ -531,7 +504,7 @@ function ResidentCredentialsModal({
             onClick={handleCopy}
             className="inline-flex items-center gap-2 rounded-xl bg-stone-100 px-4 py-2.5 text-xs font-bold text-ink hover:bg-stone-200 transition"
           >
-            {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4 text-stone-500" />}
+            {copied ? <Check className="h-4 w-4 text-ink" /> : <Copy className="h-4 w-4 text-stone-500" />}
             {copied ? tText("Copié !") : tText("Copier les identifiants (WhatsApp / SMS)")}
           </button>
           <button
@@ -593,7 +566,7 @@ function ResidentModal({
     <Modal title="Ajouter un résident" description="Le résident est enregistré comme propriétaire et reçoit un accès à l'application mobile." onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-5">
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Logement")}</legend>
+          <legend className="mb-3 text-xs font-bold text-stone-500">{tText("Logement")}</legend>
           <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-2.5 text-sm">
             <span className="text-stone-500">{tText("Résidence")}</span>
             <span className="font-semibold text-ink">{residenceNom}</span>
@@ -647,7 +620,7 @@ function ResidentModal({
         </fieldset>
 
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Informations du résident")}</legend>
+          <legend className="mb-3 text-xs font-bold text-stone-500">{tText("Informations du résident")}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Prénom" name="prenom" required maxLength={60} autoComplete="off" autoFocus />
             <Field label="Nom" name="nom" required maxLength={60} autoComplete="off" />
@@ -660,7 +633,7 @@ function ResidentModal({
         </fieldset>
 
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Accès à l'application mobile")}</legend>
+          <legend className="mb-3 text-xs font-bold text-stone-500">{tText("Accès à l'application mobile")}</legend>
           <PasswordGeneratorInput
             label="Mot de passe initial (optionnel)"
             value={password}
@@ -722,7 +695,7 @@ function EditResidentModal({
     <Modal title="Modifier le résident" description="Modifiez les informations personnelles ou le logement du propriétaire." onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-5">
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Identité du propriétaire")}</legend>
+          <legend className="mb-3 text-xs font-bold text-stone-500">{tText("Identité du propriétaire")}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} required maxLength={60} autoFocus />
             <Field label="Nom" value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} />
@@ -736,12 +709,12 @@ function EditResidentModal({
             value={nin ?? ""}
             onChange={(e) => setNin(e.target.value)}
             placeholder="Optionnel"
-            className="font-mono"
+            className="tabular-nums"
           />
         </fieldset>
 
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText("Logement")}</legend>
+          <legend className="mb-3 text-xs font-bold text-stone-500">{tText("Logement")}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
               label="Bâtiment"

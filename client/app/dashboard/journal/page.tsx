@@ -1,31 +1,31 @@
 "use client";
 
-import { History, Search } from "lucide-react";
+import { History } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getAudit, type AuditEntry } from "@/lib/audit-api";
 import { useI18n } from "@/lib/i18n";
 import { ResidencePicker, useResidenceScope } from "../residence-picker";
-import { DataTable, EmptyState, PageHeader, Pill, button, card, describeError, inputClass, type Column, type Tone } from "../ui";
+import { DataTable, EmptyState, PageHeader, SearchInput, button, describeError, type Column } from "../ui";
 
 const PAGE = 100;
 
 // Readable family of an action ("charge.encaisser" -> Finances).
-const FAMILY: Record<string, { label: string; tone: Tone }> = {
-  charge: { label: "Finances", tone: "success" },
-  charges: { label: "Finances", tone: "success" },
-  paiement: { label: "Finances", tone: "success" },
-  depense: { label: "Dépenses", tone: "warning" },
-  facture: { label: "Dépenses", tone: "warning" },
-  souscription: { label: "Abonnements", tone: "brand" },
-  plan: { label: "Abonnements", tone: "brand" },
-  admin: { label: "Comptes", tone: "dark" },
-  resident: { label: "Résidents", tone: "neutral" },
-  residence: { label: "Résidences", tone: "danger" },
-  batiment: { label: "Bâtiments", tone: "danger" },
-  post: { label: "Publications", tone: "warning" },
-  comment: { label: "Publications", tone: "warning" },
-  document: { label: "Documents", tone: "neutral" },
-  config: { label: "Configuration", tone: "neutral" },
+const FAMILY: Record<string, string> = {
+  charge: "Finances",
+  charges: "Finances",
+  paiement: "Finances",
+  depense: "Dépenses",
+  facture: "Dépenses",
+  souscription: "Abonnements",
+  plan: "Abonnements",
+  admin: "Comptes",
+  resident: "Résidents",
+  residence: "Résidences",
+  batiment: "Bâtiments",
+  post: "Publications",
+  comment: "Publications",
+  document: "Documents",
+  config: "Configuration",
 };
 
 const ROLE: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", sub_admin: "Sous-Admin", system: "Réglage automatique" };
@@ -91,8 +91,8 @@ export default function JournalPage() {
     {
       header: "Domaine",
       cell: (e) => {
-        const f = FAMILY[e.action.split(".")[0] ?? ""] ?? { label: e.targetType, tone: "neutral" as Tone };
-        return <Pill tone={f.tone}>{tText(f.label)}</Pill>;
+        const f = FAMILY[e.action.split(".")[0] ?? ""] ?? e.targetType;
+        return <span className="text-stone-600">{tText(f)}</span>;
       },
     },
     { header: "Action", cell: (e) => <span className="text-ink">{e.summary}</span> },
@@ -110,9 +110,8 @@ export default function JournalPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={History}
         title={tText("Journal d'activité")}
-        subtitle={tText("Qui a fait quoi : encaissements, abonnements, comptes, suppressions. Conservé deux ans.")}
+        subtitle="Qui a fait quoi. Conservé deux ans."
         actions={
           scope.isSuperAdmin ? (
             <>
@@ -126,12 +125,7 @@ export default function JournalPage() {
         }
       />
 
-      <div className={`${card} p-4`}>
-        <label className="relative block">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tText("Rechercher (action, personne, montant…)")} className={`${inputClass} ps-9`} />
-        </label>
-      </div>
+      <SearchInput value={query} onChange={setQuery} placeholder="Action, personne, montant..." />
 
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 

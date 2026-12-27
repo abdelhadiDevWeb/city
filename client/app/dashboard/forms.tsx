@@ -86,7 +86,7 @@ export function PasswordField({
           {tText("Générer")}
         </button>
       </div>
-      {hint && <p className="text-[11px] text-stone-500">{tText(hint)}</p>}
+      {hint && <p className="text-xs text-stone-500">{tText(hint)}</p>}
     </div>
   );
 }

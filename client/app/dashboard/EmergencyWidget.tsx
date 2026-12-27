@@ -2,30 +2,23 @@
 
 import { useI18n } from "@/lib/i18n";
 import {
-  AlertTriangle,
   Check,
   Copy,
   Flame,
   LifeBuoy,
-  MessageCircle,
   Phone,
-  PhoneCall,
   Shield,
-  ShieldAlert,
   Siren,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useToast } from "./ui";
 
 type EmergencyContact = {
   nom: string;
   service: string;
   numero: string;
-  disponible: string;
   icon: typeof Siren;
-  color: string;
-  isNational?: boolean;
 };
 
 const EMERGENCY_CONTACTS: EmergencyContact[] = [
@@ -33,37 +26,25 @@ const EMERGENCY_CONTACTS: EmergencyContact[] = [
     nom: "Protection Civile",
     service: "Pompiers, Secours & Incendie",
     numero: "14",
-    disponible: "24h/24 · Gratuit",
     icon: Flame,
-    color: "bg-red-50 text-red-600 border-red-200",
-    isNational: true,
   },
   {
     nom: "Sonelgaz Urgence",
     service: "Fuite de Gaz & Panne Électricité",
     numero: "3303",
-    disponible: "24h/24 · National",
     icon: Siren,
-    color: "bg-amber-50 text-amber-600 border-amber-200",
-    isNational: true,
   },
   {
     nom: "SAMU Médical",
     service: "Urgences Médicales & Ambulances",
     numero: "115",
-    disponible: "24h/24 · National",
     icon: LifeBuoy,
-    color: "bg-blue-50 text-blue-600 border-blue-200",
-    isNational: true,
   },
   {
     nom: "Police / Sûreté",
     service: "Intervention & Sécurité Publique",
     numero: "17",
-    disponible: "24h/24 · Gratuit",
     icon: Shield,
-    color: "bg-indigo-50 text-indigo-600 border-indigo-200",
-    isNational: true,
   },
 ];
 
@@ -78,6 +59,13 @@ export function EmergencyWidget({
   const notify = useToast();
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && onOpenChange(false);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onOpenChange]);
+
   function copyToClipboard(numero: string, nom: string) {
     void navigator.clipboard.writeText(numero);
     setCopiedNumber(numero);
@@ -86,47 +74,26 @@ export function EmergencyWidget({
   }
 
   return (
-    <aside aria-label={tText("Numéros d'urgence 24h/24")} className="print:hidden fixed bottom-5 end-5 z-40 max-w-[calc(100vw-2rem)]">
-      {/* Floating Action Button */}
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={() => onOpenChange(true)}
-          className="group flex items-center gap-2 rounded-full border border-red-300 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl shadow-red-600/30 transition hover:bg-red-700 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-          title={tText("Numéros d'urgence 24h/24")}
-        >
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
-          </span>
-          <Siren className="h-4 w-4" aria-hidden />
-          <span className="tracking-wide">{tText("Urgences 24/7")}</span>
-        </button>
-      )}
-
-      {/* Floating Emergency Popover Card */}
+    <aside aria-label={tText("Numéros d'urgence 24h/24")} className="print:hidden fixed end-3 top-[4.5rem] z-40 max-w-[calc(100vw-1.5rem)] sm:end-6">
       {isOpen && (
         <div
           role="dialog"
-          aria-modal="true"
           aria-label={tText("Numéros d'urgence 24h/24")}
-          className="w-[320px] sm:w-[380px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-2xl animate-in zoom-in-95 duration-150"
+          className="w-[320px] sm:w-[380px] max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-stone-200 bg-red-600 px-4 py-3 text-white">
+          <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/20">
-                <Siren className="h-4 w-4 text-white" />
-              </span>
               <div>
-                <h2 className="text-xs font-black uppercase tracking-wide">{tText("Urgences 24/7")}</h2>
-                <p className="text-[10px] text-white/80">{locale === "ar" ? "أرقام النجدة الوطنية" : locale === "en" ? "National emergency numbers" : "Numéros de secours nationaux"}</p>
+                <h2 className="text-sm font-bold text-ink">{tText("Urgences 24/7")}</h2>
+                <p className="text-xs text-stone-500">{locale === "ar" ? "أرقام النجدة الوطنية" : locale === "en" ? "National emergency numbers" : "Numéros de secours nationaux"}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="rounded-lg p-1 text-white/80 hover:bg-white/20 hover:text-white"
+              aria-label={tText("Fermer")}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-ink"
             >
               <X className="h-4 w-4" />
             </button>
@@ -140,20 +107,12 @@ export function EmergencyWidget({
               return (
                 <div key={item.numero + item.nom} className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-stone-50 transition">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-xs font-bold ${item.color}`}>
-                      <Icon className="h-4 w-4" />
-                    </span>
+                    <Icon className="h-4 w-4 shrink-0 text-stone-500" aria-hidden />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-ink text-xs truncate">{tText(item.nom)}</span>
-                        {item.isNational && (
-                          <span className="rounded bg-red-100 px-1 py-0.2 text-[9px] font-bold text-red-700">
-                            {locale === "ar" ? "وطني" : locale === "en" ? "National" : "National"}
-                          </span>
-                        )}
+                        <span className="truncate text-sm font-semibold text-ink">{tText(item.nom)}</span>
                       </div>
-                      <p className="text-[10px] text-stone-400 truncate">{tText(item.service)}</p>
-                      <p className="text-[10px] font-semibold text-emerald-700">{tText(item.disponible)}</p>
+                      <p className="text-xs text-stone-500 truncate">{tText(item.service)}</p>
                     </div>
                   </div>
 
@@ -168,7 +127,7 @@ export function EmergencyWidget({
                     </button>
                     <a
                       href={`tel:${item.numero}`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition"
+                      className="inline-flex items-center gap-1 rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
                       title={`${tText("Appeler")} ${item.nom}`}
                     >
                       <Phone className="h-3 w-3" />
@@ -181,13 +140,13 @@ export function EmergencyWidget({
           </div>
 
           {/* Footer banner */}
-          <div className="border-t border-stone-200 bg-stone-50 p-3 text-center text-[10px] text-stone-500">
+          <div className="border-t border-stone-200 px-4 py-3 text-xs text-stone-500">
             {locale === "ar" ? (
-              <>في حالات الخطر المباشر، اتصل فوراً بـ <strong className="text-red-700">14 (الحماية المدنية)</strong> أو <strong className="text-amber-700">3303 (الغاز والكهرباء)</strong>.</>
+              <>في حالات الخطر المباشر، اتصل فوراً بـ <strong className="font-semibold text-ink">14 (الحماية المدنية)</strong> أو <strong className="font-semibold text-ink">3303 (الغاز والكهرباء)</strong>.</>
             ) : locale === "en" ? (
-              <>In case of immediate danger, call <strong className="text-red-700">14 (Civil Protection)</strong> or <strong className="text-amber-700">3303 (Gas & Electricity)</strong> first.</>
+              <>In case of immediate danger, call <strong className="font-semibold text-ink">14 (Civil Protection)</strong> or <strong className="font-semibold text-ink">3303 (Gas & Electricity)</strong> first.</>
             ) : (
-              <>En cas de danger immédiat, composez en priorité le <strong className="text-red-700">14 (Protection Civile)</strong> ou le <strong className="text-amber-700">3303 (Gaz)</strong>.</>
+              <>En cas de danger immédiat, composez en priorité le <strong className="font-semibold text-ink">14 (Protection Civile)</strong> ou le <strong className="font-semibold text-ink">3303 (Gaz)</strong>.</>
             )}
           </div>
         </div>

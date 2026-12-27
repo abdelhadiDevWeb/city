@@ -84,7 +84,7 @@ export default function LoginPage() {
   }
 
   const inputClass =
-    "block w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-ink placeholder:text-stone-400 shadow-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15";
+    "block w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-ink placeholder:text-stone-400 shadow-sm outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15";
 
   return (
     <main className="grid min-h-screen flex-1 lg:grid-cols-2">
@@ -158,7 +158,7 @@ export default function LoginPage() {
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? tText("Fermer") : tText("Détails")}
                     aria-pressed={showPassword}
-                    className={`absolute inset-y-0 ${isRTL ? "left-0" : "right-0"} flex items-center px-4 text-stone-400 transition hover:text-brand focus-visible:text-brand focus-visible:outline-none`}
+                    className={`absolute inset-y-0 ${isRTL ? "left-0" : "right-0"} flex items-center px-4 text-stone-400 transition hover:text-accent focus-visible:text-accent focus-visible:outline-none`}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden>
                       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
@@ -181,7 +181,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-60"
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? (
                   <>

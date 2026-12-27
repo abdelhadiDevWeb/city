@@ -66,7 +66,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
             {tText("Le serveur ne répond pas. Nouvelle tentative automatique, vous restez connecté.")}
           </p>
         )}
-        <span aria-label="Checking your session" className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+        <span aria-label="Checking your session" className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
       </div>
     );
   }
@@ -94,7 +94,7 @@ export function useSession(): SessionValue {
 }
 
 const input =
-  "block w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-ink placeholder:text-stone-400 shadow-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15";
+  "block w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-ink placeholder:text-stone-400 shadow-sm outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15";
 
 function ForcedPasswordChange({ onDone, onLogout }: { onDone: (account: Account) => void; onLogout: () => Promise<void> }) {
   const { tText } = useI18n();
@@ -122,7 +122,7 @@ function ForcedPasswordChange({ onDone, onLogout }: { onDone: (account: Account)
   return (
     <main className="flex min-h-screen flex-1 items-center justify-center bg-background px-4 py-10">
       <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-brand">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-ink">
           <KeyRound className="h-6 w-6" aria-hidden />
         </span>
         <h1 className="mt-4 text-xl font-bold text-ink">{tText("Choisissez votre mot de passe")}</h1>

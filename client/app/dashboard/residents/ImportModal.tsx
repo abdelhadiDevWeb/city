@@ -63,8 +63,8 @@ export function ImportResidentsModal({ batiments, onClose, onImported }: { batim
                 {tText("Télécharger le modèle")}
               </button>
             </div>
-            <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 px-4 py-6 text-center text-sm text-stone-600 focus-within:border-brand hover:border-brand">
-              <FileSpreadsheet className="h-6 w-6 text-brand" aria-hidden />
+            <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 px-4 py-6 text-center text-sm text-stone-600 focus-within:border-accent hover:border-accent">
+              <FileSpreadsheet className="h-6 w-6 text-accent" aria-hidden />
               <span className="font-semibold text-ink">{tText("Choisir le fichier (.xlsx ou .csv)")}</span>
               <input type="file" accept=".xlsx,.csv" disabled={enCours} className="sr-only" onChange={(e) => void choisir(e.target.files?.[0])} />
             </label>

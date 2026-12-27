@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Droplets, Eye, History, Image, Plus, Siren, TriangleAlert, UserCheck, Wrench } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   createIncident,
@@ -51,7 +51,7 @@ type TabId = "incidents" | "pannes" | "historique";
 const PRIORITE_TONE: Record<Priorite, Tone> = { Haute: "danger", Moyenne: "warning", Basse: "neutral" };
 
 export default function MaintenancePage() {
-  const { t, tText, locale, isRTL, formatCurrency } = useI18n();
+  const { tText } = useI18n();
   const notify = useToast();
   const canEdit = useCanEditRecord();
   const canManage = useCanManageResidence();
@@ -100,9 +100,9 @@ export default function MaintenancePage() {
   const historiqueInterventions = data?.historiqueInterventions ?? [];
 
   const tabs: TabItem<TabId>[] = [
-    { id: "incidents", label: "Incidents actifs", icon: Droplets, count: incidents.length },
-    { id: "pannes", label: "Pannes d'équipement", icon: Siren, count: pannesEquipement.length },
-    { id: "historique", label: "Historique", icon: History, count: historiqueInterventions.length },
+    { id: "incidents", label: "Incidents", count: incidents.length },
+    { id: "pannes", label: "Pannes", count: pannesEquipement.length },
+    { id: "historique", label: "Historique", count: historiqueInterventions.length },
   ];
 
   async function handlePrendreEnCharge(i: Incident) {
@@ -150,14 +150,14 @@ export default function MaintenancePage() {
 
   const incidentColumns: Column<Incident>[] = [
     {
-      header: "Incident & Preuve Visuelle",
+      header: "Incident",
       cell: (i) => (
         <div className="flex items-center gap-3">
           {i.photoUrl ? (
             <button
               type="button"
               onClick={() => setPreviewPhoto({ url: i.photoUrl!, titre: i.titre })}
-              className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-stone-200 group focus:outline-none focus:ring-2 focus:ring-brand"
+              className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-stone-200 group focus:outline-none focus:ring-2 focus:ring-accent"
               title="Cliquer pour afficher la photo de preuve en grand"
             >
               <img src={i.photoUrl} alt={i.titre} className="h-full w-full object-cover group-hover:scale-105 transition" />
@@ -165,11 +165,7 @@ export default function MaintenancePage() {
                 <Eye className="h-4 w-4 text-white" />
               </span>
             </button>
-          ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-brand">
-              <Camera className="h-5 w-5 text-stone-400" />
-            </span>
-          )}
+          ) : null}
           <div>
             <span className="block font-semibold text-ink">{i.titre}</span>
             <span className="block text-xs text-stone-500">{tText("Signalé par")} {tText(i.signalePar)}</span>
@@ -181,21 +177,20 @@ export default function MaintenancePage() {
     { header: "Localisation", cell: (i) => i.lieu },
     { header: "Signalé le", cell: (i) => <span className="text-stone-500">{i.signaleLe}</span> },
     { header: "Priorité", cell: (i) => <Pill tone={PRIORITE_TONE[i.priorite]}>{tText(i.priorite)}</Pill> },
-    { header: "Prestataire / Assigné", cell: (i) => tText(i.prestataire) },
-    { header: "Statut", cell: (i) => <Pill tone={i.statut === "En cours" ? "warning" : "brand"}>{tText(i.statut)}</Pill> },
+    { header: "Assigné à", cell: (i) => tText(i.prestataire) },
+    { header: "Statut", cell: (i) => <Pill tone={i.statut === "En cours" ? "neutral" : "brand"}>{tText(i.statut)}</Pill> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (i) => !canEdit(i) ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (i) => !canEdit(i) ? <span className="text-stone-500">—</span> : (
         <span className="inline-flex items-center gap-2">
           {canManage && (<button
             type="button"
             onClick={() => setAssigningIncident(i)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-orange-100"
+            className={button("secondary", "sm")}
             title={tText("Créer une tâche d'intervention et l'assigner au personnel")}
           >
-            <Wrench className="h-3.5 w-3.5" aria-hidden />
-            {tText("Assigner Tâche")}
+            {tText("Assigner")}
           </button>)}
           {i.statut === "Nouveau" ? (
             <button
@@ -209,7 +204,7 @@ export default function MaintenancePage() {
             <button
               type="button"
               onClick={() => setCloturantIncident({ id: i.id, titre: i.titre, prestataire: i.prestataire })}
-              className={button("primary", "sm")}
+              className={button("secondary", "sm")}
             >
               {tText("Clôturer")}
             </button>
@@ -227,14 +222,14 @@ export default function MaintenancePage() {
 
   const panneColumns: Column<PanneEquipement>[] = [
     {
-      header: "Équipement & Photo",
+      header: "Équipement",
       cell: (p) => (
         <div className="flex items-center gap-3">
           {p.photoUrl ? (
             <button
               type="button"
               onClick={() => setPreviewPhoto({ url: p.photoUrl!, titre: p.equipement })}
-              className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-stone-200 group focus:outline-none focus:ring-2 focus:ring-brand"
+              className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-stone-200 group focus:outline-none focus:ring-2 focus:ring-accent"
               title="Cliquer pour afficher la photo en grand"
             >
               <img src={p.photoUrl} alt={p.equipement} className="h-full w-full object-cover group-hover:scale-105 transition" />
@@ -242,11 +237,7 @@ export default function MaintenancePage() {
                 <Eye className="h-4 w-4 text-white" />
               </span>
             </button>
-          ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <Siren className="h-5 w-5" />
-            </span>
-          )}
+          ) : null}
           <span className="font-semibold text-ink">{p.equipement}</span>
         </div>
       ),
@@ -256,9 +247,9 @@ export default function MaintenancePage() {
     { header: "Prestataire", cell: (p) => tText(p.prestataire) },
     { header: "Statut", cell: (p) => <Pill tone="danger">{p.statut}</Pill> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (p) => !canEdit(p) ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (p) => !canEdit(p) ? <span className="text-stone-500">—</span> : (
         <span className="inline-flex items-center gap-2">
           <button
             type="button"
@@ -271,7 +262,7 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={() => setCloturantIncident({ id: p.id, titre: p.equipement, prestataire: p.prestataire })}
-            className={button("primary", "sm")}
+            className={button("secondary", "sm")}
           >
             {tText("Réparé")}
           </button>
@@ -315,11 +306,7 @@ export default function MaintenancePage() {
                 <Eye className="h-3.5 w-3.5 text-white" />
               </span>
             </button>
-          ) : (
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-600">
-              <History className="h-4 w-4" />
-            </span>
-          )}
+          ) : null}
           <span className="font-semibold text-ink">{h.titre}</span>
         </div>
       ),
@@ -330,59 +317,45 @@ export default function MaintenancePage() {
     { header: "Coût", align: "right", cell: (h) => <Mono strong>{formatDZD(h.cout)}</Mono> },
   ];
 
-  const stats = [
-    { label: "Incidents actifs", value: String(incidents.length) },
-    { label: "Pannes d'équipement", value: String(pannesEquipement.length) },
-    { label: "Interventions clôturées", value: String(historiqueInterventions.length) },
-  ];
-
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Wrench}
-        title={t.maintenance.title}
-        subtitle={t.maintenance.subtitle}
+        title="Maintenance"
         actions={
           <>
             {tab === "incidents" && (
               <button type="button" onClick={() => setReporting(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {t.maintenance.signalerIncident}
+                {tText("Signaler un incident")}
               </button>
             )}
             {tab === "pannes" && (
               <button type="button" onClick={() => setAddingPanne(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {tText("Déclarer Panne d'Équipement")}
+                {tText("Déclarer une panne")}
               </button>
             )}
             {tab === "historique" && (
               <button type="button" onClick={() => setAddingIntervention(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {tText("Consigner Intervention Réalisée")}
+                {tText("Ajouter une intervention")}
               </button>
             )}
           </>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {stats.map((stat) => (
-          <div key={stat.label} className={`${card} p-4`}>
-            <p className="text-xs font-semibold text-stone-500">{tText(stat.label)}</p>
-            <p className="mt-1 text-xl font-bold text-ink">{stat.value}</p>
-          </div>
-        ))}
-      </div>
-
       {error && <FormError error={{ message: error, details: [] }} />}
 
       {!data && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>
+
+          <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
           <ExportPeriodToolbar
             startDate={startDate}
             endDate={endDate}
@@ -392,10 +365,7 @@ export default function MaintenancePage() {
             }}
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title={tText("Période de maintenance")}
           />
-
-          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "incidents" && <DataTable columns={incidentColumns} rows={incidents} rowKey={(i) => i.id} empty={tText("Aucun incident actif.")} />}
           {tab === "pannes" && <DataTable columns={panneColumns} rows={pannesEquipement} rowKey={(p) => p.id} empty={tText("Tous les équipements sont opérationnels.")} />}

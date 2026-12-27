@@ -1,25 +1,15 @@
 "use client";
 
 import {
-  Building,
   Building2,
-  CheckCircle2,
-  ChevronRight,
-  KeyRound,
-  Layers,
-  Mail,
   MapPin,
-  Phone,
   Plus,
-  Search,
-  ShieldCheck,
   UserPlus,
-  UserRound,
   Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { formatDZD } from "@/lib/format";
+import { formatDZD, nomBatiment } from "@/lib/format";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -45,14 +35,13 @@ import { ROLE_LABELS } from "@/lib/roles";
 import {
   AccountStatusPill,
   ActionGroup,
-  Breadcrumbs,
   ConfirmModal,
   DataTable,
+  SearchInput,
   FacetFilter,
   Field,
   FormError,
   Modal,
-  Mono,
   PageHeader,
   PasswordGeneratorInput,
   Pill,
@@ -91,7 +80,7 @@ export default function AjouterResidencePage() {
     <Suspense
       fallback={
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       }
     >
@@ -111,12 +100,18 @@ function AjouterResidenceContent() {
   const [details, setDetails] = useState<ResidenceDetails | null>(null);
   const [detailsError, setDetailsError] = useState<{ id: string; message: string } | null>(null);
   const [version, setVersion] = useState(0);
-  const [modal, setModal] = useState<ModalState>(null);
+  // "?nouvelle=1", from the home page, opens the creation window once.
+  const nouvelle = searchParams.has("nouvelle");
+  const [modal, setModal] = useState<ModalState>(nouvelle ? { kind: "residence" } : null);
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState>(null);
 
   useEffect(() => {
     if (queryId) setSelectedId(queryId);
   }, [queryId]);
+
+  useEffect(() => {
+    if (nouvelle) window.history.replaceState(null, "", window.location.pathname);
+  }, [nouvelle]);
 
   const activeId = selectedId ?? queryId ?? residences?.[0]?.id ?? null;
   const refresh = () => setVersion((v) => v + 1);
@@ -168,13 +163,11 @@ function AjouterResidenceContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Building2}
-        title={tText("Ajouter Résidence")}
-        subtitle={tText("Créez les résidences et leurs bâtiments, puis nommez l'Admin responsable de chaque résidence et le Sub Admin de chaque bâtiment.")}
+        title="Résidences"
         actions={
           <button type="button" onClick={() => setModal({ kind: "residence" })} className={button("primary")}>
             <Plus className="h-4 w-4" aria-hidden />
-            {tText("Nouvelle Résidence")}
+            {tText("Nouvelle résidence")}
           </button>
         }
       />
@@ -183,13 +176,11 @@ function AjouterResidenceContent() {
 
       {residences === null && !listError ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : residences && residences.length === 0 ? (
         <section className={`${card} flex flex-col items-center p-12 text-center`}>
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-brand">
-            <Building2 className="h-6 w-6" aria-hidden />
-          </span>
+          <Building2 className="h-6 w-6 text-stone-500" aria-hidden />
           <h2 className="mt-4 text-lg font-bold text-ink">{tText("Aucune résidence pour le moment")}</h2>
           <p className="mt-1 max-w-sm text-sm text-stone-500">{tText("Commencez par créer une résidence. Vous pourrez ensuite y ajouter des bâtiments et nommer les responsables.")}</p>
           <button type="button" onClick={() => setModal({ kind: "residence" })} className={`${button("primary")} mt-6`}>
@@ -218,7 +209,7 @@ function AjouterResidenceContent() {
               />
             ) : (
               <div className={`${card} flex items-center justify-center p-16`}>
-                <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+                <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
               </div>
             )}
           </div>
@@ -345,20 +336,7 @@ function ResidenceList({
 
   return (
     <nav aria-label={tText("Résidences")} className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{tText("Résidences")} ({residences.length})</p>
-      </div>
-
-      <div className="relative">
-        <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={tText("Filtrer résidences...")}
-          className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-      </div>
+      <SearchInput value={search} onChange={setSearch} placeholder="Rechercher une résidence..." />
 
       <ul className="space-y-2">
         {filtered.map((r) => {
@@ -371,13 +349,12 @@ function ResidenceList({
                 aria-current={selected ? "true" : undefined}
                 className={`w-full rounded-2xl border p-4 text-start transition ${
                   selected
-                    ? "border-brand bg-orange-50/20 shadow-md ring-2 ring-brand/30"
-                    : "border-stone-200 bg-white hover:border-stone-300 hover:shadow-sm"
+                    ? "border-ink bg-white ring-1 ring-ink"
+                    : "border-stone-200 bg-white hover:border-stone-400"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="truncate font-bold text-ink">{r.nom}</p>
-                  {selected && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />}
                 </div>
                 <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-stone-500">
                   <MapPin className="h-3 w-3 shrink-0" aria-hidden />
@@ -385,10 +362,10 @@ function ResidenceList({
                 </p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-stone-600">
-                    {r.batiments} {tText("bâtiments")}
+                    {tText(r.batiments > 1 ? `${r.batiments} bâtiments` : `${r.batiments} bâtiment`)}
                   </span>
                   {r.admin ? (
-                    <Pill tone="success">{tText("Admin")} : {fullName(r.admin)}</Pill>
+                    <span className="text-stone-600">{fullName(r.admin)}</span>
                   ) : (
                     <Pill tone="warning">{tText("Sans admin")}</Pill>
                   )}
@@ -398,7 +375,7 @@ function ResidenceList({
           );
         })}
         {filtered.length === 0 && (
-          <li className="py-6 text-center text-xs text-stone-400">{tText("Aucune résidence trouvée.")}</li>
+          <li className="py-6 text-center text-xs text-stone-500">{tText("Aucune résidence trouvée.")}</li>
         )}
       </ul>
     </nav>
@@ -432,19 +409,14 @@ function ResponsableCard({
   }
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-xl border border-stone-200 p-4">
-      <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-ink text-sm font-bold text-brand">
-        {person.prenom[0]}
-        {person.nom[0]}
-      </span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{fullName(person)}</p>
         <p className="truncate text-xs text-stone-500">
-          {person.email} · <span className="font-mono">{person.telephone}</span>
+          {person.email} · <span className="tabular-nums">{person.telephone}</span>
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <AccountStatusPill actif={person.actif} />
-        <Pill tone="dark">{ROLE_LABELS[person.role]}</Pill>
         {onEdit && onDelete && (
           <ActionGroup
             editLabel="Modifier compte"
@@ -499,46 +471,97 @@ function ResidenceDetailsView({
   const drilldownOccupesCount = (selectedBatiment?.appartements ?? []).filter((a) => a.proprietaire).length;
   const drilldownImpayesCount = (selectedBatiment?.appartements ?? []).filter((a) => a.paiement?.statut === "impaye").length;
 
+  const logementColumns: Column<BatimentDetail["appartements"][number]>[] = [
+    {
+      header: "Logement",
+      cell: (a) => (
+        <span>
+          <span className="block font-semibold text-ink">{a.nom}</span>
+          <span className="block text-xs text-stone-600">{tText(etageLabel(a.etage))}</span>
+        </span>
+      ),
+    },
+    {
+      header: "Résident",
+      cell: (a) =>
+        a.proprietaire ? (
+          <span>
+            <span className="block font-semibold text-ink">{fullName(a.proprietaire)}</span>
+            <span className="block text-xs text-stone-600">{a.proprietaire.email}</span>
+          </span>
+        ) : (
+          <span className="text-stone-500">{tText("Logement vacant")}</span>
+        ),
+    },
+    {
+      header: "Téléphone",
+      cell: (a) =>
+        a.proprietaire ? (
+          <a href={`tel:${a.proprietaire.telephone}`} className="hover:text-accent hover:underline">
+            {a.proprietaire.telephone}
+          </a>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      header: "Charges",
+      cell: (a) => {
+        if (!a.proprietaire) return "—";
+        if (a.paiement?.statut !== "impaye") return <Pill tone="success">{tText("À jour")}</Pill>;
+        return <Pill tone="warning">{a.paiement.totalDu > 0 ? tText(`${formatDZD(a.paiement.totalDu)} à payer`) : tText("Impayé")}</Pill>;
+      },
+    },
+  ];
+
   const columns: Column<BatimentDetail>[] = [
     {
       header: "Bâtiment",
       cell: (b) => (
-        <span className="flex items-center gap-2 font-semibold text-ink">
-          <Building className="h-4 w-4 text-stone-400" aria-hidden />
-          {b.nom}
+        <span>
+          <span className="block font-semibold text-ink">{b.nom}</span>
+          <span className="block text-xs text-stone-600">
+            {b.etages} {tText("étages")}
+          </span>
         </span>
       ),
     },
-    { header: "Étages", cell: (b) => b.etages },
     {
       header: "Appartements",
       cell: (b) => (
         <span>
           {b.appartements.length}
           {b.appartements.length > 0 && (
-            <span className="ml-1 text-xs text-stone-500">({b.appartements.filter((a) => a.proprietaire).length} {tText("avec propriétaire")})</span>
+            <span className="block text-xs text-stone-600">{tText(`${b.appartements.filter((a) => a.proprietaire).length} habités`)}</span>
           )}
         </span>
       ),
     },
     {
-      header: "Sub Admin responsable",
+      header: "Sous-admin",
       cell: (b) =>
         b.sousAdmin ? (
-          <span className="flex flex-col items-start gap-1">
-            <span className="font-semibold text-ink">{fullName(b.sousAdmin)}</span>
+          <div className="flex items-center gap-2">
+            <span className="flex flex-col items-start gap-1">
+              <span className="font-semibold text-ink">{fullName(b.sousAdmin)}</span>
             <span className="text-xs text-stone-500">{b.sousAdmin.email}</span>
-            <AccountStatusPill actif={b.sousAdmin.actif} />
-          </span>
+            {!b.sousAdmin.actif && <AccountStatusPill actif={false} />}
+            </span>
+            <ActionGroup
+              editLabel="Modifier Sub Admin"
+              deleteLabel="Supprimer Sub Admin"
+              onEdit={() => onEditAccount(b.sousAdmin!)}
+              onDelete={() => onDeleteAccount(b.sousAdmin!.id, fullName(b.sousAdmin!))}
+            />
+          </div>
         ) : (
           <button type="button" onClick={() => onAddSubAdmin(b)} className={button("secondary", "sm")}>
-            <UserPlus className="h-3.5 w-3.5" aria-hidden />
-            {tText("Créer le sub admin")}
+            {tText("Nommer")}
           </button>
         ),
     },
     {
-      header: "Résidents & Cotisations",
+      header: "Résidents",
       cell: (b) => {
         const isSelected = selectedBatimentId === b.id;
         const total = b.appartements.length;
@@ -550,33 +573,19 @@ function ResidenceDetailsView({
             onClick={() => setSelectedBatimentId(isSelected ? null : b.id)}
             className={`${button(isSelected ? "primary" : "secondary", "sm")} flex items-center gap-1.5`}
           >
-            <Users className="h-3.5 w-3.5" aria-hidden />
-            <span>{isSelected ? tText("Fermer Détails") : `${tText("Voir Résidents")} (${occupes}/${total})`}</span>
+            <span>{isSelected ? tText("Fermer") : `${tText("Voir")} (${occupes}/${total})`}</span>
             {impayes > 0 && (
-              <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
-                {impayes} {tText("impayés")}
-              </span>
+              <span className="h-2 w-2 rounded-full bg-brand" title={tText(`${impayes} impayés`)} />
             )}
           </button>
         );
       },
     },
-    { header: "Ajouté le", cell: (b) => <span className="text-stone-500">{formatDate(b.createdAt)}</span> },
     {
       header: "Actions",
       align: "right",
       cell: (b) => (
         <div className="flex items-center justify-end gap-2">
-          {b.sousAdmin && (
-            <span className="flex items-center gap-1 border-r border-stone-200 pr-2">
-              <ActionGroup
-                editLabel="Modifier Sub Admin"
-                deleteLabel="Supprimer Sub Admin"
-                onEdit={() => onEditAccount(b.sousAdmin!)}
-                onDelete={() => onDeleteAccount(b.sousAdmin!.id, fullName(b.sousAdmin!))}
-              />
-            </span>
-          )}
           <ActionGroup
             editLabel="Modifier Bâtiment"
             deleteLabel="Supprimer Bâtiment"
@@ -592,9 +601,6 @@ function ResidenceDetailsView({
     <div className="space-y-5">
       <section className={`${card} p-6`}>
         <div className="flex flex-wrap items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-brand">
-            <Building2 className="h-6 w-6" aria-hidden />
-          </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-bold tracking-tight text-ink">{residence.nom}</h2>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-500">
@@ -603,7 +609,7 @@ function ResidenceDetailsView({
             </p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className="text-xs text-stone-400">{tText("Créée le")} {formatDate(residence.createdAt)}</span>
+            <span className="text-xs text-stone-500">{tText("Créée le")} {formatDate(residence.createdAt)}</span>
             <ActionGroup
               editLabel="Modifier Résidence"
               deleteLabel="Supprimer Résidence"
@@ -615,26 +621,24 @@ function ResidenceDetailsView({
 
         <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { label: "Bâtiments", value: `${batiments.length} / ${residence.maxBatiments || 5}`, icon: Building },
-            { label: "Étages", value: etages, icon: Layers },
-            { label: "Appartements", value: appartements, icon: KeyRound },
-            { label: "Sub Admins", value: `${sousAdmins} / ${batiments.length}`, icon: UserRound },
-          ].map(({ label, value, icon: Icon }) => (
-            <div key={label} className="rounded-xl border border-stone-200 bg-stone-50/60 p-3">
-              <dt className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-stone-500">
-                <Icon className="h-3.5 w-3.5" aria-hidden />
+            { label: "Bâtiments", value: `${batiments.length} / ${residence.maxBatiments || 5}` },
+            { label: "Étages", value: etages },
+            { label: "Appartements", value: appartements },
+            { label: "Sub Admins", value: `${sousAdmins} / ${batiments.length}` },
+          ].map(({ label, value }) => (
+            <div key={label} className="border-s border-stone-200 ps-4">
+              <dt className="text-sm text-stone-600">
                 {tText(label)}
               </dt>
-              <dd className="mt-1 text-lg font-bold text-ink">{value}</dd>
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{value}</dd>
             </div>
           ))}
         </dl>
       </section>
 
       <section className={`${card} p-6`}>
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
-          <ShieldCheck className="h-4 w-4 text-brand" aria-hidden />
-          {tText("Admin responsable de la résidence")}
+        <h3 className="mb-3 text-base font-semibold text-ink">
+          {tText("Admin")}
         </h3>
         <ResponsableCard
           person={admin}
@@ -645,33 +649,23 @@ function ResidenceDetailsView({
         />
         {admin && !admin.actif && (
           <p className="mt-3 text-xs text-stone-500">
-            {tText("L'Admin et les Sub Admins de cette résidence ne peuvent pas se connecter tant qu'un abonnement n'est pas attribué et marqué payé dans « Gestion Abonnements ».")}
+            {tText("L'Admin et les Sub Admins de cette résidence ne peuvent pas se connecter tant qu'un abonnement n'est pas attribué et marqué payé dans « Abonnements ».")}
           </p>
         )}
       </section>
 
       <section className="space-y-3">
         <QuotaProgress
-          current={batiments.length}
-          max={residence.maxBatiments || 5}
-          label={`${tText("Quota de bâtiments de")} « ${residence.nom} »`}
-          unit={tText("bâtiments")}
-        />
-        <QuotaProgress
           current={appartements}
           max={residence.maxResidents || 100}
-          label={`${tText("Capacité maximale de résidents")} (« ${residence.nom} »)`}
-          unit={tText("résidents")}
+          label="Appartements sur la limite autorisée"
         />
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-            <Building className="h-4 w-4 text-brand" aria-hidden />
-            {tText("Bâtiments")} ({batiments.length})
+          <h3 className="text-base font-semibold text-ink">
+            {tText("Bâtiments")}
           </h3>
           {batiments.length >= (residence.maxBatiments || 5) ? (
-            <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-              {tText("Quota atteint")} ({residence.maxBatiments || 5} max)
-            </span>
+            <span className="text-sm text-stone-600">{tText(`Limite de ${residence.maxBatiments || 5} bâtiments atteinte`)}</span>
           ) : (
             <button type="button" onClick={onAddBatiment} className={button("primary", "sm")}>
               <Plus className="h-3.5 w-3.5" aria-hidden />
@@ -682,15 +676,12 @@ function ResidenceDetailsView({
         <DataTable columns={columns} rows={batiments} rowKey={(b) => b.id} empty={tText("Aucun bâtiment. Ajoutez le premier bâtiment de cette résidence.")} />
 
         {selectedBatiment && (
-          <div className="rounded-2xl border-2 border-brand/30 bg-orange-50/20 p-5 space-y-4 animate-in fade-in duration-200">
+          <div className="space-y-4 rounded-2xl border border-stone-300 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-lg bg-brand p-1.5 text-white">
-                    <Building className="h-4 w-4" />
-                  </span>
                   <h4 className="text-base font-bold text-ink">
-                    {tText("Bâtiment")}{" "}{selectedBatiment.nom}{" "}{tText("— Détail des Logements & Résidents")}
+                    {nomBatiment(selectedBatiment.nom, tText)}
                   </h4>
                 </div>
                 <p className="mt-0.5 text-xs text-stone-500">
@@ -709,8 +700,9 @@ function ResidenceDetailsView({
                 <button
                   type="button"
                   onClick={() => setSelectedBatimentId(null)}
-                  className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-200 hover:text-ink"
-                  title="Fermer"
+                  className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-200 hover:text-ink"
+                  title={tText("Fermer")}
+                  aria-label={tText("Fermer")}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -728,84 +720,14 @@ function ResidenceDetailsView({
                     value={drilldownFilter}
                     onChange={setDrilldownFilter}
                     options={[
-                      { id: "all", label: "Tous les logements", count: selectedBatiment.appartements.length },
+                      { id: "all", label: "Tous", count: selectedBatiment.appartements.length },
                       { id: "occupes", label: "Occupés", count: drilldownOccupesCount },
-                      { id: "impayes", label: "Cotisations impayées", count: drilldownImpayesCount },
+                      { id: "impayes", label: "Impayés", count: drilldownImpayesCount },
                     ]}
                   />
-                  <span className="text-xs font-semibold text-stone-500">
-                    {drilldownApts.length} {tText("appartements")}
-                  </span>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-                  <table className="w-full text-start text-sm">
-                    <thead className="border-b border-stone-200 bg-stone-50/70 text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                      <tr>
-                        <th className="px-4 py-3">{tText("Logement")}</th>
-                        <th className="px-4 py-3">{tText("Étage")}</th>
-                        <th className="px-4 py-3">{tText("Résident / Propriétaire")}</th>
-                        <th className="px-4 py-3">{tText("Contact")}</th>
-                        <th className="px-4 py-3">{tText("Statut Cotisation")}</th>
-                        <th className="px-4 py-3 text-end">{tText("Action")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {drilldownApts.map((apt) => {
-                        const prop = apt.proprietaire;
-                        const p = apt.paiement;
-                        const isImpaye = p?.statut === "impaye";
-                        return (
-                          <tr key={apt.id} className="hover:bg-stone-50/60 transition">
-                            <td className="px-4 py-3 font-bold text-ink">{apt.nom}</td>
-                            <td className="px-4 py-3 text-stone-600">{etageLabel(apt.etage)}</td>
-                            <td className="px-4 py-3">
-                              {prop ? (
-                                <span className="font-semibold text-ink">{fullName(prop)}</span>
-                              ) : (
-                                <span className="text-xs text-stone-400 italic">{tText("Logement vacant")}</span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-xs">
-                              {prop ? (
-                                <div className="flex items-center gap-2">
-                                  <Mono>{prop.telephone}</Mono>
-                                  <span className="text-stone-400">·</span>
-                                  <span className="text-stone-500">{prop.email}</span>
-                                </div>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              {!prop ? (
-                                <Pill tone="neutral">{tText("Vacant")}</Pill>
-                              ) : isImpaye ? (
-                                <Pill tone="danger">
-                                  {tText("Impayé")}{" "}{tText(p.totalDu > 0 ? `(${formatDZD(p.totalDu)})` : "")}
-                                </Pill>
-                              ) : (
-                                <Pill tone="success">{tText("À jour (Payé)")}</Pill>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-end">
-                              {prop && (
-                                <a
-                                  href={`tel:${prop.telephone}`}
-                                  className={button("secondary", "sm")}
-                                  title={`${tText("Appeler")} ${fullName(prop)}`}
-                                >
-                                  <Phone className="h-3.5 w-3.5" />
-                                  {tText("Appeler")}
-                                </a>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable columns={logementColumns} rows={drilldownApts} rowKey={(a) => a.id} empty={tText("Aucun appartement.")} />
               </div>
             )}
           </div>

@@ -1,10 +1,10 @@
 "use client";
 
-import { CalendarDays, MessageSquare, ThumbsUp, Trash2 } from "lucide-react";
+import { CalendarDays, MessageSquare, ThumbsUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { POSTS_PAGE, deleteComment, deletePost, listPosts, type ResidentPost } from "@/lib/posts-api";
-import { ConfirmModal, EmptyState, FormError, button, card, describeError, useToast } from "../ui";
+import { ConfirmModal, DeleteButton, EmptyState, FormError, button, card, describeError, useToast } from "../ui";
 
 type Target = { kind: "post" | "comment"; postId: string; id: string; auteur: string };
 
@@ -89,7 +89,7 @@ export function Publications() {
   if (!posts) {
     return (
       <div className={`${card} flex items-center justify-center p-16`}>
-        <span aria-label={tText("Chargement")} className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+        <span aria-label={tText("Chargement")} className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
       </div>
     );
   }
@@ -177,19 +177,5 @@ export function Publications() {
         />
       )}
     </div>
-  );
-}
-
-function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50/70 text-red-600 transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-    >
-      <Trash2 className="h-3.5 w-3.5" aria-hidden />
-    </button>
   );
 }

@@ -1,467 +1,271 @@
 "use client";
 
-import {
-  BadgeCheck,
-  Building,
-  Building2,
-  ChartColumn,
-  ChartLine,
-  ChevronRight,
-  CircleDollarSign,
-  Clock,
-  CreditCard,
-  FileSpreadsheet,
-  FolderOpen,
-  LayoutDashboard,
-  Layers,
-  MapPin,
-  Megaphone,
-  Plus,
-  Receipt,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldPlus,
-  SlidersHorizontal,
-  TriangleAlert,
-  UserCheck,
-  UserCog,
-  UserPlus,
-  Users,
-  UsersRound,
-  Wallet,
-  Wrench,
-} from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatDZD } from "@/lib/format";
-import { getPersonnel, type PersonnelData } from "@/lib/personnel-api";
-import { getStats, listFormules, type Formule, type Stats } from "@/lib/platform-api";
-import { listResidences, listResidents, type ResidenceSummary, type Resident } from "@/lib/residences-api";
-import { ROLE_BADGE, ROLE_LABELS, displayName } from "@/lib/roles";
-import { useSession } from "./session";
 import { useI18n } from "@/lib/i18n";
+import {
+  getStats,
+  listAdminsAbonnes,
+  listFormules,
+  listSousAdminsAbonnes,
+  setStatutPaiement,
+  suiviAbonnements,
+  type AdminAbonne,
+  type Formule,
+  type SousAdminAbonne,
+  type Stats,
+  type SuiviAbonnement,
+} from "@/lib/platform-api";
+import { listResidences, type ResidenceSummary } from "@/lib/residences-api";
 import { SkeletonDashboard } from "./skeletons";
-import { FormError, Mono, Panel, Pill, button, card, describeError } from "./ui";
+import { DataTable, PageHeader, Pill, button, card, describeError, useToast, type Column } from "./ui";
+
+type Donnees = { residences: ResidenceSummary[]; stats: Stats; formules: Formule[]; admins: AdminAbonne[]; sousAdmins: SousAdminAbonne[] };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
 export function SuperAdminOverview() {
-  const { account } = useSession();
-  const { t, tText, locale, isRTL, formatCurrency } = useI18n();
-  const [residences, setResidences] = useState<ResidenceSummary[] | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [formules, setFormules] = useState<Formule[] | null>(null);
-  const [residents, setResidents] = useState<Resident[] | null>(null);
-  const [personnel, setPersonnel] = useState<PersonnelData | null>(null);
+  const { tText, locale, formatCurrency } = useI18n();
+  const notify = useToast();
+  const [data, setData] = useState<Donnees | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      listResidences(),
-      getStats(),
-      listFormules(),
-      listResidents(),
-      getPersonnel(),
-    ])
-      .then((results) => {
+    Promise.all([listResidences(), getStats(), listFormules(), listAdminsAbonnes(), listSousAdminsAbonnes()])
+      .then(([residences, stats, formules, admins, sousAdmins]) => {
         if (!active) return;
-        const [resList, statsData, formulesData, residentsData, personnelData] = results;
-        // allSettled never rejects: report the failure here, or the page would load forever.
-        const failed = results.find((r) => r.status === "rejected");
-        setError(failed?.status === "rejected" ? describeError(failed.reason).message : null);
-        if (resList.status === "fulfilled") setResidences(resList.value);
-        if (statsData.status === "fulfilled") setStats(statsData.value);
-        if (formulesData.status === "fulfilled") setFormules(formulesData.value);
-        if (residentsData.status === "fulfilled") setResidents(residentsData.value);
-        if (personnelData.status === "fulfilled") setPersonnel(personnelData.value);
+        setData({ residences, stats, formules, admins, sousAdmins });
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) setError(describeError(err).message);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
 
-  if (!residences && !stats && !error) {
-    return <SkeletonDashboard />;
+  if (error) {
+    return (
+      <section className={`${card} mx-auto max-w-xl px-6 py-10 text-center`}>
+        <h1 className="text-xl font-semibold text-ink">{tText("Impossible de charger le tableau de bord")}</h1>
+        <p className="mt-2 text-sm text-stone-600">{tText(error)}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setVersion((v) => v + 1);
+          }}
+          className={`${button("primary")} mt-6`}
+        >
+          {tText("Réessayer")}
+        </button>
+      </section>
+    );
+  }
+  if (!data) return <SkeletonDashboard />;
+
+  const { residences, stats, formules, admins, sousAdmins } = data;
+  // Subscription dates are UTC midnights: shown in UTC, or they would slip by a day.
+  const date = (iso: string) => new Date(iso).toLocaleDateString(locale === "en" ? "en-GB" : "fr-FR", { timeZone: "UTC" });
+  const suivi = suiviAbonnements(admins, sousAdmins);
+  const sansAdmin = residences.find((r) => !r.admin);
+
+  const etapes = [
+    { label: "Créer une résidence", hint: "Son nom et son adresse suffisent pour commencer.", done: residences.length > 0, action: "Créer", href: "/dashboard/ajouter-residence?nouvelle=1" },
+    { label: "Créer une formule d'abonnement", hint: "Le prix et la durée que paiera chaque résidence.", done: formules.some((f) => (f.cible ?? "admin") === "admin"), action: "Créer", href: "/dashboard/abonnements?nouvelle=1" },
+    { label: "Nommer un Admin", hint: "La personne qui gère la résidence au quotidien.", done: residences.some((r) => r.admin), action: "Nommer", href: sansAdmin ? `/dashboard/ajouter-residence?id=${sansAdmin.id}` : "/dashboard/ajouter-residence" },
+  ];
+  const prochaine = etapes.findIndex((e) => !e.done);
+
+  async function validerPaiement(ligne: Extract<SuiviAbonnement, { kind: "paiement" }>) {
+    setBusy(ligne.souscription.id);
+    try {
+      await setStatutPaiement(ligne.souscription.id, true);
+      notify("Paiement enregistré.");
+      setVersion((v) => v + 1);
+    } catch (err) {
+      notify(describeError(err).message);
+    } finally {
+      setBusy(null);
+    }
   }
 
-  const list = residences ?? [];
-  const withoutAdmin = list.filter((r) => !r.admin);
-  const totalBatiments = stats?.totaux.batiments ?? list.reduce((sum, r) => sum + r.batiments, 0);
-  const totalAppartements = stats?.totaux.appartements ?? 0;
-  const totalOccupes = stats?.totaux.appartementsAvecProprietaire ?? (residents ? residents.length : 0);
-  const totalAdmins = stats?.totaux.admins ?? list.filter((r) => r.admin).length;
-  const totalSousAdmins = stats?.totaux.sousAdmins ?? 0;
-  const totalSouscriptions = stats?.totaux.souscriptionsActives ?? 0;
-  const totalImpayees = stats?.totaux.souscriptionsImpayees ?? 0;
-  const totalEncaisse = stats?.revenus.encaisse ?? 0;
-  const totalEnAttente = stats?.revenus.enAttente ?? 0;
-
-  // 4 Top Executive SaaS KPIs
-  const kpis = [
+  const colonnes: Column<ResidenceSummary>[] = [
     {
-      label: "Résidences & Bâtiments",
-      value: `${list.length} ${tText("résidences")}`,
-      hint: `${totalBatiments} ${tText("bâtiments")} · ${totalAppartements || "—"} ${tText("appartements")}`,
-      icon: Building2,
-      tone: "brand",
+      header: "Résidence",
+      cell: (r) => (
+        <Link href={`/dashboard/ajouter-residence?id=${r.id}`} className="group block">
+          <span className="block font-semibold text-ink group-hover:text-accent group-hover:underline">{r.nom}</span>
+          <span className="block text-stone-600">{r.localisation}</span>
+        </Link>
+      ),
+    },
+    { header: "Bâtiments", cell: (r) => r.batiments },
+    {
+      header: "Admin",
+      cell: (r) => (r.admin ? <span className="text-ink">{`${r.admin.prenom} ${r.admin.nom}`}</span> : <Pill tone="warning">Sans admin</Pill>),
     },
     {
-      label: "Responsables & Syndics",
-      value: `${totalAdmins} ${tText("admins")}`,
-      hint: withoutAdmin.length > 0 ? `${withoutAdmin.length} ${tText("résidence(s) sans admin")}` : `${totalSousAdmins} ${tText("sous-admins de bâtiments")}`,
-      icon: ShieldCheck,
-      tone: withoutAdmin.length > 0 ? "warning" : "brand",
-      alert: withoutAdmin.length > 0,
-    },
-    {
-      label: "Abonnements Actifs (1 an)",
-      value: stats ? `${totalSouscriptions} ${tText("actifs")}` : "—",
-      hint: totalImpayees > 0 ? `${totalImpayees} ${tText("abonnement(s) en attente")}` : tText("Durée standard 1 an · Paiement flexible"),
-      icon: BadgeCheck,
-      tone: "success",
-      alert: totalImpayees > 0,
-    },
-    {
-      label: "Revenus Consolidés Plateforme",
-      value: stats ? formatDZD(totalEncaisse, locale) : "—",
-      hint: totalEnAttente > 0 ? `${formatDZD(totalEnAttente, locale)} ${tText("en attente")}` : tText("Comptabilité SaaS à jour"),
-      icon: CircleDollarSign,
-      tone: "brand",
+      header: "Abonnement",
+      cell: (r) => {
+        const compte = r.admin && admins.find((a) => a.id === r.admin!.id);
+        if (!compte) return <span className="text-stone-500">—</span>;
+        const fin = suivi.finPayee.get(compte.id);
+        return fin ? <span>{tText(`Jusqu'au ${date(fin)}`)}</span> : <Pill tone="warning">Accès bloqué</Pill>;
+      },
     },
   ];
 
-  // Super Admin Pages Grid Modules
-  const modules = [
-    {
-      title: "Résidences & Bâtiments",
-      route: "/dashboard/ajouter-residence",
-      icon: Building2,
-      badge: `${list.length} ${tText("résidences")}`,
-      description: "Création des complexes, plafonds de bâtiments et affectation des administrateurs principaux.",
-      meta: `${totalBatiments} ${tText("bâtiments gérés")}`,
-      color: "bg-orange-50 text-brand border-orange-100",
-    },
-    {
-      title: "Abonnements & Formules",
-      route: "/dashboard/abonnements",
-      icon: CreditCard,
-      badge: `${formules?.length ?? 0} ${tText("formules")}`,
-      description: "Validation des paiements annuels (1 an standard, flexible), formules Admin et Sous-Admin.",
-      meta: `${totalSouscriptions} ${tText("souscriptions actives")}`,
-      color: "bg-emerald-50 text-emerald-600 border-emerald-100",
-    },
-    {
-      title: "Copropriétaires & Résidents",
-      route: "/dashboard/residents",
-      icon: Users,
-      badge: `${residents?.length ?? totalOccupes} ${tText("résidents")}`,
-      description: "Annuaire global de tous les résidents inscrits, propriétaires, clés temporaires et affectations.",
-      meta: `${totalOccupes} ${tText("logements occupés")}`,
-      color: "bg-blue-50 text-blue-600 border-blue-100",
-    },
-    {
-      title: "Personnel & Intervenants",
-      route: "/dashboard/personnel",
-      icon: UserCog,
-      badge: `${personnel?.personnel.length ?? 0} ${tText("agents")}`,
-      description: "Supervision des gardiens, concierges, techniciens de maintenance et registre des tâches globales.",
-      meta: `${personnel?.taches.length ?? 0} ${tText("tâches assignées")}`,
-      color: "bg-purple-50 text-purple-600 border-purple-100",
-    },
-    {
-      title: "Statistiques & Croissance",
-      route: "/dashboard/statistiques",
-      icon: ChartLine,
-      badge: tText("Temps réel"),
-      description: "Évolution mensuelle du parc, revenus des abonnements et occupation des appartements.",
-      meta: tText("Chiffre d'affaires & métriques SaaS"),
-      color: "bg-amber-50 text-amber-600 border-amber-100",
-    },
-    {
-      title: "Rapports & Exports SaaS",
-      route: "/dashboard/rapports",
-      icon: ChartColumn,
-      badge: tText("Exports CSV & Print"),
-      description: "Téléchargement consolidé des journaux financiers, bilans annuels et registre complet des copropriétaires.",
-      meta: tText("Périodes personnalisables"),
-      color: "bg-teal-50 text-teal-600 border-teal-100",
-    },
-    {
-      title: "Équipe Super Admin & Accès",
-      route: "/dashboard/profil",
-      icon: ShieldPlus,
-      badge: `${stats?.totaux.superAdmins ?? "—"} ${tText("Super Admin(s)")}`,
-      description: "Vos informations personnelles et votre mot de passe.",
-      meta: tText("Droits d'accès totaux"),
-      color: "bg-stone-100 text-stone-700 border-stone-200",
-    },
-  ];
+  const { encaisse, enAttente } = stats.revenus;
 
   return (
-    <div className="space-y-8">
-      {/* 1. Header Banner */}
-      <section className={`${card} flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between`}>
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-stone-600">
-              <span className="h-2 w-2 rounded-full bg-brand" aria-hidden />
-              {tText("Direction Plateforme SaaS")}
-            </span>
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${ROLE_BADGE.super_admin}`}>
-              {tText(ROLE_LABELS.super_admin)}
-            </span>
-          </div>
-
-          <h1 className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight text-ink">{t.dashboard.superAdminTitle}</h1>
-          <p className="mt-1.5 text-sm text-stone-500 max-w-2xl">
-            {tText("Supervision 360° du parc multi-résidences, des formules d'abonnement annuelles (1 an standard avec paiement flexible), des copropriétaires, du personnel et de la comptabilité générale.")}
-          </p>
-
-          <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-stone-600">
-            {tText("Connecté en tant que")} <span className="font-semibold text-ink">{displayName(account)}</span>
-            <span className="text-stone-300">·</span>
-            <span className="text-stone-500">{tText("Accès maître plateforme actif")}</span>
-          </p>
-        </div>
-
-        {/* Quick Action CTAs */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link href="/dashboard/rapports" className={button("secondary")}>
-            <ChartColumn className="h-4 w-4" aria-hidden />
-            {tText("Rapports Consolidés")}
-          </Link>
-          <Link href="/dashboard/abonnements" className={button("secondary")}>
-            <CreditCard className="h-4 w-4" aria-hidden />
-            {tText("Formules & Tarifs")}
-          </Link>
-          <Link href="/dashboard/ajouter-residence" className={button("primary")}>
-            <Plus className="h-4 w-4" aria-hidden />
-            {tText("Nouvelle Résidence")}
-          </Link>
-        </div>
-      </section>
-
-      {error && <FormError error={{ message: error, details: [] }} />}
-
-      {/* 2. Top 4 Executive KPI Hero Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(({ label, value, hint, icon: Icon, alert, tone }) => (
-          <div key={label} className={`${card} p-5`}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText(label)}</span>
-              <span
-                className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                  alert ? "bg-amber-50 text-amber-600" : tone === "success" ? "bg-emerald-50 text-emerald-600" : "bg-orange-50 text-brand"
-                }`}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-              </span>
-            </div>
-            <p className="mt-3 text-2xl font-bold tracking-tight text-ink">{residences ? value : "—"}</p>
-            {hint && <p className="mt-1 text-xs text-stone-500">{typeof hint === "string" ? tText(hint) : hint}</p>}
-          </div>
-        ))}
-      </div>
-
-      {/* 3. Platform Modules Hub (Direct 360° Page View) */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-ink">{t.dashboard.modulesHubTitle}</h2>
-            <p className="text-xs text-stone-500">{t.dashboard.modulesHubSubtitle}</p>
-          </div>
-          <span className="text-xs font-semibold text-stone-400">
-            {locale === "ar" ? `${modules.length} صفحات نشطة` : locale === "en" ? `${modules.length} active pages` : `${modules.length} pages actives`}
-          </span>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {modules.map((m) => {
-            const Icon = m.icon;
-            return (
-              <Link
-                key={m.route}
-                href={m.route}
-                className={`${card} group flex flex-col justify-between p-5 transition hover:border-brand/40 hover:shadow-xs`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`flex h-10 w-10 items-center justify-center rounded-xl border ${m.color}`}>
-                      <Icon className="h-5 w-5" aria-hidden />
-                    </span>
-                    <Pill tone="brand">{m.badge}</Pill>
-                  </div>
-                  <h3 className="mt-3 text-base font-bold text-ink group-hover:text-brand transition">{tText(m.title)}</h3>
-                  <p className="mt-1 text-xs text-stone-500 line-clamp-2 leading-relaxed">{tText(m.description)}</p>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-xs">
-                  <span className="font-semibold text-stone-600">{m.meta}</span>
-                  <span className="flex items-center gap-1 font-semibold text-brand group-hover:translate-x-0.5 transition">
-                    {tText("Ouvrir")}
-                    <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden />
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 4. Detailed Live Workspaces */}
-      <div className="grid gap-6 lg:grid-cols-3 [&>*]:min-w-0">
-        {/* Panel 1: Dernières résidences créées */}
-        <div className="lg:col-span-2">
-          <Panel
-            title={tText("Dernières résidences créées & Statut Administrateur")}
-            badge={
-              <Link href="/dashboard/ajouter-residence" className="text-xs font-semibold text-brand hover:underline">
-                {tText("Tout gérer")} ({list.length}) →
-              </Link>
-            }
-          >
-            {residences && list.length === 0 ? (
-              <p className="py-8 text-center text-sm text-stone-500">{tText("Aucune résidence enregistrée pour le moment.")}</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs">
-                  <thead>
-                    <tr className="border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                      <th className="pb-3">{tText("Résidence")}</th>
-                      <th className="pb-3">{tText("Localisation")}</th>
-                      <th className="pb-3">{tText("Bâtiments")}</th>
-                      <th className="pb-3">{tText("Administrateur")}</th>
-                      <th className="pb-3 text-end">{tText("Action")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100">
-                    {list.slice(0, 6).map((r) => (
-                      <tr key={r.id} className="hover:bg-stone-50/60 transition">
-                        <td className="py-3 font-semibold text-ink">
-                          <Link href={`/dashboard/ajouter-residence?id=${r.id}`} className="hover:text-brand">
-                            {r.nom}
-                          </Link>
-                        </td>
-                        <td className="py-3 text-stone-500 flex items-center gap-1">
-                          <MapPin className="h-3 w-3 shrink-0 text-stone-400" aria-hidden />
-                          {r.localisation}
-                        </td>
-                        <td className="py-3 text-stone-600 font-medium">
-                          {r.batiments} {tText("bâtiments")}
-                        </td>
-                        <td className="py-3">
-                          {r.admin ? (
-                            <Pill tone="dark">{`${r.admin.prenom} ${r.admin.nom}`}</Pill>
-                          ) : (
-                            <Pill tone="warning">{tText("Sans admin")}</Pill>
-                          )}
-                        </td>
-                        <td className="py-3 text-end">
-                          <Link
-                            href={`/dashboard/ajouter-residence?id=${r.id}`}
-                            className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-                          >
-                            {tText("Gérer")}
-                            <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-        </div>
-
-        {/* Panel 2: Formules d'abonnements & Standard 1 an */}
-        <div>
-          <Panel
-            title={tText("Formules d'abonnements (1 an standard)")}
-            badge={
-              <Link href="/dashboard/abonnements" className="text-xs font-semibold text-brand hover:underline">
-                {tText("Gérer")} →
-              </Link>
-            }
-          >
-            <div className="mb-3 rounded-xl border border-stone-100 bg-stone-50 p-2.5 text-xs text-stone-600">
-              <span className="font-semibold text-ink">{tText("Standard 1 an :")}</span> {tText("Les contrats d'abonnement durent 12 mois avec paiement flexible (CIB, Edahabia, Virement ou Chèque).")}
-            </div>
-
-            {!formules ? (
-              <p className="py-6 text-center text-xs text-stone-500">{tText("Chargement des formules...")}</p>
-            ) : formules.length === 0 ? (
-              <p className="py-6 text-center text-xs text-stone-500">{tText("Aucune formule configurée.")}</p>
-            ) : (
-              <ul className="space-y-3">
-                {formules.slice(0, 4).map((f) => (
-                  <li key={f.id} className="flex items-center justify-between rounded-xl border border-stone-100 bg-stone-50/50 p-3">
-                    <div>
-                      <p className="font-semibold text-ink">{f.nom}</p>
-                      <p className="text-xs text-stone-500">
-                        {f.duree % 12 === 0 ? `${f.duree / 12} ${tText("an(s)")}` : `${f.duree} ${tText("mois")}`} · {f.souscriptions} {tText("souscriptions")}
-                      </p>
-                    </div>
-                    <span className="font-bold text-brand">{formatDZD(f.prix)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="mt-4 border-t border-stone-100 pt-3">
-              <Link
-                href="/dashboard/abonnements"
-                className="flex items-center justify-between text-xs font-semibold text-stone-600 hover:text-brand"
-              >
-                <span>{tText("Valider les abonnements en attente")} ({totalImpayees})</span>
-                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden />
-              </Link>
-            </div>
-          </Panel>
-        </div>
-      </div>
-
-      {/* 5. Rapports & Exports */}
-      <div>
-        <section className={`${card} flex flex-col justify-between p-5`}>
-          <div>
-            <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
-                <ChartColumn className="h-4 w-4" aria-hidden />
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-ink">{tText("Rapports & Exports")}</h3>
-                <p className="text-xs text-stone-500">{tText("Extraction comptable consolidée")}</p>
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-stone-600 leading-relaxed">
-              {tText("Exportez instantanément les données complètes de la plateforme par période personnalisée : journal des règlements, balances financières, effectifs et listing exhaustif des copropriétaires.")}
-            </p>
-          </div>
-
-          <div className="mt-4 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-2">
-            <Link
-              href="/dashboard/rapports"
-              className="flex w-full items-center justify-between rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-ink hover:border-brand/40 hover:bg-stone-50 transition"
-            >
-              <span className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden />
-                {tText("Journal Financier Global (.CSV)")}
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 text-stone-400 rtl:rotate-180" aria-hidden />
+    <div className="space-y-6">
+      <PageHeader
+        title="Vue d'ensemble"
+        subtitle={residences.length === 0 ? undefined : [
+          plural(residences.length, "résidence", "résidences"),
+          plural(stats.totaux.batiments, "bâtiment", "bâtiments"),
+          plural(stats.totaux.appartements, "appartement", "appartements"),
+        ]
+          .map(tText)
+          .join(locale === "ar" ? "، " : ", ")}
+        actions={
+          residences.length > 0 && (
+            <Link href="/dashboard/ajouter-residence?nouvelle=1" className={button("primary")}>
+              <Plus className="h-4 w-4" aria-hidden />
+              {tText("Nouvelle résidence")}
             </Link>
-            <Link
-              href="/dashboard/rapports"
-              className="flex w-full items-center justify-between rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-ink hover:border-brand/40 hover:bg-stone-50 transition"
-            >
-              <span className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-blue-600" aria-hidden />
-                {tText("Registre National des Résidents")}
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 text-stone-400 rtl:rotate-180" aria-hidden />
-            </Link>
-          </div>
+          )
+        }
+      />
+
+      {prochaine >= 0 && (
+        <section className={card}>
+          <h2 className="px-5 pt-5 text-base font-semibold text-ink sm:px-6">{tText("Pour commencer")}</h2>
+          <ol className="mt-2 divide-y divide-stone-100 pb-2">
+            {etapes.map((etape, i) => (
+              <li key={etape.label} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-6">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                    etape.done ? "bg-stone-100 text-stone-600" : i === prochaine ? "bg-ink text-white" : "border border-stone-300 text-stone-600"
+                  }`}
+                >
+                  {etape.done ? <Check className="h-4 w-4" aria-label={tText("Fait")} /> : i + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-sm font-semibold ${etape.done ? "text-stone-500" : "text-ink"}`}>{tText(etape.label)}</p>
+                  {!etape.done && <p className="text-sm text-stone-600">{tText(etape.hint)}</p>}
+                </div>
+                {i === prochaine && (
+                  <Link href={etape.href} className={button("primary")}>
+                    {tText(etape.action)}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ol>
         </section>
-      </div>
+      )}
+
+      {residences.length > 0 && (
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          {/* Nobody can subscribe before the first account exists. */}
+          {admins.length > 0 && (
+            <>
+              <section className={`${card} lg:col-span-2`}>
+                <div className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-6">
+                  <h2 className="text-base font-semibold text-ink">{tText("Abonnements à suivre")}</h2>
+                  <Link href="/dashboard/abonnements" className="-my-2 py-2 text-sm font-semibold text-accent hover:underline">
+                    {tText("Tout voir")}
+                  </Link>
+                </div>
+                {suivi.lignes.length === 0 ? (
+                  <p className="px-5 pb-5 pt-2 text-sm text-stone-600 sm:px-6">{tText("Tous les abonnements sont à jour.")}</p>
+                ) : (
+                  <ul className="mt-2 max-h-[26rem] divide-y divide-stone-100 overflow-y-auto pb-2">
+                    {suivi.lignes.map((ligne) => (
+                      <li key={ligne.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3 sm:px-6">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${ligne.kind === "fin" ? "bg-stone-300" : "bg-brand"}`} aria-hidden />
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="font-semibold text-ink">{ligne.nom}</p>
+                          <p className="text-stone-600">{ligne.lieu ?? tText("Aucune résidence")}</p>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-4 ps-6 sm:w-auto sm:ps-0">
+                          <p className="text-sm text-stone-600">
+                            {ligne.kind === "paiement"
+                              ? tText(`${formatCurrency(ligne.montant)} à confirmer`)
+                              : ligne.kind === "fin"
+                                ? tText(`Se termine le ${date(ligne.fin)}`)
+                                : tText(ligne.fin ? `Terminé le ${date(ligne.fin)}` : "Aucun abonnement")}
+                          </p>
+                          {ligne.kind === "paiement" ? (
+                            <button type="button" disabled={busy !== null} onClick={() => void validerPaiement(ligne)} className={button("secondary")}>
+                              {tText("Marquer payé")}
+                            </button>
+                          ) : (
+                            <Link href={`/dashboard/abonnements?attribuer=${encodeURIComponent(ligne.idCompte)}`} className={button("secondary")}>
+                              {tText(ligne.kind === "aucun" && !ligne.fin ? "Attribuer" : "Renouveler")}
+                            </Link>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className={`${card} p-5 sm:p-6`}>
+                <h2 className="text-sm text-stone-600">{tText("Abonnements payés")}</h2>
+                <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-ink">{formatCurrency(encaisse)}</p>
+                {enAttente > 0 && <p className="mt-1 text-sm text-stone-600">{tText(`${formatCurrency(enAttente)} à confirmer`)}</p>}
+                <RevenusParMois mensuel={stats.mensuel} />
+              </section>
+            </>
+          )}
+
+          <div className="min-w-0 space-y-3 lg:col-span-3">
+            <h2 className="text-base font-semibold text-ink">{tText("Résidences")}</h2>
+            <DataTable columns={colonnes} rows={residences} rowKey={(r) => r.id} pageSize={10} />
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+// Paid subscriptions of the last 12 months, by the month they start (same figures as Statistics).
+function RevenusParMois({ mensuel }: { mensuel: Stats["mensuel"] }) {
+  const { tText, locale, formatCurrency } = useI18n();
+  const max = Math.max(...mensuel.map((m) => m.revenus));
+  if (max <= 0) return null;
+  const nom = (mois: string, style: "short" | "long") =>
+    new Date(`${mois}-01T00:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-DZ" : locale === "en" ? "en-GB" : "fr-FR", { month: style, year: style === "long" ? "numeric" : undefined, timeZone: "UTC" });
+  return (
+    <figure className="mt-10">
+      <ul className="flex h-28 items-end gap-0.5 border-b border-stone-300">
+        {mensuel.map((m) => {
+          const texte = `${nom(m.mois, "long")} : ${formatCurrency(m.revenus)}`;
+          return (
+            // The whole column answers the pointer, not only the bar.
+            <li key={m.mois} tabIndex={0} aria-label={texte} className="group relative flex h-full flex-1 items-end justify-center focus-visible:outline-none">
+              <span className="w-full max-w-5 rounded-t-sm bg-ink group-hover:bg-accent group-focus-visible:bg-accent" style={{ height: `${(m.revenus / max) * 100}%` }} />
+              <span className="pointer-events-none absolute bottom-full start-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-white group-hover:block group-focus-visible:block rtl:translate-x-1/2">
+                {texte}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-1.5 flex justify-between text-xs text-stone-600" aria-hidden>
+        <span>{nom(mensuel[0]!.mois, "short")}</span>
+        <span>{nom(mensuel.at(-1)!.mois, "short")}</span>
+      </div>
+      <figcaption className="mt-2 text-xs text-stone-600">{tText("Par mois de début, sur 12 mois")}</figcaption>
+    </figure>
   );
 }

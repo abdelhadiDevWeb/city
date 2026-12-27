@@ -74,7 +74,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex-1 bg-background" dir={isRTL ? "rtl" : "ltr"}>
       {/* Desktop sidebar with CSS logical positioning */}
-      <aside className="fixed inset-y-0 start-0 z-40 hidden w-64 border-e border-stone-200 bg-white lg:block print:hidden">
+      <aside className="fixed inset-y-0 start-0 z-40 hidden w-60 border-e border-stone-200 bg-white lg:block print:hidden">
         <Sidebar />
       </aside>
 
@@ -94,16 +94,20 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
 
       {/* Main content column with CSS logical padding */}
-      <div className="flex min-h-screen flex-col lg:ps-64 print:ps-0">
-        <Header onOpenMenu={() => setMenuOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
-        <main className="flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 print:pb-0">
+      <div className="flex min-h-screen flex-col lg:ps-60 print:ps-0">
+        <Header
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenCommand={() => setCommandOpen(true)}
+          onToggleEmergency={() => setEmergencyOpen((open) => !open)}
+        />
+        <main className="flex-1 px-3 pt-4 pb-10 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 print:pb-0">
           <div className="mx-auto w-full max-w-7xl">
             <SubscriptionBanner />
             {canAccess(pathname, role) ? (
               children
             ) : (
               <section className={`${card} mx-auto max-w-lg p-6 sm:p-8 text-center`}>
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-brand">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-ink">
                   <ShieldX className="h-6 w-6" aria-hidden />
                 </span>
                 <h1 className="mt-4 text-lg font-bold text-ink">

@@ -4725,7 +4725,10 @@ export function translateText(str: string, locale: Locale): string {
   // 1. Direct lowercase match
   const entry = TRANSLATIONS_MAP[lower];
   if (entry) {
-    return entry[locale] || entry.fr || str;
+    // The source text is already French: keep it as the page wrote it, capitals included.
+    if (locale === "fr" && entry.fr.toLowerCase() === lower) return str;
+    const found = entry[locale] || entry.fr || str;
+    return /^[A-ZÀ-Þ]/.test(trimmed) ? found.charAt(0).toUpperCase() + found.slice(1) : found;
   }
 
   const phrase = translatePhrase(trimmed, locale, (v) => translateText(v, locale));

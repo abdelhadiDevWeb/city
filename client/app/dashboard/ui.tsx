@@ -2,8 +2,7 @@
 
 import { flushSync } from "react-dom";
 import { useI18n } from "@/lib/i18n";
-import { Calendar, Check, ChevronRight, CircleAlert, Copy, Download, FileSpreadsheet, Info, KeyRound, MessageCircle, Pencil, Printer, Receipt, RefreshCw, Send, ShieldAlert, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
-import { formatDZD } from "@/lib/format";
+import { Check, ChevronRight, CircleAlert, Copy, FileSpreadsheet, Info, MessageCircle, Pencil, Printer, RefreshCw, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import {
   Fragment,
   createContext,
@@ -20,39 +19,43 @@ import { ApiError } from "@/lib/api";
 import { moisLabel } from "@/lib/finances-api";
 import type { Alerte } from "@/lib/annonces-api";
 
-export const card = "rounded-2xl border border-stone-200 bg-white shadow-[0_1px_2px_rgb(28_25_23/0.04)]";
+export const card = "rounded-2xl border border-stone-200 bg-white";
 
 type ButtonVariant = "primary" | "secondary" | "brand" | "danger" | "ghost";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-ink text-white hover:bg-stone-800",
-  secondary: "border border-stone-200 bg-white text-ink hover:border-stone-300 hover:bg-stone-50",
-  brand: "bg-brand text-white hover:bg-brand-hover",
-  danger: "border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:border-red-300",
+  secondary: "border border-stone-300 bg-white text-ink hover:bg-stone-50",
+  brand: "bg-accent text-white hover:bg-accent-hover",
+  danger: "border border-stone-200 bg-white text-red-700 hover:border-red-300 hover:bg-red-50",
   ghost: "text-stone-500 hover:bg-stone-100 hover:text-ink",
 };
 
 export function button(variant: ButtonVariant = "primary", size: "md" | "sm" = "md"): string {
-  const sizing = size === "md" ? "gap-2 rounded-xl px-4 py-2.5 text-sm" : "gap-1.5 rounded-lg px-3 py-1.5 text-xs";
-  return `inline-flex items-center justify-center whitespace-nowrap font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-60 ${sizing} ${BUTTON_VARIANTS[variant]}`;
+  const sizing = size === "md" ? "min-h-10 gap-2 rounded-xl px-4 py-2 text-sm sm:min-h-9 sm:px-3.5 sm:py-1.5" : "min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:min-h-8";
+  return `inline-flex items-center justify-center whitespace-nowrap font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-60 ${sizing} ${BUTTON_VARIANTS[variant]}`;
 }
+
+// A button that is only an icon: quiet until pointed at, so rows of them don't shout.
+export const iconButton =
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:w-8";
 
 export type Tone = "neutral" | "success" | "warning" | "danger" | "brand" | "dark";
 
 const PILL_TONES: Record<Tone, string> = {
-  neutral: "border-stone-200 bg-stone-50 text-stone-700",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  warning: "border-amber-200 bg-amber-50 text-amber-700",
-  danger: "border-red-200 bg-red-50 text-red-700",
-  brand: "border-orange-200 bg-orange-50 text-orange-700",
-  dark: "border-ink bg-ink text-white",
+  neutral: "bg-stone-100 text-stone-700",
+  success: "bg-emerald-50 text-emerald-800",
+  warning: "bg-amber-50 text-amber-800",
+  danger: "bg-red-50 text-red-700",
+  brand: "bg-orange-50 text-accent",
+  dark: "bg-ink text-white",
 };
 
 export function Pill({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   const { tText } = useI18n();
   const content = typeof children === "string" ? tText(children) : children;
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold ${PILL_TONES[tone]}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${PILL_TONES[tone]}`}>
       {content}
     </span>
   );
@@ -60,36 +63,33 @@ export function Pill({ tone = "neutral", children }: { tone?: Tone; children: Re
 
 export function AccountStatusPill({ actif }: { actif: boolean }) {
   const { tText } = useI18n();
-  return <Pill tone={actif ? "success" : "danger"}>{actif ? tText("Compte actif") : tText("Compte inactif")}</Pill>;
+  return <Pill tone={actif ? "success" : "warning"}>{actif ? tText("Compte actif") : tText("Compte inactif")}</Pill>;
 }
 
 export function PageHeader({
-  icon: Icon,
   title,
   subtitle,
   actions,
 }: {
-  icon: LucideIcon;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   actions?: ReactNode;
 }) {
   const { tText } = useI18n();
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">
-          <Icon className="h-6 w-6 shrink-0 text-brand" strokeWidth={2.2} aria-hidden />
+        <h1 className="text-2xl font-bold tracking-tight text-ink">
           {typeof title === "string" ? tText(title) : title}
         </h1>
-        <p className="mt-1 text-sm text-stone-500">{typeof subtitle === "string" ? tText(subtitle) : subtitle}</p>
+        {subtitle && <p className="mt-1 text-sm text-stone-500">{tText(subtitle)}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-auto print:hidden">{actions}</div>}
     </div>
   );
 }
 
-export type TabItem<T extends string> = { id: T; label: string; icon: LucideIcon; count?: number };
+export type TabItem<T extends string> = { id: T; label: string; count?: number };
 
 export function Tabs<T extends string>({
   tabs,
@@ -102,8 +102,8 @@ export function Tabs<T extends string>({
 }) {
   const { tText } = useI18n();
   return (
-    <div role="tablist" className="print:hidden -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-      {tabs.map(({ id, label, icon: Icon, count }) => {
+    <div role="tablist" className="print:hidden flex gap-6 overflow-x-auto [scrollbar-width:none] border-b border-stone-200">
+      {tabs.map(({ id, label, count }) => {
         const selected = id === active;
         return (
           <button
@@ -112,13 +112,12 @@ export function Tabs<T extends string>({
             type="button"
             aria-selected={selected}
             onClick={() => onChange(id)}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              selected ? "bg-ink text-white shadow-sm" : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-ink"
+            className={`inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+              selected ? "border-ink text-ink" : "border-transparent text-stone-500 hover:border-stone-300 hover:text-ink"
             }`}
           >
-            <Icon className={`h-4 w-4 ${selected ? "text-brand" : ""}`} aria-hidden />
             {tText(label)}
-            {count !== undefined && <span className={selected ? "text-white/70" : "text-stone-400"}>({count})</span>}
+            {count !== undefined && <span className="font-normal tabular-nums text-stone-500">{count}</span>}
           </button>
         );
       })}
@@ -141,11 +140,47 @@ export function Panel({
   return (
     <section className={`${card} p-5 ${className}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-bold text-ink">{typeof title === "string" ? tText(title) : title}</h2>
+        <h2 className="text-base font-semibold text-ink">{typeof title === "string" ? tText(title) : title}</h2>
         {badge}
       </div>
       {children}
     </section>
+  );
+}
+
+export type Figure = { label: string; value: ReactNode; hint?: string; danger?: boolean };
+
+// The page's key numbers: one strip, no icons, two per line on phones.
+export function Figures({ items }: { items: Figure[] }) {
+  const { tText } = useI18n();
+  const columns = items.length === 3 ? "sm:grid-cols-3" : "xl:grid-cols-4";
+  return (
+    <dl className={`${card} grid grid-cols-2 print:grid-cols-4 gap-px overflow-hidden bg-stone-200 ${columns}`}>
+      {items.map(({ label, value, hint, danger }) => (
+        <div key={label} className={`bg-white p-4 sm:p-5 ${items.length % 2 ? "last:col-span-2 sm:last:col-span-1" : ""}`}>
+          <dt className="text-sm text-stone-600">{tText(label)}</dt>
+          <dd className={`mt-1 text-lg font-semibold tabular-nums tracking-tight sm:text-2xl print:text-base ${danger ? "text-red-700" : "text-ink"}`}>{value}</dd>
+          {hint && <dd className="mt-0.5 text-xs text-stone-600">{tText(hint)}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function SearchInput({ value, onChange, placeholder = "Rechercher..." }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const { tText } = useI18n();
+  return (
+    <div className="relative w-full sm:w-72">
+      <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={tText(placeholder)}
+        aria-label={tText(placeholder)}
+        className="min-h-10 w-full rounded-xl border border-stone-300 bg-white py-1.5 pe-3 ps-9 text-base text-ink placeholder:text-stone-500 focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink sm:min-h-9 sm:text-sm"
+      />
+    </div>
   );
 }
 
@@ -154,7 +189,7 @@ export function StatLine({ label, value, strong = false }: { label: string; valu
   return (
     <div className="flex items-center justify-between gap-4 py-1.5 text-sm">
       <span className="text-stone-500">{typeof label === "string" ? tText(label) : label}</span>
-      <span className={`text-right ${strong ? "font-mono text-base font-bold text-ink" : "font-semibold text-ink"}`}>{value}</span>
+      <span className={`text-end ${strong ? "text-base font-bold tabular-nums text-ink" : "font-semibold tabular-nums text-ink"}`}>{value}</span>
     </div>
   );
 }
@@ -162,8 +197,8 @@ export function StatLine({ label, value, strong = false }: { label: string; valu
 export function ProgressBar({ value, label }: { value: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, value));
   return (
-    <div role="progressbar" aria-label={label} aria-valuenow={clamped} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
-      <div className="h-full rounded-full bg-brand" style={{ width: `${clamped}%` }} />
+    <div role="progressbar" aria-label={label} aria-valuenow={clamped} aria-valuemin={0} aria-valuemax={100} className="h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
+      <div className="h-full rounded-full bg-ink" style={{ width: `${clamped}%` }} />
     </div>
   );
 }
@@ -218,36 +253,42 @@ export function DataTable<T>({
 
   return (
     <div className={`${card} overflow-hidden`}>
-      {toolbar && <div className="print:hidden border-b border-stone-200 bg-stone-50/50 p-3 sm:p-3.5 overflow-x-auto">{toolbar}</div>}
+      {toolbar && <div className="print:hidden border-b border-stone-200 p-3 sm:p-3.5">{toolbar}</div>}
 
       {/* Phones: one card per row instead of a table that scrolls sideways. */}
-      <ul className="divide-y divide-stone-100 sm:hidden print:hidden">
+      <ul className="divide-y divide-stone-100 lg:hidden print:hidden">
         {visible.length === 0 ? (
           <li className="px-4 py-10 text-center text-sm text-stone-500">{emptyContent}</li>
         ) : (
           visible.map((row) => (
-            <li key={rowKey(row)} className="space-y-2 px-4 py-4">
-              {columns.map((col) => (
-                <div key={col.header} className={`flex gap-3 text-sm ${col.align === "right" ? "justify-between" : "flex-col"}`}>
-                  {col.header && <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">{tText(col.header)}</span>}
-                  <div className={`min-w-0 text-stone-700 ${col.align === "right" ? "[&>*]:flex-wrap [&>*]:justify-end" : ""}`}>{col.cell(row)}</div>
-                </div>
-              ))}
+            <li key={rowKey(row)} className="space-y-1.5 px-4 py-4">
+              {columns.map((col, i) =>
+                i === 0 ? (
+                  <div key={col.header} className="text-sm">{col.cell(row)}</div>
+                ) : isActionColumn(col.header) ? (
+                  <div key={col.header} className="pt-1 text-sm [&>*]:flex-wrap [&>*]:justify-start">{col.cell(row)}</div>
+                ) : (
+                  <div key={col.header} className="flex items-baseline justify-between gap-4 text-sm">
+                    <span className="shrink-0 text-stone-600">{tText(col.header)}</span>
+                    <div className="min-w-0 text-end tabular-nums text-stone-700 [&>*]:justify-end [&_.items-start]:items-end">{col.cell(row)}</div>
+                  </div>
+                ),
+              )}
               {details?.(row)}
             </li>
           ))
         )}
       </ul>
 
-      <div className="hidden overflow-x-auto sm:block print:block print:overflow-visible">
+      <div className="hidden overflow-x-auto lg:block print:block print:overflow-visible">
         <table className="w-full min-w-[640px] print:min-w-0 print:text-xs text-start text-sm">
-          <thead className="border-b border-stone-200 bg-stone-50/80">
+          <thead className="border-b border-stone-200">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.header}
                   scope="col"
-                  className={`px-4 sm:px-5 py-3 text-[11px] font-bold uppercase tracking-wide text-stone-500 ${col.align === "right" ? "text-end" : "text-start"} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
+                  className={`px-4 sm:px-5 py-2.5 text-xs font-medium text-stone-500 ${col.align === "right" ? "text-end" : "text-start"} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
                 >
                   {tText(col.header)}
                 </th>
@@ -268,7 +309,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.header}
-                      className={`px-4 sm:px-5 py-3.5 align-middle text-stone-700 ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
+                      className={`px-4 sm:px-5 py-3 align-middle tabular-nums text-stone-700 ${col === columns[0] ? "min-w-40 print:min-w-0" : ""} ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
                     >
                       {col.cell(row)}
                     </td>
@@ -321,7 +362,7 @@ export function FacetFilter<T extends string>({
 }) {
   const { tText } = useI18n();
   return (
-    <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-stone-200 bg-stone-100/70 p-1">
+    <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-stone-100 p-1">
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -329,18 +370,16 @@ export function FacetFilter<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:min-h-7 ${
               active
-                ? "border border-stone-200 bg-white text-ink shadow-xs"
-                : "text-stone-600 hover:bg-white/60 hover:text-ink"
+                ? "bg-white text-ink ring-1 ring-stone-200"
+                : "text-stone-600 hover:text-ink"
             }`}
           >
             <span>{tText(opt.label)}</span>
             {opt.count !== undefined && (
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                  active ? "bg-stone-100 text-ink" : "bg-stone-200/80 text-stone-600"
-                }`}
+                className="font-normal tabular-nums text-stone-500"
               >
                 {opt.count}
               </span>
@@ -370,22 +409,22 @@ export function QuotaProgress({
   const isWarning = ratio >= 0.8 && !isFull;
 
   return (
-    <div className="space-y-1.5 rounded-xl border border-stone-200/80 bg-stone-50/70 p-3">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold text-stone-700">{tText(label)}</span>
-        <span className="font-mono font-bold text-ink">
+        <span className="font-semibold tabular-nums text-ink">
           {current} / {max} {unit ? tText(unit) : ""}
           {isFull ? (
-            <span className="ml-2 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{tText("Complet")}</span>
+            <span className="ms-2 text-xs font-semibold text-amber-800">{tText("Complet")}</span>
           ) : isWarning ? (
-            <span className="ml-2 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{tText("Proche limite")}</span>
+            <span className="ms-2 text-xs font-semibold text-amber-800">{tText("Proche limite")}</span>
           ) : null}
         </span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200/70">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
         <div
           className={`h-full rounded-full transition-all duration-300 ${
-            isFull ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-brand"
+            isFull || isWarning ? "bg-brand" : "bg-ink"
           }`}
           style={{ width: `${pct}%` }}
         />
@@ -440,7 +479,7 @@ export function PasswordGeneratorInput({
         <button
           type="button"
           onClick={generatePassword}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
         >
           <RefreshCw className="h-3 w-3" /> {tText("Générer automatiquement")}
         </button>
@@ -451,13 +490,13 @@ export function PasswordGeneratorInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={tText("Entrez ou générez un mot de passe")}
-          className={`${inputClass} pe-24 font-mono text-xs`}
+          className={`${inputClass} pe-24 font-mono text-sm`}
         />
         <button
           type="button"
           onClick={copyPassword}
           disabled={!value}
-          className="absolute end-1.5 top-1.5 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-[11px] font-semibold text-stone-700 transition hover:bg-stone-100 disabled:opacity-40"
+          className="absolute end-1.5 top-1.5 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 disabled:opacity-40"
         >
           {copied ? (
             <>
@@ -470,7 +509,7 @@ export function PasswordGeneratorInput({
           )}
         </button>
       </div>
-      {hint && <p className="text-[11px] text-stone-500">{tText(hint)}</p>}
+      {hint && <p className="text-xs text-stone-500">{tText(hint)}</p>}
     </div>
   );
 }
@@ -488,7 +527,7 @@ export function Breadcrumbs({
         const translatedLabel = tText(item.label);
         return (
           <div key={item.label} className="flex items-center gap-1.5">
-            {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-stone-400 rtl:rotate-180" />}
+            {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-stone-500 rtl:rotate-180" />}
             {item.onClick ? (
               <button
                 type="button"
@@ -523,18 +562,16 @@ export function EmptyState({
   const { tText } = useI18n();
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center sm:p-12">
-      <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 text-stone-500 shadow-inner">
-        <Icon className="h-7 w-7 text-stone-600" />
-      </div>
+      <Icon className="mb-3 h-6 w-6 text-stone-500" aria-hidden />
       <h3 className="text-base font-bold text-ink">{tText(title)}</h3>
-      <p className="mt-1 max-w-sm text-xs text-stone-500">{tText(description)}</p>
+      <p className="mt-1 max-w-sm text-sm text-stone-500">{tText(description)}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
 
 export function Mono({ children, strong = false, className = "" }: { children: ReactNode; strong?: boolean; className?: string }) {
-  return <span className={`whitespace-nowrap font-mono ${strong ? "font-bold text-ink" : "text-xs text-stone-600"} ${className}`}>{children}</span>;
+  return <span className={`whitespace-nowrap tabular-nums ${strong ? "font-semibold text-ink" : "text-sm text-stone-600"} ${className}`}>{children}</span>;
 }
 
 export function Menu({
@@ -579,7 +616,7 @@ export function Menu({
       {open && (
         <div
           role="menu"
-          className={`absolute top-full z-40 mt-2 ${width} max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto overflow-hidden rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl shadow-stone-900/10 ${
+          className={`absolute top-full z-40 mt-2 ${width} max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto overflow-hidden rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl ${
             align === "right" ? "end-0" : "start-0"
           }`}
         >
@@ -614,7 +651,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div aria-live="polite" className="print:hidden pointer-events-none fixed bottom-5 end-5 z-50 flex flex-col items-end gap-2">
         {toasts.map((t) => (
           <div key={t.id} className="pointer-events-auto flex max-w-sm items-start gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden />
             {tText(t.message)}
           </div>
         ))}
@@ -640,7 +676,7 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg"
     <span
       aria-hidden
       className={`flex shrink-0 items-center justify-center rounded-full bg-stone-100 font-bold text-stone-700 ${
-        size === "md" ? "h-8 w-8 text-[11px]" : "h-11 w-11 text-sm"
+        size === "md" ? "h-8 w-8 text-xs" : "h-11 w-11 text-sm"
       }`}
     >
       {letters}
@@ -702,7 +738,7 @@ export function Modal({
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button type="button" aria-label={tText("Fermer")} onClick={onClose} className="print:hidden absolute inset-0 h-full w-full cursor-default bg-ink/40" />
-      <div ref={panel} tabIndex={-1} data-print-window className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl transition-all">
+      <div ref={panel} tabIndex={-1} data-print-window className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[10px] sm:rounded-[10px] bg-white p-5 sm:p-6 shadow-2xl">
         {/* Mobile handle indicator */}
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-300 sm:hidden" />
         <div className="flex items-start justify-between gap-4">
@@ -712,7 +748,7 @@ export function Modal({
             </h2>
             {description && <p className="mt-1 text-sm text-stone-500">{typeof description === "string" ? tText(description) : description}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label={tText("Fermer")} className="print:hidden rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-ink">
+          <button type="button" onClick={onClose} aria-label={tText("Fermer")} className="print:hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-ink">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -723,7 +759,7 @@ export function Modal({
 }
 
 export const inputClass =
-  "block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-stone-50";
+  "block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 min-h-10 text-sm text-ink placeholder:text-stone-500 transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:bg-stone-100";
 
 export function Field({ label, hint, className = "", ...inputProps }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const { tText } = useI18n();
@@ -739,7 +775,7 @@ export function Field({ label, hint, className = "", ...inputProps }: { label: s
         {...inputProps}
         placeholder={inputProps.placeholder ? tText(inputProps.placeholder) : undefined}
       />
-      {hint && <p className="text-[11px] text-stone-500">{tText(hint)}</p>}
+      {hint && <p className="text-xs text-stone-500">{tText(hint)}</p>}
     </div>
   );
 }
@@ -848,43 +884,42 @@ export function ConfirmModal({
   );
 }
 
+export function DeleteButton({ label = "Supprimer", onClick }: { label?: string; onClick: () => void }) {
+  const { tText } = useI18n();
+  return (
+    <button type="button" onClick={onClick} title={tText(label)} aria-label={tText(label)} className={`${iconButton} hover:bg-red-50 hover:text-red-700`}>
+      <Trash2 className="h-4 w-4" aria-hidden />
+    </button>
+  );
+}
+
 export function ActionGroup({
   onEdit,
   onDelete,
   editLabel = "Modifier",
   deleteLabel = "Supprimer",
-  compact = false,
 }: {
   onEdit?: () => void;
   onDelete?: () => void;
   editLabel?: string;
   deleteLabel?: string;
-  compact?: boolean;
 }) {
   const { tText } = useI18n();
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-0.5">
       {onEdit && (
         <button
           type="button"
           onClick={onEdit}
           title={tText(editLabel)}
           aria-label={tText(editLabel)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 shadow-xs transition hover:border-stone-300 hover:bg-stone-50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className={iconButton}
         >
-          <Pencil className="h-3.5 w-3.5" aria-hidden />
+          <Pencil className="h-4 w-4" aria-hidden />
         </button>
       )}
       {onDelete && (
-        <button
-          type="button"
-          onClick={onDelete}
-          title={tText(deleteLabel)}
-          aria-label={tText(deleteLabel)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50/70 text-red-600 shadow-xs transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-        >
-          <Trash2 className="h-3.5 w-3.5" aria-hidden />
-        </button>
+        <DeleteButton label={deleteLabel} onClick={onDelete} />
       )}
     </div>
   );
@@ -933,15 +968,22 @@ export function periodRange(type: "month" | "quarter" | "year" | "all"): { start
   return { start: iso(new Date(year, first, 1)), end: iso(new Date(year, first + count, 0)) };
 }
 
+const PERIODS = [
+  { id: "month", label: "Ce mois" },
+  { id: "quarter", label: "Ce trimestre" },
+  { id: "year", label: "Cette année" },
+  { id: "all", label: "Toutes les dates" },
+] as const;
+
+const dateInput = "min-h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-sm text-ink focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink";
+
 export function ExportPeriodToolbar({
-  title = "Exporter les données",
   onExportCsv,
   onPrint,
   startDate = "",
   endDate = "",
   onPeriodChange,
 }: {
-  title?: string;
   onExportCsv?: () => void;
   onPrint?: () => void;
   // Left out for lists that show a current situation (residents, unpaid dues): a period means nothing there.
@@ -950,92 +992,57 @@ export function ExportPeriodToolbar({
   onPeriodChange?: (start: string, end: string) => void;
 }) {
   const { tText } = useI18n();
-
-  function setPreset(type: "month" | "quarter" | "year" | "all") {
-    const { start, end } = periodRange(type);
-    onPeriodChange?.(start, end);
-  }
-
-  const cleanTitle = (title || "Exporter les données").replace(/[\s:]+$/, "");
+  const preset = PERIODS.find(({ id }) => periodRange(id).start === startDate && periodRange(id).end === endDate)?.id;
+  const [ownDates, setOwnDates] = useState(false);
+  const custom = ownDates || !preset;
 
   return (
-    <div className={`${card} print:hidden flex flex-col gap-3 p-4 text-xs sm:flex-row sm:items-center sm:justify-between`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1.5 font-bold text-ink">
-          <Calendar className="h-4 w-4 text-brand" aria-hidden />
-          {tText(cleanTitle)}{onPeriodChange && " :"}
-        </span>
-        {onPeriodChange && (<>
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => onPeriodChange(e.target.value, endDate)}
-            className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-          />
-          <span className="text-stone-400">➔</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => onPeriodChange(startDate, e.target.value)}
-            className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-          />
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setPreset("month")}
-            className="rounded-md border border-stone-200 bg-stone-50 px-2 py-1 font-medium text-stone-600 hover:bg-stone-100"
-          >
-            {tText("Ce mois")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPreset("quarter")}
-            className="rounded-md border border-stone-200 bg-stone-50 px-2 py-1 font-medium text-stone-600 hover:bg-stone-100"
-          >
-            {tText("Trimestre")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPreset("year")}
-            className="rounded-md border border-stone-200 bg-stone-50 px-2 py-1 font-medium text-stone-600 hover:bg-stone-100"
-          >
-            {tText("Année")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPreset("all")}
-            className="rounded-md border border-stone-200 bg-stone-50 px-2 py-1 font-medium text-stone-600 hover:bg-stone-100"
-          >
-            {tText("Tout")}
-          </button>
-        </div>
-        </>)}
-      </div>
-
-      <div className="flex items-center gap-2 self-end sm:self-auto">
-        {onExportCsv && (
-          <button
-            type="button"
-            onClick={onExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
-            {tText("Excel / CSV")}
-          </button>
-        )}
-        {onPrint && (
-          <button
-            type="button"
-            onClick={onPrint}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-semibold text-stone-700 shadow-xs hover:bg-stone-50 hover:text-ink"
-          >
-            <Printer className="h-3.5 w-3.5 text-stone-500" aria-hidden />
-            {tText("Imprimer / PDF")}
-          </button>
-        )}
-      </div>
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
+      {onPeriodChange && (
+        <>
+          <label className="inline-flex items-center gap-2 text-sm text-stone-600">
+            {tText("Période à exporter")}
+            <select
+              value={custom ? "custom" : preset}
+              onChange={(e) => {
+                const choice = PERIODS.find(({ id }) => id === e.target.value);
+                setOwnDates(!choice);
+                if (choice) {
+                  const { start, end } = periodRange(choice.id);
+                  onPeriodChange(start, end);
+                }
+              }}
+              className={dateInput}
+            >
+              {PERIODS.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {tText(label)}
+                </option>
+              ))}
+              <option value="custom">{tText("Choisir les dates")}</option>
+            </select>
+          </label>
+          {custom && (
+            <span className="flex items-center gap-1.5">
+              <input type="date" aria-label={tText("Du")} value={startDate} onChange={(e) => onPeriodChange(e.target.value, endDate)} className={dateInput} />
+              <span className="text-stone-500" aria-hidden>–</span>
+              <input type="date" aria-label={tText("Au")} value={endDate} onChange={(e) => onPeriodChange(startDate, e.target.value)} className={dateInput} />
+            </span>
+          )}
+        </>
+      )}
+      {onExportCsv && (
+        <button type="button" onClick={onExportCsv} className={button("secondary", "sm")}>
+          <FileSpreadsheet className="h-4 w-4" aria-hidden />
+          {tText("Exporter")}
+        </button>
+      )}
+      {onPrint && (
+        <button type="button" onClick={onPrint} className={button("secondary", "sm")}>
+          <Printer className="h-4 w-4" aria-hidden />
+          {tText("Imprimer")}
+        </button>
+      )}
     </div>
   );
 }
@@ -1081,32 +1088,31 @@ export function QuittanceModal({
   const whatsappMsg = `Bonjour ${paiement.resident}, voici votre quittance de règlement des charges de copropriété${mois} pour le logement ${paiement.logement} : Montant ${formatCurrency(paiement.montant)}, date ${paiement.date}, réf ${paiement.reference}. Document officiel délivré par le Syndic ${residenceNom}. Merci pour votre contribution !`;
 
   return (
-    <Modal title={tText("Quittance de Cotisation & Charges")} description={tText("Reçu d'encaissement officiel pour le copropriétaire ou locataire.")} onClose={onClose}>
-      <div id="quittance-print" className="space-y-6 rounded-2xl border border-stone-200 bg-stone-50/50 p-6 text-sm">
+    <Modal title="Quittance" onClose={onClose}>
+      <div id="quittance-print" className="space-y-6 rounded-2xl border border-stone-200 bg-white p-6 text-sm">
         <div className="flex items-start justify-between border-b border-stone-200 pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white font-black text-sm">C</span>
-              <span className="text-base font-extrabold tracking-tight text-ink">CITY SYNDIC</span>
+              <span className="text-base font-bold text-ink">{residenceNom}</span>
             </div>
-            <p className="mt-1 text-xs text-stone-500">{residenceNom}</p>
+            <p className="mt-0.5 text-xs text-stone-600">{tText("Reçu de paiement")}</p>
           </div>
-          <div className="text-right">
-            <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-              {paiement.acompte ? tText("ACOMPTE REÇU") : tText("ACQUITTÉ")}
+          <div className="text-end">
+            <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">
+              {paiement.acompte ? tText("Acompte") : tText("Payé")}
             </span>
-            <p className="mt-1 font-mono text-xs text-stone-500">{tText("Réf :")} {paiement.reference}</p>
+            <p className="mt-1 tabular-nums text-xs text-stone-500">{tText("Réf :")} {paiement.reference}</p>
           </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-stone-400">{tText("Copropriétaire / Résident")}</p>
+            <p className="text-xs font-bold text-stone-500">{tText("Résident")}</p>
             <p className="mt-0.5 text-sm font-bold text-ink">{paiement.resident}</p>
-            {paiement.telephone && <p className="font-mono text-xs text-stone-500">{paiement.telephone}</p>}
+            {paiement.telephone && <p className="tabular-nums text-xs text-stone-500">{paiement.telephone}</p>}
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-stone-400">{tText("Logement Assigné")}</p>
+            <p className="text-xs font-bold text-stone-500">{tText("Logement")}</p>
             <p className="mt-0.5 text-sm font-bold text-ink">{paiement.logement}</p>
             <p className="text-xs text-stone-500">{tText("Charges communes & entretien")}</p>
           </div>
@@ -1116,7 +1122,7 @@ export function QuittanceModal({
           <div className="flex items-center justify-between border-b border-stone-100 pb-2 text-xs text-stone-500">
             <span>{tText("Désignation")}</span>
             <span>{tText("Date d'encaissement")}</span>
-            <span>{tText("Montant Réglé")}</span>
+            <span>{tText("Montant")}</span>
           </div>
           <div className="flex items-center justify-between pt-3">
             <div>
@@ -1125,16 +1131,16 @@ export function QuittanceModal({
               <p className="text-xs text-stone-500">{tText("Règlement par")} {paiement.mode}</p>
             </div>
             <span className="text-xs text-stone-600">{paiement.date}</span>
-            <span className="font-mono text-lg font-bold text-emerald-600">+{formatCurrency(paiement.montant)}</span>
+            <span className="tabular-nums text-lg font-bold text-ink">{formatCurrency(paiement.montant)}</span>
           </div>
         </div>
 
         <div className="flex items-center justify-between text-xs text-stone-500">
           <div>
-            <span className="font-medium text-stone-400">{tText("Encaissé par :")} </span>
+            <span className="font-medium text-stone-500">{tText("Encaissé par :")} </span>
             <span className="font-semibold text-ink">{paiement.encaissePar || tText("Administration du Syndic")}</span>
           </div>
-          <div className="text-right italic">
+          <div className="text-end italic">
             {tText("Document officiel tenant lieu de reçu de paiement.")}
           </div>
         </div>
@@ -1146,9 +1152,9 @@ export function QuittanceModal({
           <button
             type="button"
             onClick={() => shareViaWhatsApp(paiement.telephone, whatsappMsg)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-stone-50"
           >
-            <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
+            <MessageCircle className="h-4 w-4" aria-hidden />
             {tText("Partager WhatsApp")}
           </button>
           <button
@@ -1238,7 +1244,7 @@ export function RelanceMiseEnDemeureModal({
             type="button"
             onClick={() => setLevel("amiable")}
             className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition ${
-              level === "amiable" ? "bg-amber-100 text-amber-900 shadow-xs" : "text-stone-600 hover:bg-stone-200/50"
+              level === "amiable" ? "bg-white text-ink shadow-xs" : "text-stone-600 hover:bg-stone-200/50"
             }`}
           >
             {tText("1. Rappel Amiable")}
@@ -1247,7 +1253,7 @@ export function RelanceMiseEnDemeureModal({
             type="button"
             onClick={() => setLevel("avertissement")}
             className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition ${
-              level === "avertissement" ? "bg-red-100 text-red-900 shadow-xs" : "text-stone-600 hover:bg-stone-200/50"
+              level === "avertissement" ? "bg-white text-ink shadow-xs" : "text-stone-600 hover:bg-stone-200/50"
             }`}
           >
             {tText("2. Avertissement")}
@@ -1271,7 +1277,7 @@ export function RelanceMiseEnDemeureModal({
               <p className="text-xs text-stone-600 font-semibold">{residenceNom}</p>
               <p className="text-xs text-stone-500">{tText("Bureau de gestion immobilière")}</p>
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <Pill tone={current.badgeTone}>{tText(current.badge)}</Pill>
               <p className="mt-1 text-xs text-stone-500">{tText("Date :")}{" "}{today}</p>
             </div>
@@ -1279,28 +1285,28 @@ export function RelanceMiseEnDemeureModal({
 
           <div className="grid gap-3 sm:grid-cols-2 rounded-xl bg-stone-50 p-4 border border-stone-200">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">{tText("Destinataire (Copropriétaire)")}</p>
+              <p className="text-xs font-bold text-stone-500">{tText("Destinataire (Copropriétaire)")}</p>
               <p className="text-sm font-bold text-ink mt-0.5">{impaye.resident}</p>
               <p className="text-xs text-stone-600">{tText("Logement")} : {impaye.logement}</p>
-              {impaye.telephone && <p className="font-mono text-xs text-stone-500">{impaye.telephone}</p>}
+              {impaye.telephone && <p className="tabular-nums text-xs text-stone-500">{impaye.telephone}</p>}
             </div>
-            <div className="sm:text-right">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">{tText("Situation Comptable")}</p>
-              <p className="font-mono text-base font-black text-red-600 mt-0.5">{formatCurrency(impaye.totalDu)}</p>
+            <div className="sm:text-end">
+              <p className="text-xs font-bold text-stone-500">{tText("Situation Comptable")}</p>
+              <p className="tabular-nums text-base font-bold text-ink mt-0.5">{formatCurrency(impaye.totalDu)}</p>
               <p className="text-xs text-stone-500">{impaye.moisImpayes} {tText("mois impayés")}</p>
-              <p className="text-xs text-stone-400">{tText("Dernier règlement")} : {impaye.dernierReglement || "Néant"}</p>
+              <p className="text-xs text-stone-500">{tText("Dernier règlement")} : {impaye.dernierReglement || "Néant"}</p>
             </div>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-bold uppercase text-stone-700 tracking-wide">
+            <p className="text-xs font-bold text-stone-700">
               {tText("Objet :")}{" "}<span className="text-ink">{current.objet}</span>
             </p>
             <p className="text-xs leading-relaxed text-stone-700">{current.intro}</p>
-            <div className="rounded-lg border border-red-200 bg-red-50/60 p-3 text-xs font-medium text-red-900 leading-relaxed">
+            <div className="rounded-lg border border-stone-300 p-3 text-xs font-medium text-ink leading-relaxed">
               {current.actionText}{" "}{tText("Délai accordé :")}{" "}<strong className="underline">{current.delai}</strong>.
             </div>
-            <p className="text-[11px] leading-relaxed text-stone-500 italic border-l-2 border-stone-300 pl-3">
+            <p className="text-xs leading-relaxed text-stone-500 italic border-l-2 border-stone-300 pl-3">
               {current.legalNotice}
             </p>
           </div>
@@ -1308,9 +1314,9 @@ export function RelanceMiseEnDemeureModal({
           <div className="flex items-end justify-between border-t border-stone-200 pt-4 text-xs text-stone-600">
             <div>
               <p className="font-semibold text-ink">{tText("Pour le Syndic de Copropriété")}</p>
-              <p className="text-[11px] text-stone-400">{tText("Signature & Cachet Officiel")}</p>
+              <p className="text-xs text-stone-500">{tText("Signature & Cachet Officiel")}</p>
             </div>
-            <div className="h-14 w-32 border border-dashed border-stone-300 rounded flex items-center justify-center text-[10px] text-stone-400 italic">
+            <div className="h-14 w-32 border border-dashed border-stone-300 rounded flex items-center justify-center text-xs text-stone-500 italic">
               {tText("Emplacement Cachet")}
             </div>
           </div>
@@ -1324,9 +1330,9 @@ export function RelanceMiseEnDemeureModal({
           <button
             type="button"
             onClick={() => shareViaWhatsApp(impaye.telephone, current.whatsappIntro)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-stone-50"
           >
-            <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
+            <MessageCircle className="h-4 w-4" aria-hidden />
             {tText("Envoyer via WhatsApp")}
           </button>
           <button

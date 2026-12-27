@@ -2,22 +2,9 @@
 
 import { useI18n } from "@/lib/i18n";
 import {
-  AlertTriangle,
-  CalendarDays,
-  CheckCircle2,
-  Clock,
   Download,
   Paperclip,
-  FileSignature,
-  FileSpreadsheet,
-  FileText,
-  FolderOpen,
-  Lock,
   Plus,
-  Printer,
-  Search,
-  ShieldCheck,
-  Upload,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -33,13 +20,15 @@ import {
   type DocumentResidence,
   type DocumentsData,
 } from "@/lib/documents-api";
-import { formatDZD } from "@/lib/format";
+import { formatDZD, jourMoisAn } from "@/lib/format";
 import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import {
   ActionGroup,
   ConfirmModal,
   DataTable,
   ExportPeriodToolbar,
+  Figures,
+  SearchInput,
   FacetFilter,
   Field,
   FormError,
@@ -89,7 +78,7 @@ const DOCUMENT_CATEGORIES = [
 ];
 
 export default function DocumentsPage() {
-  const { t, locale, isRTL, tText } = useI18n();
+  const { tText } = useI18n();
   const notify = useToast();
   const canManage = useCanManageResidence();
   const [data, setData] = useState<DocumentsData | null>(null);
@@ -163,8 +152,8 @@ export default function DocumentsPage() {
   });
 
   const tabs: TabItem<TabId>[] = [
-    { id: "contrats", label: "Contrats prestataires", icon: FileSignature, count: contrats.length },
-    { id: "documents", label: "Coffre-fort & Documents", icon: FolderOpen, count: documentsResidence.length },
+    { id: "contrats", label: "Contrats", count: contrats.length },
+    { id: "documents", label: "Documents", count: documentsResidence.length },
   ];
 
   function handleExportCsv() {
@@ -237,23 +226,18 @@ export default function DocumentsPage() {
     {
       header: "Objet du contrat",
       cell: (c) => (
-        <span className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-brand">
-            <FileSignature className="h-3.5 w-3.5" aria-hidden />
-          </span>
-          <span className="font-semibold text-ink">{c.objet}</span>
-        </span>
+        <span className="font-semibold text-ink">{c.objet}</span>
       ),
     },
     { header: "Prestataire", cell: (c) => <span className="font-medium text-stone-700">{c.prestataire}</span> },
-    { header: "Date Début", cell: (c) => <span className="text-stone-500">{c.debut}</span> },
-    { header: "Date Fin", cell: (c) => <span className="text-stone-500">{c.fin}</span> },
+    { header: "Début", cell: (c) => <span className="text-stone-500">{jourMoisAn(c.debut)}</span> },
+    { header: "Fin", cell: (c) => <span className="text-stone-500">{jourMoisAn(c.fin)}</span> },
     { header: "Statut", cell: (c) => <Pill tone={CONTRAT_TONE[c.statut]}>{c.statut}</Pill> },
     { header: "Montant annuel", align: "right", cell: (c) => <Mono strong>{formatDZD(c.montantAnnuel)}</Mono> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (c) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (c) => !canManage ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -279,12 +263,7 @@ export default function DocumentsPage() {
     {
       header: "Document",
       cell: (d) => (
-        <span className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-brand">
-            <FileText className="h-4 w-4" aria-hidden />
-          </span>
-          <span className="font-semibold text-ink">{d.nom}</span>
-        </span>
+        <span className="font-semibold text-ink">{d.nom}</span>
       ),
     },
     { header: "Catégorie", cell: (d) => <Pill>{d.categorie}</Pill> },
@@ -292,9 +271,9 @@ export default function DocumentsPage() {
     { header: "Taille", cell: (d) => <span className="text-stone-500">{d.taille}</span> },
     { header: "Ajouté le", cell: (d) => <span className="text-stone-500">{d.ajouteLe}</span> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (d) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (d) => !canManage ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -319,9 +298,7 @@ export default function DocumentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={FolderOpen}
-        title={t.documents.title}
-        subtitle={t.documents.subtitle}
+        title="Documents"
         actions={!canManage ? undefined : 
           tab === "contrats" ? (
             <button
@@ -330,7 +307,7 @@ export default function DocumentsPage() {
               className={button("primary")}
             >
               <Plus className="h-4 w-4" aria-hidden />
-              {tText("Nouveau Contrat Prestataire")}
+              {tText("Nouveau contrat")}
             </button>
           ) : (
             <button
@@ -339,7 +316,7 @@ export default function DocumentsPage() {
               className={button("primary")}
             >
               <Plus className="h-4 w-4" aria-hidden />
-              {tText("Déposer Document Résidence")}
+              {tText("Nouveau document")}
             </button>
           )
         }
@@ -350,58 +327,19 @@ export default function DocumentsPage() {
 
       {!data && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>
-          {/* Executive Document & Vault KPIs */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Contrats Actifs")}</span>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                  <FileSignature className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">
-                {contratsActifsCount} / {contrats.length}
-              </p>
-              <p className="mt-1 text-xs text-stone-500">{tText("Contrats prestataires en vigueur")}</p>
-            </div>
+          <Figures
+            items={[
+              { label: "Contrats en cours", value: contratsActifsCount },
+              { label: "Montant par an", value: formatDZD(totalBudgetContrats) },
+              { label: "À renouveler", value: contratsExpireBientotCount, hint: "Fin dans 60 jours ou déjà passée" },
+            ]}
+          />
 
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Budget Annuel Engagé")}</span>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-brand">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{formatDZD(totalBudgetContrats)}</p>
-              <p className="mt-1 text-xs text-stone-500">{tText("Engagements contractuels annuels")}</p>
-            </div>
-
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Échéances & Renouvellements")}</span>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${contratsExpireBientotCount > 0 ? "bg-amber-50 text-amber-600" : "bg-stone-100 text-stone-600"}`}>
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{contratsExpireBientotCount}</p>
-              <p className="mt-1 text-xs text-stone-500">{tText("Contrat(s) expirant sous 60 jours ou échus")}</p>
-            </div>
-
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-stone-500">
-                <span>{tText("Coffre-fort Numérique")}</span>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                  <Lock className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-ink">{documentsResidence.length} {tText("Pièces")}</p>
-              <p className="mt-1 text-xs text-stone-500">{tText("Archives officielles certifiées conformes")}</p>
-            </div>
-          </div>
+          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           <ExportPeriodToolbar
             startDate={startDate}
@@ -412,10 +350,7 @@ export default function DocumentsPage() {
             }}
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title={tText("Période des Contrats")}
           />
-
-          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "contrats" && (
             <DataTable
@@ -428,22 +363,13 @@ export default function DocumentsPage() {
                     value={filterContrats}
                     onChange={setFilterContrats}
                     options={[
-                      { id: "all", label: "Tous les contrats", count: contrats.length },
+                      { id: "all", label: "Tous", count: contrats.length },
                       { id: "actif", label: "Actifs", count: contratsActifsCount },
                       { id: "bientot", label: "Expire bientôt", count: contrats.filter((c) => c.statut === "Expire bientôt").length },
                       { id: "expire", label: "Expirés", count: contrats.filter((c) => c.statut === "Expiré").length },
                     ]}
                   />
-                  <div className="relative min-w-[240px]">
-                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
-                    <input
-                      type="text"
-                      value={queryContrats}
-                      onChange={(e) => setQueryContrats(e.target.value)}
-                      placeholder={tText("Rechercher contrat, prestataire...")}
-                      className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
-                    />
-                  </div>
+                  <SearchInput value={queryContrats} onChange={setQueryContrats} placeholder="Rechercher contrat, prestataire..." />
                 </div>
               }
               empty={tText("Aucun contrat de prestataire ne correspond aux critères sélectionnés.")}
@@ -461,21 +387,12 @@ export default function DocumentsPage() {
                     value={filterDocs}
                     onChange={setFilterDocs}
                     options={[
-                      { id: "all", label: "Tous les documents", count: documentsResidence.length },
+                      { id: "all", label: "Tous", count: documentsResidence.length },
                       { id: "règlement", label: "Règlements", count: documentsResidence.filter((d) => d.categorie.toLowerCase().includes("règlement")).length },
                       { id: "technique", label: "Technique", count: documentsResidence.filter((d) => d.categorie.toLowerCase().includes("technique")).length },
                     ]}
                   />
-                  <div className="relative min-w-[240px]">
-                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
-                    <input
-                      type="text"
-                      value={queryDocs}
-                      onChange={(e) => setQueryDocs(e.target.value)}
-                      placeholder={tText("Rechercher document, catégorie...")}
-                      className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
-                    />
-                  </div>
+                  <SearchInput value={queryDocs} onChange={setQueryDocs} placeholder="Rechercher document, catégorie..." />
                 </div>
               }
               empty={tText("Aucun document officiel ne correspond aux critères sélectionnés.")}
@@ -592,7 +509,7 @@ function NouveauContratModal({
 
   return (
     <Modal
-      title="Nouveau Contrat Prestataire"
+      title="Nouveau contrat"
       description="Enregistrement d'un contrat de maintenance ou de service pour la résidence"
       onClose={onClose}
     >

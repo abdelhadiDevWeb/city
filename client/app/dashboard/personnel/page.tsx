@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, ListChecks, Phone, Plus, UserCog, UsersRound } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   createPersonnel,
@@ -20,10 +20,8 @@ import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import { useI18n } from "@/lib/i18n";
 import {
   ActionGroup,
-  Avatar,
   ConfirmModal,
   DataTable,
-  EmptyState,
   ExportPeriodToolbar,
   Field,
   FormError,
@@ -126,8 +124,8 @@ export default function PersonnelPage() {
   const personnel = data?.personnel ?? [];
 
   const tabs: TabItem<TabId>[] = [
-    { id: "taches", label: "Tâches", icon: ListChecks, count: taches.filter((t) => t.statut !== "Terminée").length },
-    { id: "personnel", label: "Personnel", icon: UsersRound, count: personnel.length },
+    { id: "taches", label: "Tâches", count: taches.filter((t) => t.statut !== "Terminée").length },
+    { id: "personnel", label: "Équipe", count: personnel.length },
   ];
 
   async function handleToggleTache(t: Tache) {
@@ -156,7 +154,7 @@ export default function PersonnelPage() {
     { header: "Échéance", cell: (t) => <span className="text-stone-500">{t.echeance}</span> },
     { header: "Statut", cell: (t) => <Pill tone={TACHE_TONE[t.statut]}>{t.statut}</Pill> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
       cell: (t) => (
         <span className="inline-flex items-center gap-2">
@@ -176,6 +174,46 @@ export default function PersonnelPage() {
         </span>
       ),
     },
+  ];
+
+  const employeColumns: Column<Employe>[] = [
+    {
+      header: "Nom",
+      cell: (e) => (
+        <span>
+          <span className="block font-semibold text-ink">{e.nom}</span>
+          <span className="block text-xs text-stone-600">{tText(e.poste)}</span>
+        </span>
+      ),
+    },
+    {
+      header: "Téléphone",
+      cell: (e) => (
+        <a href={`tel:${e.telephone}`} className="-my-2 inline-block py-2 hover:text-accent hover:underline">
+          <Mono>{e.telephone}</Mono>
+        </a>
+      ),
+    },
+    { header: "Horaires", cell: (e) => e.horaire },
+    { header: "Statut", cell: (e) => <Pill tone={EMPLOYE_TONE[e.statut]}>{e.statut}</Pill> },
+    ...(canManage
+      ? [
+          {
+            header: "Actions",
+            align: "right" as const,
+            cell: (e: Employe) => (
+              <span className="inline-flex">
+                <ActionGroup
+                  editLabel="Modifier employé"
+                  deleteLabel="Supprimer employé"
+                  onEdit={() => setEditingEmploye(e)}
+                  onDelete={() => setConfirmDelete({ kind: "personnel", id: e.id, nom: e.nom })}
+                />
+              </span>
+            ),
+          },
+        ]
+      : []),
   ];
 
   function handleExportCsv() {
@@ -204,9 +242,7 @@ export default function PersonnelPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={UserCog}
-        title={tText("Personnel & Tâches")}
-        subtitle={tText("Équipe de la résidence, horaires et suivi des tâches assignées")}
+        title="Personnel"
         actions={!canManage ? undefined : 
           <div className="flex flex-wrap gap-2">
             {isSuperAdmin && (
@@ -228,21 +264,12 @@ export default function PersonnelPage() {
             )}
             <button
               type="button"
-              onClick={() => setAddingEmploye(true)}
-              disabled={isSuperAdmin && !residenceId}
-              className={button("secondary")}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {tText("Nouvel Employé")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAddingTache(true)}
+              onClick={() => (tab === "taches" ? setAddingTache(true) : setAddingEmploye(true))}
               disabled={isSuperAdmin && !residenceId}
               className={button("primary")}
             >
               <Plus className="h-4 w-4" aria-hidden />
-              {tText("Nouvelle Tâche")}
+              {tText(tab === "taches" ? "Nouvelle tâche" : "Nouvel employé")}
             </button>
           </div>
         }
@@ -253,10 +280,13 @@ export default function PersonnelPage() {
 
       {!data && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>
+
+          <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
           <ExportPeriodToolbar
             startDate={startDate}
             endDate={endDate}
@@ -266,48 +296,11 @@ export default function PersonnelPage() {
             }}
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title={tText("Période des interventions")}
           />
-
-          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "taches" && <DataTable columns={tacheColumns} rows={taches} rowKey={(t) => t.id} empty={tText("Aucune tâche en cours.")} />}
 
-          {tab === "personnel" &&
-            (personnel.length === 0 ? (
-              <EmptyState icon={UsersRound} title={tText("Aucun membre du personnel")} description={tText("Aucun employé n'a encore été enregistré pour cette résidence.")} />
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {personnel.map((e) => (
-                <article key={e.id} className={`${card} flex flex-col p-5`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <Avatar name={e.nom} size="lg" />
-                    <div className="flex flex-col items-end gap-1.5">
-                      <Pill tone={EMPLOYE_TONE[e.statut]}>{e.statut}</Pill>
-                      {canManage && (<ActionGroup
-                        editLabel="Modifier employé"
-                        deleteLabel="Supprimer employé"
-                        onEdit={() => setEditingEmploye(e)}
-                        onDelete={() => setConfirmDelete({ kind: "personnel", id: e.id, nom: e.nom })}
-                      />)}
-                    </div>
-                  </div>
-                  <p className="mt-4 font-bold text-ink">{e.nom}</p>
-                  <p className="text-xs text-stone-500">{e.poste}</p>
-                  <div className="mt-4 space-y-2 border-t border-stone-100 pt-4 text-sm">
-                    <a href={`tel:${e.telephone}`} className="flex items-center gap-2 text-stone-600 hover:text-brand">
-                      <Phone className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-                      <Mono>{e.telephone}</Mono>
-                    </a>
-                    <p className="flex items-center gap-2 text-stone-600">
-                      <Clock className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-                      {e.horaire}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ))}
+          {tab === "personnel" && <DataTable columns={employeColumns} rows={personnel} rowKey={(e) => e.id} empty={tText("Aucun employé pour le moment.")} />}
         </>
       )}
 
@@ -425,7 +418,7 @@ function NouvelleTacheModal({
             type="checkbox"
             checked={urgente}
             onChange={(e) => setUrgente(e.target.checked)}
-            className="rounded border-stone-300 text-brand focus:ring-brand"
+            className="rounded border-stone-300 text-accent focus:ring-accent"
           />
           <span>{tText("Tâche urgente")}</span>
         </label>
@@ -578,7 +571,7 @@ function EditTacheModal({
             type="checkbox"
             checked={urgente}
             onChange={(e) => setUrgente(e.target.checked)}
-            className="rounded border-stone-300 text-brand focus:ring-brand"
+            className="rounded border-stone-300 text-accent focus:ring-accent"
           />
           <span>{tText("Tâche urgente")}</span>
         </label>

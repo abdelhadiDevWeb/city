@@ -11,7 +11,7 @@ function Reglage({ titre, detail, actif, onChange, disabled, children }: { titre
   return (
     <div className="space-y-3 px-5 py-4">
       <label className="flex cursor-pointer items-start gap-3">
-        <input type="checkbox" checked={actif} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand" />
+        <input type="checkbox" checked={actif} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-accent" />
         <span>
           <span className="block text-sm font-semibold text-ink">{tText(titre)}</span>
           <span className="block text-sm text-stone-500">{tText(detail)}</span>
@@ -49,7 +49,7 @@ export function Automatisation({ initial, canManage, sansCharge, onSaved }: { in
         <Reglage titre="Envoyer les charges chaque mois" detail="Les charges du mois sont créées et chaque résident est prévenu, sans rien faire." actif={r.chargesAuto} onChange={(chargesAuto) => setR({ ...r, chargesAuto })} disabled={!canManage}>
           <Field label="Jour du mois (1 à 28)" type="number" min={1} max={28} required value={jour} disabled={!canManage} onChange={(e) => setJour(e.target.value)} />
           {sansCharge ? (
-            <p className="mt-2 text-sm font-medium text-amber-700">{tText("Ajoutez d'abord un type de charge actif : sans montant, rien ne sera envoyé.")}</p>
+            <p className="mt-2 text-sm font-medium text-amber-800">{tText("Ajoutez d'abord un type de charge actif : sans montant, rien ne sera envoyé.")}</p>
           ) : (
             enregistre.prochainEnvoi && !change && <p className="mt-2 text-sm text-stone-600">{tText("Prochain envoi :")} {formatDate(enregistre.prochainEnvoi, { day: "numeric", month: "long", year: "numeric" })}</p>
           )}

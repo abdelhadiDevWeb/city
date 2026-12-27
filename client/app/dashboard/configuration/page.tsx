@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CreditCard, Pencil, Plus, Receipt, SlidersHorizontal, Wrench } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   addChargeType,
@@ -54,7 +54,7 @@ function StatusPill({ actif }: { actif: boolean }) {
 }
 
 export default function ConfigurationPage() {
-  const { t, locale, isRTL, tText } = useI18n();
+  const { tText } = useI18n();
   const notify = useToast();
   const canManage = useCanManageResidence();
   const [data, setData] = useState<ConfigData | null>(null);
@@ -100,10 +100,10 @@ export default function ConfigurationPage() {
   const modesPaiement = data?.modesPaiement ?? [];
 
   const tabs: TabItem<TabId>[] = [
-    { id: "charges", label: "Types de charges", icon: Receipt, count: typesCharges.length },
-    { id: "automatique", label: "Automatique", icon: CalendarClock },
-    { id: "incidents", label: "Types d'incidents", icon: Wrench, count: typesIncidents.length },
-    { id: "paiements", label: "Modes de paiement", icon: CreditCard, count: modesPaiement.length },
+    { id: "charges", label: "Types de charges", count: typesCharges.length },
+    { id: "automatique", label: "Automatique" },
+    { id: "incidents", label: "Types d'incidents", count: typesIncidents.length },
+    { id: "paiements", label: "Modes de paiement", count: modesPaiement.length },
   ];
 
   async function handleToggleCharge(c: TypeCharge) {
@@ -142,9 +142,9 @@ export default function ConfigurationPage() {
     { header: "Appliqué à", cell: (c) => tText(c.appliqueA) },
     { header: "Statut", cell: (c) => <StatusPill actif={c.actif} /> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (c) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (c) => !canManage ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -168,9 +168,9 @@ export default function ConfigurationPage() {
     { header: "Prestataire par défaut", cell: (i) => tText(i.prestataire) },
     { header: "Statut", cell: (i) => <StatusPill actif={i.actif} /> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (i) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (i) => !canManage ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -193,9 +193,9 @@ export default function ConfigurationPage() {
     { header: "Frais", cell: (m) => tText(m.frais) },
     { header: "Statut", cell: (m) => <StatusPill actif={m.actif} /> },
     {
-      header: "Action",
+      header: "Actions",
       align: "right",
-      cell: (m) => !canManage ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (m) => !canManage ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -216,27 +216,25 @@ export default function ConfigurationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={SlidersHorizontal}
-        title={t.configuration.title}
-        subtitle={t.configuration.subtitle}
+        title="Configuration"
         actions={!canManage ? undefined : 
           <>
             {tab === "charges" && (
               <button type="button" onClick={() => setAddingCharge(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {tText("Nouveau Type de Charge")}
+                {tText("Nouveau type de charge")}
               </button>
             )}
             {tab === "incidents" && (
               <button type="button" onClick={() => setAddingIncident(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {tText("Nouveau Type d'Incident")}
+                {tText("Nouveau type d'incident")}
               </button>
             )}
             {tab === "paiements" && (
               <button type="button" onClick={() => setAddingPayment(true)} className={button("primary")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                {tText("Nouveau Mode de Paiement")}
+                {tText("Nouveau mode de paiement")}
               </button>
             )}
           </>
@@ -248,7 +246,7 @@ export default function ConfigurationPage() {
 
       {!data && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>

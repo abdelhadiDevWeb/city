@@ -45,7 +45,7 @@ function Axes({ labels, yMax }: { labels: string[]; yMax: number }) {
         return (
           <g key={i}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y} y2={y} stroke="#e7e5e4" strokeDasharray={i === 0 ? undefined : "3 4"} />
-            <text x={PAD.left - 8} y={y + 4} textAnchor="end" className="fill-stone-400 text-[11px]">
+            <text x={PAD.left - 8} y={y + 4} textAnchor="end" className="fill-stone-500 text-[11px]">
               {compact.format((yMax * i) / TICKS)}
             </text>
           </g>
@@ -58,7 +58,7 @@ function Axes({ labels, yMax }: { labels: string[]; yMax: number }) {
             x={PAD.left + (labels.length === 1 ? innerW / 2 : (innerW * i) / (labels.length - 1))}
             y={H - 8}
             textAnchor="middle"
-            className="fill-stone-400 text-[11px]"
+            className="fill-stone-500 text-[11px]"
           >
             {label}
           </text>
@@ -127,7 +127,7 @@ export function ColumnChart({ labels, values, color, name }: { labels: string[];
               <title>{`${name} · ${labels[i]} : ${full.format(v)}`}</title>
             </rect>
             {i % Math.ceil(values.length / 12) === 0 && (
-              <text x={cx} y={H - 8} textAnchor="middle" className="fill-stone-400 text-[11px]">
+              <text x={cx} y={H - 8} textAnchor="middle" className="fill-stone-500 text-[11px]">
                 {labels[i]}
               </text>
             )}
@@ -138,65 +138,7 @@ export function ColumnChart({ labels, values, color, name }: { labels: string[];
   );
 }
 
-export function DonutChart({ segments, centerLabel }: { segments: { label: string; value: number; color: string }[]; centerLabel: string }) {
-  const total = segments.reduce((sum, s) => sum + s.value, 0);
-  const r = 42;
-  const circumference = 2 * Math.PI * r;
-  let offset = 0;
-
-  return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row">
-      <svg viewBox="0 0 120 120" className="h-36 w-36 shrink-0 -rotate-90" role="img" aria-label={segments.map((s) => `${s.label} ${s.value}`).join(", ")}>
-        <circle cx="60" cy="60" r={r} fill="none" stroke="#f5f5f4" strokeWidth="14" />
-        {total > 0 &&
-          segments.map((s) => {
-            const length = (s.value / total) * circumference;
-            const dash = (
-              <circle
-                key={s.label}
-                cx="60"
-                cy="60"
-                r={r}
-                fill="none"
-                stroke={s.color}
-                strokeWidth="14"
-                strokeDasharray={`${length} ${circumference - length}`}
-                strokeDashoffset={-offset}
-              >
-                <title>{`${s.label} : ${full.format(s.value)}`}</title>
-              </circle>
-            );
-            offset += length;
-            return dash;
-          })}
-        <g className="rotate-90" style={{ transformOrigin: "60px 60px" }}>
-          <text x="60" y="58" textAnchor="middle" className="fill-ink text-[20px] font-bold">
-            {full.format(total)}
-          </text>
-          <text x="60" y="74" textAnchor="middle" className="fill-stone-400 text-[9px]">
-            {centerLabel}
-          </text>
-        </g>
-      </svg>
-      <ul className="w-full space-y-2 text-sm">
-        {segments.map((s) => (
-          <li key={s.label} className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-stone-600">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
-              {s.label}
-            </span>
-            <span className="font-semibold text-ink">
-              {full.format(s.value)}
-              <span className="ml-1 text-xs font-normal text-stone-400">{total ? Math.round((s.value / total) * 100) : 0}%</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function BarList({ items, empty }: { items: { label: string; value: number }[]; empty: string }) {
+export function BarList({ items, empty }: { items: { label: string; value: number }[]; empty?: string }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   if (items.length === 0) return <p className="py-8 text-center text-sm text-stone-500">{empty}</p>;
   return (
@@ -208,7 +150,7 @@ export function BarList({ items, empty }: { items: { label: string; value: numbe
             <span className="font-semibold text-ink">{full.format(item.value)}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-stone-100">
-            <div className="h-full rounded-full bg-brand" style={{ width: `${(item.value / max) * 100}%` }} />
+            <div className="h-full rounded-full bg-ink" style={{ width: `${(item.value / max) * 100}%` }} />
           </div>
         </li>
       ))}

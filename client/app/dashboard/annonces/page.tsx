@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n";
-import { AlertTriangle, BellRing, CalendarDays, Megaphone, Pin, Plus, Search, MessagesSquare, Send, UsersRound } from "lucide-react";
+import { Pin, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   createAlerte,
@@ -23,11 +23,11 @@ import { useCanEditRecord } from "../permissions";
 import { Publications } from "./Publications";
 import { useSession } from "../session";
 import {
-  ALERT_STYLES,
   ActionGroup,
   ConfirmModal,
   DataTable,
   ExportPeriodToolbar,
+  SearchInput,
   FacetFilter,
   Field,
   FormError,
@@ -51,7 +51,7 @@ import { SkeletonGenericPage } from "../skeletons";
 type TabId = "annonces" | "alertes" | "publications";
 
 export default function AnnoncesPage() {
-  const { t, tText, locale, isRTL } = useI18n();
+  const { tText } = useI18n();
   const notify = useToast();
   const [data, setData] = useState<AnnoncesData | null>(null);
   const canEdit = useCanEditRecord();
@@ -100,9 +100,9 @@ export default function AnnoncesPage() {
   const alertes = data?.alertes ?? [];
 
   const tabs: TabItem<TabId>[] = [
-    { id: "annonces", label: "Annonces publiées", icon: Megaphone, count: annonces.length },
-    { id: "alertes", label: "Alertes d'urgence", icon: BellRing, count: alertes.length },
-    { id: "publications", label: "Publications des résidents", icon: MessagesSquare },
+    { id: "annonces", label: "Annonces publiées", count: annonces.length },
+    { id: "alertes", label: "Alertes d'urgence", count: alertes.length },
+    { id: "publications", label: "Publications des résidents" },
   ];
 
   async function handleRenvoyer(a: Annonce) {
@@ -169,32 +169,26 @@ export default function AnnoncesPage() {
           <div className="flex items-center gap-2">
             <span className="font-bold text-ink">{a.titre}</span>
             {a.epinglee && (
-              <Pill tone="brand">
+              <Pill>
                 <Pin className="h-3 w-3" aria-hidden />
                 {tText("Épinglée")}
               </Pill>
             )}
           </div>
-          <p className="line-clamp-2 text-xs text-stone-500 max-w-xl">{a.contenu}</p>
+          <p className="line-clamp-2 max-w-xl text-stone-600">{a.contenu}</p>
         </div>
       ),
     },
     {
       header: "Date",
       cell: (a) => (
-        <span className="flex items-center gap-1.5 text-xs text-stone-500">
-          <CalendarDays className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-          {a.date}
-        </span>
+        <span className="whitespace-nowrap text-stone-600">{a.date}</span>
       ),
     },
     {
       header: "Audience",
       cell: (a) => (
-        <span className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
-          <UsersRound className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-          {tText(a.audience)}
-        </span>
+        <span>{tText(a.audience.replace(/bâtiment (?=bâtiment )/i, ""))}</span>
       ),
     },
     {
@@ -210,7 +204,7 @@ export default function AnnoncesPage() {
     {
       header: "Actions",
       align: "right",
-      cell: (a) => !canEdit(a) ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (a) => !canEdit(a) ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -218,7 +212,6 @@ export default function AnnoncesPage() {
             className={button("secondary", "sm")}
             title={tText("Renvoyer une notification aux résidents")}
           >
-            <Send className="h-3.5 w-3.5" aria-hidden />
             {tText("Renvoyer")}
           </button>
           <ActionGroup
@@ -234,43 +227,24 @@ export default function AnnoncesPage() {
 
   const alerteColumns: Column<Alerte>[] = [
     {
-      header: "Alerte & Description",
-      cell: (a) => {
-        const { icon: Icon, className, label } = ALERT_STYLES[a.niveau] ?? ALERT_STYLES.info;
-        return (
-          <div className="flex items-start gap-3">
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${className}`}>
-              <Icon className="h-4 w-4" aria-hidden />
-            </span>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-ink">{a.titre}</span>
-                <Pill tone={a.niveau === "critique" ? "danger" : a.niveau === "attention" ? "warning" : "neutral"}>
-                  {label}
-                </Pill>
-              </div>
-              <p className="line-clamp-2 text-xs text-stone-600 max-w-xl">{a.detail}</p>
-            </div>
-          </div>
-        );
-      },
+      header: "Alerte",
+      cell: (a) => (
+        <div>
+          <span className="font-semibold text-ink">{a.titre}</span>
+          <p className="line-clamp-2 max-w-xl text-stone-600">{a.detail}</p>
+        </div>
+      ),
     },
     {
       header: "Date",
       cell: (a) => (
-        <span className="flex items-center gap-1.5 text-xs text-stone-500">
-          <CalendarDays className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-          {a.date}
-        </span>
+        <span className="whitespace-nowrap text-stone-600">{a.date}</span>
       ),
     },
     {
-      header: "Audience visée",
+      header: "Audience",
       cell: (a) => (
-        <span className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
-          <UsersRound className="h-3.5 w-3.5 text-stone-400" aria-hidden />
-          {tText(a.audience || "Tous les résidents")}
-        </span>
+        <span>{tText((a.audience ?? "").replace(/bâtiment (?=bâtiment )/i, "") || "Tous les résidents")}</span>
       ),
     },
     {
@@ -284,7 +258,7 @@ export default function AnnoncesPage() {
     {
       header: "Actions",
       align: "right",
-      cell: (a) => !canEdit(a) ? <span className="text-xs text-stone-400">—</span> : (
+      cell: (a) => !canEdit(a) ? <span className="text-stone-500">—</span> : (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -292,7 +266,6 @@ export default function AnnoncesPage() {
             className={button("secondary", "sm")}
             title={tText("Diffuser à nouveau l'alerte urgente")}
           >
-            <Send className="h-3.5 w-3.5" aria-hidden />
             {tText("Renvoyer")}
           </button>
           <ActionGroup
@@ -309,28 +282,19 @@ export default function AnnoncesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Megaphone}
-        title={t.annonces.title}
-        subtitle={t.annonces.subtitle}
+        title="Annonces"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAddingAnnonce(true)}
-              className={button("secondary")}
-            >
-              <Megaphone className="h-4 w-4" aria-hidden />
-              {t.annonces.publierAnnonce}
+          <>
+            <button type="button" onClick={() => setAddingAlerte(true)} className={button(tab === "alertes" ? "primary" : "secondary")}>
+              {tText("Envoyer une alerte")}
             </button>
-            <button
-              type="button"
-              onClick={() => setAddingAlerte(true)}
-              className={button("primary")}
-            >
-              <AlertTriangle className="h-4 w-4 text-amber-200" aria-hidden />
-              {t.annonces.diffuserAlerte}
-            </button>
-          </div>
+            {tab !== "alertes" && (
+              <button type="button" onClick={() => setAddingAnnonce(true)} className={button("primary")}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {tText("Nouvelle annonce")}
+              </button>
+            )}
+          </>
         }
       />
 
@@ -338,10 +302,13 @@ export default function AnnoncesPage() {
 
       {!data && !error ? (
         <div className={`${card} flex items-center justify-center p-16`}>
-          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-brand" />
+          <span aria-label="Chargement" className="h-7 w-7 animate-spin rounded-full border-2 border-stone-300 border-t-accent" />
         </div>
       ) : (
         <>
+
+          <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
           {tab !== "publications" && <ExportPeriodToolbar
             startDate={startDate}
             endDate={endDate}
@@ -351,10 +318,7 @@ export default function AnnoncesPage() {
             }}
             onExportCsv={handleExportCsv}
             onPrint={() => window.print()}
-            title={tText("Période de communication")}
           />}
-
-          <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
           {tab === "annonces" && (
             <div className="space-y-4">
@@ -364,19 +328,7 @@ export default function AnnoncesPage() {
                 rowKey={(a) => a.id}
                 toolbar={
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="relative min-w-[280px]">
-                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
-                      <input
-                        type="text"
-                        value={queryAnnonces}
-                        onChange={(e) => setQueryAnnonces(e.target.value)}
-                        placeholder={tText("Rechercher une annonce par titre, contenu...")}
-                        className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
-                      />
-                    </div>
-                    <span className="text-xs font-semibold text-stone-500">
-                      {filteredAnnonces.length} {tText("annonces publiées")}
-                    </span>
+                    <SearchInput value={queryAnnonces} onChange={setQueryAnnonces} placeholder="Rechercher..." />
                   </div>
                 }
                 empty={tText("Aucune annonce publiée pour le moment.")}
@@ -388,27 +340,7 @@ export default function AnnoncesPage() {
 
           {tab === "alertes" && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-100 bg-red-50/60 p-4">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
-                    <BellRing className="h-4 w-4" aria-hidden />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold text-red-950">{tText("Diffusion prioritaire d'urgence")}</p>
-                    <p className="text-xs text-red-700">
-                      {tText("Les alertes sont diffusées en push haute priorité avec sonnerie et bandeau d'urgence visible sur l'application.")}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAddingAlerte(true)}
-                  className={button("primary", "sm")}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden />
-                  {tText("Nouvelle Alerte")}
-                </button>
-              </div>
+              <p className="text-sm text-stone-600">{tText("Une alerte sonne tout de suite sur le téléphone des résidents. À garder pour les urgences.")}</p>
 
               <DataTable
                 columns={alerteColumns}
@@ -420,22 +352,13 @@ export default function AnnoncesPage() {
                       value={filterAlertes}
                       onChange={setFilterAlertes}
                       options={[
-                        { id: "all", label: "Toutes les alertes", count: alertes.length },
+                        { id: "all", label: "Toutes", count: alertes.length },
                         { id: "critique", label: "Critique", count: alertes.filter((a) => a.niveau === "critique").length },
                         { id: "attention", label: "Attention", count: alertes.filter((a) => a.niveau === "attention").length },
                         { id: "info", label: "Info", count: alertes.filter((a) => a.niveau === "info").length },
                       ]}
                     />
-                    <div className="relative min-w-[260px]">
-                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
-                      <input
-                        type="text"
-                        value={queryAlertes}
-                        onChange={(e) => setQueryAlertes(e.target.value)}
-                        placeholder={tText("Rechercher une alerte...")}
-                        className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-brand"
-                      />
-                    </div>
+                    <SearchInput value={queryAlertes} onChange={setQueryAlertes} placeholder="Rechercher..." />
                   </div>
                 }
                 empty={tText("Aucune alerte d'urgence enregistrée.")}
@@ -570,7 +493,7 @@ function EditAnnonceModal({
             onChange={(e) => setContenu(e.target.value)}
             required
             rows={4}
-            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
         <Field label="Audience ciblée" value={tText(annonce.audience)} disabled readOnly />
@@ -579,7 +502,7 @@ function EditAnnonceModal({
             type="checkbox"
             checked={epinglee}
             onChange={(e) => setEpinglee(e.target.checked)}
-            className="rounded border-stone-300 text-brand focus:ring-brand"
+            className="rounded border-stone-300 text-accent focus:ring-accent"
           />
           <span>{tText("Épingler en haut de l'application")}</span>
         </label>
@@ -648,7 +571,7 @@ function NouvelleAnnonceModal({
             name="contenu"
             required
             rows={4}
-            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             placeholder={tText("Rédigez votre annonce ici...")}
           />
         </div>
@@ -658,7 +581,7 @@ function NouvelleAnnonceModal({
             type="checkbox"
             checked={epinglee}
             onChange={(e) => setEpinglee(e.target.checked)}
-            className="rounded border-stone-300 text-brand focus:ring-brand"
+            className="rounded border-stone-300 text-accent focus:ring-accent"
           />
           <span>{tText("Épingler en haut de l'application")}</span>
         </label>
@@ -717,15 +640,15 @@ function NouvelleAlerteModal({
                 className={`flex flex-col items-start rounded-xl border p-2.5 text-start transition ${
                   niveau === lvl.id
                     ? lvl.id === "critique"
-                      ? "border-red-500 bg-red-50 text-red-900 ring-2 ring-red-500/20"
+                      ? "border-ink bg-stone-100 text-ink"
                       : lvl.id === "attention"
-                      ? "border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20"
-                      : "border-blue-500 bg-blue-50 text-blue-900 ring-2 ring-blue-500/20"
+                      ? "border-ink bg-stone-100 text-ink"
+                      : "border-ink bg-stone-100 text-ink"
                     : "border-stone-200 bg-white hover:border-stone-300"
                 }`}
               >
                 <span className="text-xs font-bold">{tText(lvl.label)}</span>
-                <span className="mt-0.5 text-[11px] text-stone-500 line-clamp-2 leading-tight">{tText(lvl.desc)}</span>
+                <span className="mt-0.5 text-xs text-stone-500 line-clamp-2 leading-tight">{tText(lvl.desc)}</span>
               </button>
             ))}
           </div>
@@ -745,16 +668,16 @@ function NouvelleAlerteModal({
             name="detail"
             required
             rows={4}
-            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             placeholder={tText("Expliquez la situation, la conduite à tenir et la durée estimée de résolution...")}
           />
         </div>
 
         <AudienceField />
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+        <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-ink">
           <p className="font-semibold">{tText("⚡ Diffusion instantanée")}</p>
-          <p className="mt-0.5 text-amber-700">
+          <p className="mt-0.5 text-stone-600">
             {tText("Cette alerte sera envoyée en notification push prioritaire sur les téléphones mobiles de tous les résidents et apparaîtra en haut du tableau de bord.")}
           </p>
         </div>
@@ -815,10 +738,10 @@ function EditAlerteModal({
                 className={`rounded-xl border p-2 text-center text-xs font-bold transition ${
                   niveau === lvl.id
                     ? lvl.id === "critique"
-                      ? "border-red-500 bg-red-50 text-red-900"
+                      ? "border-ink bg-stone-100 text-ink"
                       : lvl.id === "attention"
-                      ? "border-amber-500 bg-amber-50 text-amber-900"
-                      : "border-blue-500 bg-blue-50 text-blue-900"
+                      ? "border-ink bg-stone-100 text-ink"
+                      : "border-ink bg-stone-100 text-ink"
                     : "border-stone-200 bg-white hover:border-stone-300"
                 }`}
               >
@@ -843,7 +766,7 @@ function EditAlerteModal({
             onChange={(e) => setDetail(e.target.value)}
             required
             rows={4}
-            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+            className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-ink placeholder:text-stone-400 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 

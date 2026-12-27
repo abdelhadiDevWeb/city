@@ -90,6 +90,27 @@ export function financeTotals({ impayes, paiements, depenses, factures }: Financ
   };
 }
 
+const moisLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+// The current month: what came in (whatever month it settles), and how many of the flats billed
+// for it owe nothing more. A part payment leaves the rest unpaid, so that flat does not count.
+export function moisEnCours({ impayes, paiements }: Pick<FinancesData, "impayes" | "paiements">, now = new Date()) {
+  const periode = moisLocal(now);
+  const flat = (c: { logement: string; resident: string }) => `${c.logement}|${c.resident}`;
+  const dus = new Set(impayes.filter((i) => i.periode === periode).map(flat));
+  const factures = new Set([...dus, ...paiements.filter((p) => p.periode === periode).map(flat)]);
+  return {
+    recu: total(paiements.filter((p) => p.dateIso && moisLocal(new Date(p.dateIso)) === periode)),
+    logements: factures.size,
+    payes: factures.size - dus.size,
+  };
+}
+
+// The server lists payments by the date of the charge, not the day the money came in.
+export function derniersPaiements(paiements: Paiement[], n: number): Paiement[] {
+  return [...paiements].sort((a, b) => (b.dateIso ?? "").localeCompare(a.dateIso ?? "")).slice(0, n);
+}
+
 export async function getFinances(forceRefresh = false, idResidence?: string): Promise<FinancesData> {
   const path = idResidence ? `/finances?idResidence=${encodeURIComponent(idResidence)}` : "/finances";
   return cachedFetch(path, () => apiRequest<FinancesData>(path), {

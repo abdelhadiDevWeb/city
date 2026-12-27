@@ -3,20 +3,14 @@
 import {
   ArrowRight,
   Building2,
-  CreditCard,
-  FileSignature,
   FileText,
   FolderOpen,
   LayoutDashboard,
-  LifeBuoy,
   Megaphone,
   PhoneCall,
-  Plus,
   Receipt,
-  Scale,
   Search,
   ShieldAlert,
-  SlidersHorizontal,
   User,
   UserCog,
   UserPlus,
@@ -27,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./session";
 import { listResidents, type Resident } from "@/lib/residences-api";
 import { primaryRole } from "@/lib/roles";
@@ -310,7 +304,7 @@ export function CommandPalette({
       >
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 border-b border-stone-200 px-4 py-3.5">
-          <Search className="h-5 w-5 shrink-0 text-brand" />
+          <Search className="h-5 w-5 shrink-0 text-accent" />
           <input
             ref={inputRef}
             type="text"
@@ -323,12 +317,12 @@ export function CommandPalette({
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-ink"
+              className="rounded-md p-1 text-stone-500 hover:bg-stone-100 hover:text-ink"
             >
               <X className="h-4 w-4" />
             </button>
           )}
-          <kbd className="hidden rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-500 sm:inline-block border border-stone-200">
+          <kbd className="hidden rounded bg-stone-100 px-1.5 py-0.5 text-xs font-semibold text-stone-500 sm:inline-block border border-stone-200">
             {tText("Échap")}
           </kbd>
         </div>
@@ -339,7 +333,7 @@ export function CommandPalette({
             <div className="py-12 text-center text-xs text-stone-500">
               <Search className="mx-auto h-7 w-7 text-stone-300 mb-2" />
               <p className="font-semibold text-ink">{tText("Aucun résultat trouvé")}</p>
-              <p className="mt-1 text-stone-400">{tText("Essayez avec un autre mot-clé (ex: « finances », « ascenseur »...)")}</p>
+              <p className="mt-1 text-stone-500">{tText("Essayez avec un autre mot-clé (ex: « finances », « ascenseur »...)")}</p>
             </div>
           ) : (
             <div className="space-y-1">
@@ -367,9 +361,9 @@ export function CommandPalette({
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                           isSelected
-                            ? "bg-brand text-white shadow-xs"
+                            ? "bg-ink text-white"
                             : item.category === "Actions Rapides"
-                            ? "bg-orange-50 text-brand"
+                            ? "bg-stone-100 text-ink"
                             : "bg-stone-100 text-stone-600"
                         }`}
                       >
@@ -379,19 +373,19 @@ export function CommandPalette({
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-ink truncate">{tText(item.title)}</span>
                           {item.badge && (
-                            <span className="rounded bg-brand/10 px-1.5 py-0.2 text-[9px] font-extrabold text-brand uppercase">
+                            <span className="rounded bg-brand/10 px-1.5 py-0.2 text-xs font-extrabold text-accent">
                               {tText(item.badge)}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-stone-400 truncate">{tText(item.subtitle)}</p>
+                        <p className="text-xs text-stone-500 truncate">{tText(item.subtitle)}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="hidden text-[10px] font-medium text-stone-400 sm:inline">
+                      <span className="hidden text-xs font-medium text-stone-500 sm:inline">
                         {tText(item.category)}
                       </span>
-                      {isSelected && <ArrowRight className="h-3.5 w-3.5 text-brand rtl:rotate-180" />}
+                      {isSelected && <ArrowRight className="h-3.5 w-3.5 text-accent rtl:rotate-180" />}
                     </div>
                   </button>
                 );
@@ -401,17 +395,17 @@ export function CommandPalette({
         </div>
 
         {/* Footer shortcuts hint */}
-        <div className="flex items-center justify-between border-t border-stone-200 bg-stone-50 px-4 py-2 text-[11px] text-stone-500">
+        <div className="flex items-center justify-between border-t border-stone-200 bg-stone-50 px-4 py-2 text-xs text-stone-500">
           <div className="flex items-center gap-3">
             <span>
-              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-[9px] font-bold">↑</kbd>{" "}
-              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-[9px] font-bold">↓</kbd> {tText("Naviguer")}
+              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs font-bold">↑</kbd>{" "}
+              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs font-bold">↓</kbd> {tText("Naviguer")}
             </span>
             <span>
-              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-[9px] font-bold">↵</kbd> {tText("Ouvrir")}
+              <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs font-bold">↵</kbd> {tText("Ouvrir")}
             </span>
           </div>
-          <span className="font-mono text-[10px] text-stone-400">City Syndic Spotlight</span>
+          <span className="tabular-nums text-xs text-stone-500">City Syndic Spotlight</span>
         </div>
       </div>
     </div>
