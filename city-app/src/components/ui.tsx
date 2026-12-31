@@ -168,7 +168,8 @@ export function SectionTitle({ title, action }: { title: string; action?: ReactN
   const theme = useTheme();
   return (
     <View style={styles.sectionTitle}>
-      <Text style={[styles.sectionTitleText, { color: theme.textSecondary }]}>{title}</Text>
+      {/* Arabic has no capitals: at the same size it would look smaller. */}
+      <Text style={[styles.sectionTitleText, { color: theme.textSecondary }, isArabic() && { fontSize: FontSize.sm }]}>{title}</Text>
       {action}
     </View>
   );

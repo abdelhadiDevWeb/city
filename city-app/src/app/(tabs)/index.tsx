@@ -17,22 +17,42 @@ import { Control, FontSize, MaxContentWidth, Radius, Spacing, TouchSlop } from '
 import { useAppState } from '@/context/app-state';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDZD } from '@/utils/format';
-import { prochainPaiement } from '@/utils/payments';
+import { prochainPaiement, resteAPayer, titrePaiement } from '@/utils/payments';
+import type { Paiement } from '@/data/types';
 import { t } from '@/i18n';
 
 type Filter = 'tout' | 'annonces' | 'voisins';
 
-function Highlight({ icon, label, value, tint, href }: { icon: IconName; label: string; value: string; tint: string; href: Href }) {
+// What the resident owes, or that all is paid: the first thing one opens the app for.
+function ChargesCard({ paiements }: { paiements: Paiement[] }) {
+  const theme = useTheme();
+  if (paiements.length === 0) return null;
+  const { total, nombre } = resteAPayer(paiements);
+  const prochain = prochainPaiement(paiements);
+  const [bg, fg] = total > 0 ? [theme.warningSoft, theme.warning] : [theme.successSoft, theme.success];
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.navigate('/payments')} style={({ pressed }) => pressed && { opacity: 0.8 }}>
+      <Card style={[styles.charges, total > 0 && { borderColor: theme.warning, borderWidth: 1 }]}>
+        <View style={[styles.chargesIcon, { backgroundColor: bg }]}>
+          <Icon name={total > 0 ? 'receipt' : 'check'} size={22} color={fg} />
+        </View>
+        <View style={styles.chargesText}>
+          <Text style={[styles.chargesLabel, { color: theme.textSecondary }]}>{total > 0 ? t('Reste à payer') : t('Mes charges')}</Text>
+          <Text style={[styles.chargesValue, { color: theme.text }]}>{total > 0 ? formatDZD(total) : t('Charges à jour')}</Text>
+          {total > 0 && <Text style={[styles.chargesLabel, { color: theme.textSecondary }]}>{nombre === 1 && prochain ? titrePaiement(prochain) : t('{0} mois à payer', nombre)}</Text>}
+        </View>
+        <Icon name="chevronRight" size={20} color={theme.textMuted} />
+      </Card>
+    </Pressable>
+  );
+}
+
+function Shortcut({ icon, label, tint, href }: { icon: IconName; label: string; tint: string; href: Href }) {
   const theme = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={() => router.navigate(href)} style={({ pressed }) => [styles.highlight, { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.8 : 1 }]}>
-      <View style={[styles.highlightIcon, { backgroundColor: `${tint}1A` }]}>
-        <Icon name={icon} size={18} color={tint} />
-      </View>
-      <Text style={[styles.highlightLabel, { color: theme.textSecondary }]}>{label}</Text>
-      <Text numberOfLines={1} style={[styles.highlightValue, { color: theme.text }]}>
-        {value}
-      </Text>
+    <Pressable accessibilityRole="button" onPress={() => router.navigate(href)} style={({ pressed }) => [styles.shortcut, { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.8 : 1 }]}>
+      <Icon name={icon} size={20} color={tint} />
+      <Text style={[styles.shortcutLabel, { color: theme.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -46,6 +66,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { resident, posts, paiements, publishPost, refresh: reload, refreshing, loaded, offlineMessage } = useAppState();
   const [filter, setFilter] = useState<Filter>('tout');
+  // Closed by default, so charges and news come first. What was typed stays when it is closed.
+  const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState('');
 
   // Photo & Event attachments
@@ -59,7 +81,6 @@ export default function HomeScreen() {
   const [eventImage, setEventImage] = useState<string | null>(null);
 
   const visible = posts.filter((p) => filter === 'tout' || (filter === 'annonces' ? p.kind === 'annonce' : p.kind === 'post'));
-  const nextDue = prochainPaiement(paiements);
 
   async function pickImage() {
     try {
@@ -120,6 +141,7 @@ export default function HomeScreen() {
       setSelectedImage(null);
       setEventData(null);
       setFilter("tout");
+      setComposing(false);
     } catch (err) {
       // Nothing typed or picked is lost: the composer keeps it for another try.
       Alert.alert(t('Publication impossible'), t(err instanceof Error ? err.message : 'Réessayez plus tard.'));
@@ -160,93 +182,107 @@ export default function HomeScreen() {
         <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>{t('Quoi de neuf dans la résidence aujourd’hui ?')}</Text>
       </View>
 
-      <Card style={styles.composer}>
-        <View style={styles.composerRow}>
-          <Avatar person={resident} size={40} />
-          <TextInput
-            accessibilityLabel={t('Partagez quelque chose avec vos voisins…')}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={t('Partagez quelque chose avec vos voisins…')}
-            placeholderTextColor={theme.textMuted}
-            multiline
-            maxLength={1000}
-            style={[styles.composerInput, { color: theme.text }]}
-          />
-        </View>
+      <ChargesCard paiements={paiements} />
 
-        {/* Selected Image Attachment Preview */}
-        {selectedImage && (
-          <View style={styles.attachmentRow}>
-            <View style={styles.imagePreviewWrap}>
-              <Image source={{ uri: selectedImage }} style={styles.previewThumb} contentFit="cover" />
-              <Pressable
-                accessibilityLabel={t('Supprimer la photo')}
-                onPress={() => setSelectedImage(null)}
-                style={styles.removeBadge}
-                hitSlop={10}
-              >
-                <Icon name="close" size={14} color="#FFFFFF" />
-              </Pressable>
-            </View>
+      <View style={styles.shortcuts}>
+        <Shortcut icon="wrench" label={t('Signaler un problème')} tint={theme.danger} href="/signaler" />
+        <Shortcut icon="receipt" label={t('Mes signalements')} tint={theme.textSecondary} href="/signalements" />
+      </View>
+
+      <View style={styles.feedHead}>
+        <Text accessibilityRole="header" style={[styles.feedTitle, { color: theme.text }]}>{t('Actualités')}</Text>
+        <Button
+          size="md"
+          variant="secondary"
+          icon={composing ? 'close' : 'edit'}
+          label={composing ? t('Fermer') : t('Écrire')}
+          onPress={() => setComposing((open) => !open)}
+        />
+      </View>
+
+      {composing && (
+        <Card style={styles.composer}>
+          <View style={styles.composerRow}>
+            <Avatar person={resident} size={40} />
+            <TextInput
+              accessibilityLabel={t('Partagez quelque chose avec vos voisins…')}
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={t('Partagez quelque chose avec vos voisins…')}
+              placeholderTextColor={theme.textMuted}
+              multiline
+              autoFocus
+              maxLength={1000}
+              style={[styles.composerInput, { color: theme.text }]}
+            />
           </View>
-        )}
 
-        {/* Selected Event Preview */}
-        {eventData && (
-          <View style={styles.attachmentRow}>
-            <View style={[styles.eventBadge, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-              <View style={[styles.eventIconWrap, { backgroundColor: theme.brandSoft }]}>
-                <Icon name="calendar" size={16} color={theme.brand} />
+          {/* Selected Image Attachment Preview */}
+          {selectedImage && (
+            <View style={styles.attachmentRow}>
+              <View style={styles.imagePreviewWrap}>
+                <Image source={{ uri: selectedImage }} style={styles.previewThumb} contentFit="cover" />
+                <Pressable
+                  accessibilityLabel={t('Supprimer la photo')}
+                  onPress={() => setSelectedImage(null)}
+                  style={styles.removeBadge}
+                  hitSlop={10}
+                >
+                  <Icon name="close" size={14} color="#FFFFFF" />
+                </Pressable>
               </View>
-              <View style={styles.eventBadgeText}>
-                <Text numberOfLines={1} style={[styles.eventBadgeTitle, { color: theme.text }]}>
-                  {eventData.titre}
-                </Text>
-                <Text numberOfLines={1} style={[styles.eventBadgeSub, { color: theme.textSecondary }]}>
-                  {eventData.date} · {eventData.lieu}
-                </Text>
-              </View>
-              <IconButton icon="close" label={t("Retirer l'événement")} onPress={() => setEventData(null)} />
             </View>
-          </View>
-        )}
+          )}
 
-        <View style={[styles.composerActions, { borderColor: theme.border }]}>
-          <View style={styles.composerTools}>
-            {PHOTO_UPLOAD_AVAILABLE && (
+          {/* Selected Event Preview */}
+          {eventData && (
+            <View style={styles.attachmentRow}>
+              <View style={[styles.eventBadge, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+                <View style={[styles.eventIconWrap, { backgroundColor: theme.brandSoft }]}>
+                  <Icon name="calendar" size={16} color={theme.brand} />
+                </View>
+                <View style={styles.eventBadgeText}>
+                  <Text numberOfLines={1} style={[styles.eventBadgeTitle, { color: theme.text }]}>
+                    {eventData.titre}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.eventBadgeSub, { color: theme.textSecondary }]}>
+                    {eventData.date} · {eventData.lieu}
+                  </Text>
+                </View>
+                <IconButton icon="close" label={t("Retirer l'événement")} onPress={() => setEventData(null)} />
+              </View>
+            </View>
+          )}
+
+          <View style={[styles.composerActions, { borderColor: theme.border }]}>
+            <View style={styles.composerTools}>
+              {PHOTO_UPLOAD_AVAILABLE && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Ajouter une photo')}
+                  onPress={pickImage}
+                  style={styles.tool}
+                  hitSlop={TouchSlop}
+                >
+                  <Icon name="image" size={18} color={theme.success} />
+                  <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>{t('Photo')}</Text>
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('Ajouter une photo')}
-                onPress={pickImage}
+                accessibilityLabel={t('Créer un événement')}
+                onPress={() => setShowEventModal(true)}
                 style={styles.tool}
                 hitSlop={TouchSlop}
               >
-                <Icon name="image" size={18} color={theme.success} />
-                <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>{t('Photo')}</Text>
+                <Icon name="calendar" size={18} color={theme.brand} />
+                <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>{t('Événement')}</Text>
               </Pressable>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('Créer un événement')}
-              onPress={() => setShowEventModal(true)}
-              style={styles.tool}
-              hitSlop={TouchSlop}
-            >
-              <Icon name="calendar" size={18} color={theme.brand} />
-              <Text style={[styles.toolLabel, { color: theme.textSecondary }]}>{t('Événement')}</Text>
-            </Pressable>
+            </View>
+            <Button size="md" variant="brand" label={publishing ? t('Envoi…') : t('Publier')} onPress={() => void publish()} disabled={!canPublish} style={styles.publish} />
           </View>
-          <Button size="md" variant="brand" label={publishing ? t('Envoi…') : t('Publier')} onPress={() => void publish()} disabled={!canPublish} style={styles.publish} />
-        </View>
-      </Card>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.highlights}>
-        {nextDue && <Highlight icon="receipt" label={t('Prochain paiement')} value={formatDZD(nextDue.montant)} tint={theme.warning} href="/payments" />}
-        <Highlight icon="wrench" label={t('Un problème ?')} value={t('Signaler')} tint={theme.danger} href="/signaler" />
-        <Highlight icon="chat" label={t('Discussion')} value={t('Résidents')} tint={theme.success} href="/chat" />
-        <Highlight icon="premium" label={t('Espace')} value={resident.logement?.appartement ? t('Appt {0}', resident.logement.appartement) : t('Résident')} tint={theme.brand} href="/profile" />
-      </ScrollView>
+        </Card>
+      )}
 
       <View style={styles.filters}>
         <Chip label={t('Tout')} active={filter === 'tout'} onPress={() => setFilter('tout')} />
@@ -423,30 +459,58 @@ const styles = StyleSheet.create({
   publish: {
     borderRadius: Radius.full,
   },
-  highlights: {
-    gap: 10,
+  charges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  highlight: {
-    width: 150,
-    padding: 14,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 4,
-  },
-  highlightIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.sm,
+  chargesIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
   },
-  highlightLabel: {
-    fontSize: FontSize.xs,
+  chargesText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  chargesLabel: {
+    fontSize: FontSize.sm,
     fontWeight: '600',
   },
-  highlightValue: {
-    fontSize: FontSize.md,
+  chargesValue: {
+    fontSize: FontSize.xl,
+    fontWeight: '800',
+  },
+  shortcuts: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  shortcut: {
+    flex: 1,
+    minHeight: Control.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: Spacing.two,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  shortcutLabel: {
+    flex: 1,
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+  },
+  feedHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: Spacing.two,
+  },
+  feedTitle: {
+    fontSize: FontSize.lg,
     fontWeight: '800',
   },
   filters: {

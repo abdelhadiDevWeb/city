@@ -14,3 +14,9 @@ export function prochainPaiement(paiements: Paiement[]): Paiement | undefined {
     .filter((p) => p.statut === 'en_attente')
     .sort((a, b) => a.mois.localeCompare(b.mois) || a.date.localeCompare(b.date))[0];
 }
+
+// Everything still owed, and how many charges it is made of.
+export function resteAPayer(paiements: Paiement[]): { total: number; nombre: number } {
+  const dus = paiements.filter((p) => p.statut !== 'paye');
+  return { total: dus.reduce((somme, p) => somme + p.montant, 0), nombre: dus.length };
+}

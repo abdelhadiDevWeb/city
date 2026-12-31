@@ -13,7 +13,7 @@ import { isArabic, t } from '@/i18n';
 import { shareReceipt } from '@/utils/receipt';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatDZD } from '@/utils/format';
-import { prochainPaiement, titrePaiement } from '@/utils/payments';
+import { prochainPaiement, resteAPayer, titrePaiement } from '@/utils/payments';
 
 type Filter = 'tous' | PaiementStatut;
 
@@ -105,8 +105,7 @@ export default function PaymentsScreen() {
   const latest = paiements.length > 0 ? new Date(Math.max(...paiements.map((p) => new Date(p.date).getTime()))) : new Date();
   const year = latest.getFullYear();
   const paidThisYear = paiements.filter((p) => p.statut === 'paye' && new Date(p.date).getFullYear() === year).reduce((s, p) => s + p.montant, 0);
-  const toSettle = paiements.filter((p) => p.statut !== 'paye');
-  const resteDu = toSettle.reduce((s, p) => s + p.montant, 0);
+  const { total: resteDu, nombre } = resteAPayer(paiements);
   const nextDue = prochainPaiement(paiements);
   const months = monthlyTotals(paiements, latest);
   const maxMonth = Math.max(...months.map((m) => m.total), 1);
@@ -129,6 +128,10 @@ export default function PaymentsScreen() {
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.summaryAmount}>
           {resteDu > 0 ? formatDZD(resteDu) : t('À jour')}
         </Text>
+        {nextDue && (
+          <Text style={styles.summaryDue}>{nombre > 1 ? t('À payer d’abord : {0}', titrePaiement(nextDue)) : titrePaiement(nextDue)}</Text>
+        )}
+        {resteDu > 0 && <Button label={t('Comment payer ?')} icon="card" variant="brand" onPress={showHowToPay} style={styles.summaryButton} />}
 
         <View style={styles.summaryStats}>
           <View style={styles.summaryStat}>
@@ -137,13 +140,13 @@ export default function PaymentsScreen() {
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryStat}>
-            <Text style={styles.summaryStatValue}>{toSettle.length}</Text>
+            <Text style={styles.summaryStatValue}>{nombre}</Text>
             <Text style={styles.summaryStatLabel}>{t('Mois à payer')}</Text>
           </View>
         </View>
 
-        {/* Nothing paid lately: an empty chart would only take room. */}
-        {months.some((m) => m.total > 0) && (
+        {/* One or two bars compare nothing: the chart waits for a third month with a payment. */}
+        {months.filter((m) => m.total > 0).length >= 3 && (
           <View style={styles.chart}>
             {months.map((m, i) => (
               <View key={m.key} style={styles.chartCol}>
@@ -156,24 +159,6 @@ export default function PaymentsScreen() {
           </View>
         )}
       </View>
-
-      {nextDue && (
-        <Card style={[styles.next, { borderColor: theme.warning, borderWidth: 1 }]}>
-          <View style={styles.due}>
-            <View style={[styles.dueIcon, { backgroundColor: theme.warningSoft }]}>
-              <Icon name="calendar" size={22} color={theme.warning} />
-            </View>
-            <View style={styles.rowText}>
-              <Text style={[styles.dueLabel, { color: theme.warning }]}>{t('Prochain paiement')}</Text>
-              <Text numberOfLines={2} style={[styles.rowTitle, { color: theme.text }]}>
-                {titrePaiement(nextDue)}
-              </Text>
-            </View>
-            <Text style={[styles.dueAmount, { color: theme.text }]}>{formatDZD(nextDue.montant)}</Text>
-          </View>
-          <Button label={t('Comment payer ?')} icon="card" variant="brand" onPress={showHowToPay} />
-        </Card>
-      )}
 
       {comptesVisibles && (
         <Pressable accessibilityRole="button" onPress={() => router.push('/comptes')} style={({ pressed }) => pressed && { opacity: 0.8 }}>
@@ -260,6 +245,15 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
     marginTop: 4,
   },
+  summaryDue: {
+    color: '#D6D3D1',
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  summaryButton: {
+    marginTop: Spacing.three,
+  },
   chart: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -315,9 +309,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#44403C',
     marginHorizontal: Spacing.three,
   },
-  next: {
-    gap: Spacing.three,
-  },
   due: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -329,14 +320,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  dueLabel: {
-    fontSize: FontSize.xs,
-    fontWeight: '800',
-  },
-  dueAmount: {
-    fontSize: FontSize.md,
-    fontWeight: '800',
   },
   filters: {
     gap: 8,
