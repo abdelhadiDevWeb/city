@@ -1,6 +1,7 @@
-# CITY sales video (38 seconds)
+# City Connect sales video (52 seconds)
 
-**For:** property developers and owners of residential cités in Algeria
+**File:** `CITY-CONNECT-video-darija.mp4` (the first 38-second version is still here as `CITY-video-darija.mp4`)
+**For:** promoteurs, for new residences and for residences where people already live
 **Goal:** get them to ask for a demo
 **Language:** Algerian Darija, with Darija subtitles
 **Voice:** ElevenLabs, "Ilyas Osm" (Algerian). Check that your ElevenLabs plan allows commercial use before showing the video to clients.
@@ -9,33 +10,32 @@
 
 | # | What the voice says | Meaning | On screen |
 |---|---|---|---|
-| 1 | بنيت لاسيتي، بعت السكنات، وعطيت المفاتيح لمواليها. | You built the cité, sold the apartments and handed over the keys. | The buildings rise, the windows light up |
-| 2 | بصح من بعد، شكون راه يسيّرها؟ | But afterwards, who is running it? | Night falls |
-| 3 | الأسونسور حابس، والتيليفون ما يحبسش. | The elevator has stopped, but the phone never stops. | Stuck elevator, missed calls |
-| 4 | على هذا الشي خدمنا سيتي. | That is why we made CITY. | Three buildings become the logo |
-| 5 | كل شهر، بكليكة وحدة، تخرج الشارج تاع كل دار. | Every month, one click creates every apartment's bill. | Real website: one click, 48 bills |
-| 6 | الما رايح يتقطع غدوة؟ تكتبها مرة وحدة، وتوصل للسكان في ثواني. | Water cut tomorrow? Write it once, and residents get it in seconds. | Real alert arriving in the app |
-| 7 | إذا غير عشرة في المية ما خلّصوش، تروحلك سبعمية وعشرين ألف دينار في العام. | If only 10% don't pay, you lose 720,000 DZD a year. | 200 windows, 20 go dark |
-| 8 | سيتي. لاسيتي تاعك، في يدّك. | CITY. Your cité, in your hands. | Logo |
-| 9 | اطلب العرض التجريبي تاعك اليوم. | Ask for your demo today. | Button |
+| 1 | بعت الشقق، وسلّمت المفاتيح. ومن بعد؟ | You sold the apartments and handed over the keys. And then? | Buildings and keys, then night falls |
+| 2 | الأسونسور حابس، الما يسيل، الضو مقطوع، والزبل برّا. | The lift has stopped, water is leaking, the light is out, and there is trash outside. | One picture for each problem |
+| 3 | والسكان، يعيطولك نتا. | And the residents call you. | Missed calls and messages |
+| 4 | على هذا الشي، خدمنا City Connect. | That is why we made City Connect. | The buildings become the logo |
+| 5 | الساكن يصوّر المشكل، يبعثو من التليفون، والمسيّر يتكفل بيه. | The resident takes a photo and sends it from the phone, and the manager handles it. | Real app and website: a leak, reported then taken in charge |
+| 6 | طوموبيل زجاجها تكسّر؟ يعلّم جيرانو في دقيقة. | A car with a broken window? They tell their neighbours in a minute. | Real post in the app |
+| 7 | الما يتقطع غدوة؟ رسالة وحدة، وكامل السكان في علمهم. | Water cut tomorrow? One message, and every resident knows. | Real alert, from the website to the app |
+| 8 | نتا تخلّص اشتراك واحد، للعام كامل. | You pay one subscription for the whole year. | Twelve months ticked |
+| 9 | إقامة جديدة؟ دخّلو في سومة الشقة. | New residence? Include it in the apartment price. | New buildings |
+| 10 | إقامة فيها سكان؟ قدّمو هدية، ولا قسّمو عليهم. نتا تقرّر. | People already live there? Offer it as a gift, or share the cost between them. You decide. | The two choices |
+| 11 | سكان مرتاحين، مشاكل أقل، واسمك يكبر. | Happy residents, fewer problems, and your name grows. | "Apartments for sale, with City Connect" |
+| 12 | City Connect. الإقامة تاعك، منظّمة. | City Connect. Your residence, organised. | Logo |
+| 13 | اطلب العرض التجريبي تاعك اليوم. | Ask for your demo today. | Button |
 
-## The 720,000 DZD is an example, not a result
-
-The video labels it "مثال حسابي" (worked example): 200 apartments × 3,000 DZD × 12 months = 7,200,000 DZD a year, and 10% of that is 720,000 DZD.
-
-When you meet an owner, redo the sum with their own number of apartments and charges.
-Say that CITY *shows* who has not paid and makes follow-up easier. Do not promise that everyone will pay.
-
-## Questions owners will probably ask
+## Questions promoteurs will probably ask
 
 | Question | Honest answer today |
 |---|---|
+| Who pays you? | The promoteur pays one yearly subscription. How they recover it (apartment price, gift or shared between residents) is their choice. |
+| What happens after the first year? | Agree on this before signing: who renews, and at what price. |
 | Can residents pay online? | Not yet. They pay the manager, who records it, and it shows in the app. |
-| Is it in Arabic? | The website has French, English and Arabic. The mobile app is in French for now. |
+| Is it in Arabic? | Yes. The website has French, English and Arabic, and the app has French and Arabic. |
 | Who else uses it? | Don't invent a client. Offer a free pilot in one building instead. |
-| How much does it cost? | The video gives no price, so you can adapt it to the size of the cité. |
+| How much does it cost? | The video gives no price, so you can adapt it to the size of the residence. |
 
 ## About the demo data
 
-"Cité El Yasmine" and every resident and amount on screen are invented.
-The website and app screens themselves are the real application.
+"Résidence Les Pins", its residents and its amounts are invented. The leak and the car are drawings.
+The website and app screens themselves are the real product.
