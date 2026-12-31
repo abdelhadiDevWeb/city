@@ -20,7 +20,7 @@ function Logo({ className = "" }: { className?: string }) {
         <rect width="32" height="32" rx="8" className="fill-ink" />
         <path d="M9 23V13h4v10zM14.5 23V8h4v15zM20 23v-7h4v7z" className="fill-brand" />
       </svg>
-      <span className="text-lg font-semibold tracking-tight">City</span>
+      <span className="text-lg font-semibold tracking-tight">City Connect</span>
     </div>
   );
 }
@@ -67,6 +67,9 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // Asked for only when the account uses a second step.
+  const [codeDemande, setCodeDemande] = useState(false);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -75,10 +78,14 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      await login(email.trim(), password, codeDemande ? code.trim() : undefined);
       router.replace("/dashboard");
     } catch (err) {
-      setError(errorMessage(err, tText));
+      const demande = err instanceof ApiError && err.code === "CODE_REQUIRED";
+      setCodeDemande(demande);
+      setCode("");
+      // The first time, asking for the code is the next step, not a mistake.
+      setError(demande && !codeDemande ? null : errorMessage(err, tText));
       setSubmitting(false);
     }
   }
@@ -169,6 +176,16 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {codeDemande && (
+                <div className="space-y-2">
+                  <label htmlFor="code" className="block text-sm font-medium text-stone-700">
+                    {tText("Code de votre application")}
+                  </label>
+                  <input id="code" autoFocus required inputMode="text" autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} className={inputClass} aria-describedby="code-aide" />
+                  <p id="code-aide" className="text-xs text-stone-600">{tText("6 chiffres, ou un de vos codes de secours.")}</p>
+                </div>
+              )}
+
               {error && (
                 <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   <svg viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0" aria-hidden>
@@ -199,7 +216,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-stone-400 lg:text-left">© {new Date().getFullYear()} City. {tText("All rights reserved.")}</p>
+        <p className="text-center text-xs text-stone-600 lg:text-left">© {new Date().getFullYear()} City Connect. {tText("All rights reserved.")}</p>
       </section>
     </main>
   );

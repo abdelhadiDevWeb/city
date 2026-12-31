@@ -24,7 +24,7 @@ export type SubscriptionInfo = {
 } | null;
 
 export type Account =
-  | (AccountBase & { type: "SuperAdmin"; nomComplet: string })
+  | (AccountBase & { type: "SuperAdmin"; nomComplet: string; deuxEtapesActif?: boolean })
   | (AccountBase & {
       type: "Admin";
       prenom: string;
@@ -215,8 +215,8 @@ function isStaffAccount(account: { type?: string }): boolean {
   return account.type === "SuperAdmin" || account.type === "Admin";
 }
 
-export async function login(email: string, password: string): Promise<Account> {
-  const res = await apiRequest<SessionResponse>("/auth/login", { method: "POST", body: { email, password }, auth: false });
+export async function login(email: string, password: string, code?: string): Promise<Account> {
+  const res = await apiRequest<SessionResponse>("/auth/login", { method: "POST", body: { email, password, ...(code ? { code } : {}) }, auth: false });
   accessToken = res.accessToken;
   if (!isStaffAccount(res.account)) {
     await logout().catch(() => {});
@@ -264,6 +264,11 @@ export async function changePassword(currentPassword: string, newPassword: strin
   clearAllCache();
   return res.account;
 }
+
+// Second step at sign-in (Super Admins).
+export const preparerDeuxEtapes = (password: string) => apiRequest<{ secret: string; adresse: string }>("/auth/deux-etapes/preparer", { method: "POST", body: { password } });
+export const activerDeuxEtapes = async (code: string) => (await apiRequest<{ codesSecours: string[] }>("/auth/deux-etapes/activer", { method: "POST", body: { code } })).codesSecours;
+export const desactiverDeuxEtapes = (password: string, code: string) => apiRequest("/auth/deux-etapes/desactiver", { method: "POST", body: { password, code } });
 
 export const PASSWORD_RULE = "Au moins 8 caractères, dont une lettre et un chiffre.";
 export function passwordProblem(password: string): string | null {

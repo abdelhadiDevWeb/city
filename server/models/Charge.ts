@@ -74,6 +74,9 @@ chargeSchema.index(
   { idAppartement: 1, periode: 1 },
   { unique: true, name: "one_charge_per_flat_and_month", partialFilterExpression: { periode: { $type: "string" }, idAppartement: { $type: "objectId" } } },
 );
-chargeSchema.index({ idResidence: 1, statut: 1 });
+// Finances: the list of payments in order, and the flats billed for one month.
+chargeSchema.index({ idResidence: 1, statut: 1, datePaiement: -1, _id: -1 });
+chargeSchema.index({ idResidence: 1, periode: 1 });
+chargeSchema.index({ idResidence: 1, acomptePeriode: 1 });
 
 export const Charge = model<ChargeDocument>("Charge", chargeSchema);

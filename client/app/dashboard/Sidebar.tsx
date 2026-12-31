@@ -22,7 +22,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             <rect width="32" height="32" rx="6" className="fill-ink" />
             <path d="M9 23V13h4v10zM14.5 23V8h4v15zM20 23v-7h4v7z" className="fill-brand" />
           </svg>
-          <span className="text-lg font-bold tracking-tight text-ink">City</span>
+          <span className="text-lg font-bold tracking-tight text-ink">City Connect</span>
         </Link>
         {onClose && (
           <button

@@ -8,6 +8,19 @@ import { money, objectId, optionalText, paramsOnly, periode, requiredText, telep
 
 const DEPENSE_STATUTS = ["Payée", "À payer", "En retard", "En attente"];
 
+const jour = Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+const listePaiementsSchema = Joi.object({
+  query: Joi.object({
+    idResidence: objectId.optional(),
+    page: Joi.number().integer().min(0).max(100_000).default(0),
+    limite: Joi.number().integer().min(1).max(2000).default(25),
+    recherche: Joi.string().trim().allow("").max(100),
+    mode: Joi.string().valid("carte", "autre"),
+    debut: jour,
+    fin: jour,
+  }).required(),
+});
+
 const encaisserSchema = withId(
   Joi.object({
     modePaiement: optionalText(100),
@@ -79,6 +92,7 @@ export const financesRouter = Router();
 financesRouter.use(requireAuth, requireRole("super_admin", "admin", "sub_admin"), csrfProtection);
 
 financesRouter.get("/", finances.getFinances);
+financesRouter.get("/paiements", validate(listePaiementsSchema), finances.listPaiements);
 financesRouter.post("/encaisser/:id", validate(encaisserSchema), finances.encaisser);
 financesRouter.post("/paiements", validate(paiementSchema), finances.createPaiement);
 financesRouter.post("/reglements", validate(reglementSchema), finances.reglerDettes);

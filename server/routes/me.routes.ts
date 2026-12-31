@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
+import { changePasswordLimiter } from "../middleware/rateLimiters";
 import { validate } from "../middleware/validate";
 import { Abonnement } from "../models/Abonnement";
 import { AbonnementUser } from "../models/AbonnementUser";
@@ -71,21 +72,26 @@ meRouter.get(
 meRouter.put(
   "/",
   requireRole("resident"),
+  changePasswordLimiter,
   validate(
     Joi.object({
       body: Joi.object({
         telephone,
         email: Joi.string().trim().lowercase().email().max(254),
+        // Needed to change the email, which is what the person signs in with.
+        motDePasse: Joi.string().max(128),
       })
-        .min(1)
+        .or("telephone", "email")
         .required(),
     }),
   ),
   asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user!.sub);
+    const user = await User.findById(req.user!.sub).select("+motDePasseHash");
     if (!user) throw new AppError(404, "Compte introuvable");
-    const { telephone: tel, email } = req.body as { telephone?: string; email?: string };
+    const { telephone: tel, email, motDePasse } = req.body as { telephone?: string; email?: string; motDePasse?: string };
     if (email && email !== user.email) {
+      if (!motDePasse) throw new AppError(400, "Pour changer votre email, entrez votre mot de passe actuel.");
+      if (!user.motDePasseHash || !(await Bun.password.verify(motDePasse, user.motDePasseHash))) throw new AppError(400, "Mot de passe actuel incorrect");
       if (await isLoginEmailTaken(email)) throw new AppError(409, "Cet email est déjà utilisé");
       user.email = email;
     }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import { getDocuments, type DocumentsData } from "@/lib/documents-api";
-import { dettesParResident, derniersPaiements, financeTotals, getFinances, moisEnCours, type FinancesData } from "@/lib/finances-api";
+import { dettesParResident, financeTotals, getFinances, type FinancesData } from "@/lib/finances-api";
 import { useI18n } from "@/lib/i18n";
 import { getMaintenance, type MaintenanceData } from "@/lib/maintenance-api";
 import { getPersonnel, type PersonnelData } from "@/lib/personnel-api";
@@ -100,12 +100,11 @@ export function MonEspace() {
   const appartements = batiments.flatMap((b) => b.appartements);
   const occupes = appartements.filter((a) => a.proprietaire).length;
 
-  const data: FinancesData = finances ?? { impayes: [], paiements: [], depenses: [], factures: [] };
+  const data: FinancesData = finances ?? { impayes: [], derniersPaiements: [], totaux: { encaisse: 0, nombre: 0, parCarte: 0 }, mois: { recu: 0, logements: 0, payes: 0 }, depenses: [], factures: [] };
   const { impaye, solde, resteAPayer, nombreAPayer } = financeTotals(data);
-  const mois = moisEnCours(data);
+  const { mois, derniersPaiements: derniers } = data;
   const nomDuMois = new Date().toLocaleDateString(locale === "ar" ? "ar-DZ" : locale === "en" ? "en-GB" : "fr-FR", { month: "long" });
   const retards = dettesParResident(data.impayes).length;
-  const derniers = derniersPaiements(data.paiements, 6);
 
   const incidents = maintenance?.incidents ?? [];
   const urgents = incidents.filter((i) => i.priorite === "Haute").length;

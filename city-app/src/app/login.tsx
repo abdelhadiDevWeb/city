@@ -94,7 +94,7 @@ export default function LoginScreen() {
           <View style={styles.glow} />
           <View style={styles.brandRow}>
             <CityLogo size={44} inverted />
-            <Text style={styles.brandName}>City</Text>
+            <Text style={styles.brandName}>City Connect</Text>
           </View>
           <Text style={styles.headline}>{t('Votre résidence,\nconnectée.')}</Text>
           <Text style={styles.subline}>{t('Annonces du syndic, discussions entre voisins et paiements des charges au même endroit.')}</Text>

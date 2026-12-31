@@ -59,7 +59,12 @@ export type Facture = {
 
 export type FinancesData = {
   impayes: Impaye[];
-  paiements: Paiement[];
+  // Only the latest few: the others come one page at a time (getPaiements).
+  derniersPaiements: Paiement[];
+  // Every payment ever recorded, counted by the server.
+  totaux: { encaisse: number; nombre: number; parCarte: number };
+  // This month: what came in (whatever month it settles), and how many billed flats owe nothing more.
+  mois: { recu: number; logements: number; payes: number };
   depenses: Depense[];
   factures: Facture[];
 };
@@ -71,10 +76,10 @@ const total = (rows: { montant: number }[]) => round2(rows.reduce((sum, r) => su
 // The residence's money, same rule as the "synthèse" report (server/services/rapports.service.ts):
 // the treasury is what was collected minus what was actually paid, expenses and supplier invoices
 // alike. Amounts still owed never reduce it. tauxRecouvrement is null while nothing has been billed.
-export function financeTotals({ impayes, paiements, depenses, factures }: FinancesData) {
+export function financeTotals({ impayes, totaux, depenses, factures }: FinancesData) {
   const operations = [...depenses, ...factures];
   const restantes = operations.filter((o) => o.statut !== "Payée");
-  const encaisse = total(paiements);
+  const encaisse = totaux.encaisse;
   const impaye = round2(impayes.reduce((sum, i) => sum + i.totalDu, 0));
   const paye = total(operations.filter((o) => o.statut === "Payée"));
   const appele = round2(encaisse + impaye);
@@ -90,25 +95,23 @@ export function financeTotals({ impayes, paiements, depenses, factures }: Financ
   };
 }
 
-const moisLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+export type FiltrePaiements = { recherche?: string; mode?: "carte" | "autre"; debut?: string; fin?: string };
 
-// The current month: what came in (whatever month it settles), and how many of the flats billed
-// for it owe nothing more. A part payment leaves the rest unpaid, so that flat does not count.
-export function moisEnCours({ impayes, paiements }: Pick<FinancesData, "impayes" | "paiements">, now = new Date()) {
-  const periode = moisLocal(now);
-  const flat = (c: { logement: string; resident: string }) => `${c.logement}|${c.resident}`;
-  const dus = new Set(impayes.filter((i) => i.periode === periode).map(flat));
-  const factures = new Set([...dus, ...paiements.filter((p) => p.periode === periode).map(flat)]);
-  return {
-    recu: total(paiements.filter((p) => p.dateIso && moisLocal(new Date(p.dateIso)) === periode)),
-    logements: factures.size,
-    payes: factures.size - dus.size,
-  };
+export async function getPaiements(page: number, limite: number, filtre: FiltrePaiements): Promise<{ paiements: Paiement[]; total: number }> {
+  const query = new URLSearchParams({ page: String(page), limite: String(limite) });
+  for (const [cle, valeur] of Object.entries(filtre)) if (valeur) query.set(cle, valeur);
+  return apiRequest(`/finances/paiements?${query}`);
 }
 
-// The server lists payments by the date of the charge, not the day the money came in.
-export function derniersPaiements(paiements: Paiement[], n: number): Paiement[] {
-  return [...paiements].sort((a, b) => (b.dateIso ?? "").localeCompare(a.dateIso ?? "")).slice(0, n);
+// For a file or a printout: every payment of the filter, fetched in large pages.
+export async function getTousPaiements(filtre: FiltrePaiements): Promise<Paiement[]> {
+  const limite = 2000;
+  const tous: Paiement[] = [];
+  for (let page = 0; ; page++) {
+    const { paiements, total: nombre } = await getPaiements(page, limite, filtre);
+    tous.push(...paiements);
+    if (paiements.length < limite || tous.length >= nombre) return tous;
+  }
 }
 
 export async function getFinances(forceRefresh = false, idResidence?: string): Promise<FinancesData> {

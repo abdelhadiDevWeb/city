@@ -148,6 +148,7 @@ export async function deleteAdminAccount(id: string, actor?: { sub: string; role
     Admin.findByIdAndDelete(id),
     AbonnementUser.deleteMany({ idAdmin: admin._id }),
   ]);
+  await revokeAllSessions(id);
   return { ok: true };
 }
 

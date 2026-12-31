@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
+import { estRevoque } from "./revocation.service";
 
 export type JwtUser = {
   sub: string;
@@ -18,7 +19,8 @@ export function signAccessToken(
   roles: string[],
   scope: { idResidence?: string; idBatiment?: string; mustChangePassword?: boolean } = {},
 ): string {
-  const payload: Record<string, unknown> = { roles };
+  // `t`: issued at, to the millisecond (the standard `iat` only counts whole seconds).
+  const payload: Record<string, unknown> = { roles, t: Date.now() };
   if (scope.idResidence) payload.idResidence = scope.idResidence;
   if (scope.idBatiment) payload.idBatiment = scope.idBatiment;
   if (scope.mustChangePassword) payload.pwd = true;
@@ -33,7 +35,7 @@ export function signAccessToken(
   });
 }
 
-// Throws if the token is invalid, expired, or signed with any other algorithm.
+// Throws if the token is invalid, expired, revoked, or signed with any other algorithm.
 export function verifyAccessToken(token: string): JwtUser {
   const decoded = jwt.verify(token, env.jwt.accessSecret, {
     algorithms: [ALGORITHM],
@@ -47,6 +49,7 @@ export function verifyAccessToken(token: string): JwtUser {
   const idResidence = typeof payload.idResidence === "string" ? payload.idResidence : undefined;
   const idBatiment = typeof payload.idBatiment === "string" ? payload.idBatiment : undefined;
   const sub = typeof payload.sub === "string" ? payload.sub : String(payload.sub);
+  if (estRevoque(sub, typeof payload.t === "number" ? payload.t : (payload.iat ?? 0) * 1000)) throw new Error("Revoked token");
   return { sub, roles, idResidence, idBatiment, mustChangePassword: payload.pwd === true };
 }
 

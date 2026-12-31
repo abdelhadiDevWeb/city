@@ -46,6 +46,27 @@ export const globalLimiter = rateLimit({
   store: redisStoreIfEnabled("rl:global:"),
 });
 
+// X-Forwarded-For can be invented by whoever sends the request, which gives them a fresh limit
+// each time. The address Render's network itself saw cannot. Visitors of the website all arrive
+// through Vercel's few addresses, so these limits are wide: they only stop a flood.
+export function connectionKey(req: Request): string {
+  const vue = process.env.RENDER ? req.headers["cf-connecting-ip"] : undefined;
+  const ip = (typeof vue === "string" && vue) || req.socket.remoteAddress || "?";
+  // One IPv6 customer owns billions of addresses that share their first half.
+  return `net:${ip.includes(":") && !ip.includes(".") ? ip.split(":").slice(0, 4).join(":") : ip}`;
+}
+
+export const connectionLimiter = rateLimit({
+  limit: 3000,
+  keyGenerator: connectionKey,
+  skip: (req) => accountKey(req) !== null,
+  windowMs: 60 * 1000,
+  message: { ok: false, message: "Too many requests" },
+  legacyHeaders: true,
+  standardHeaders: false,
+  store: redisStoreIfEnabled("rl:net:"),
+});
+
 const authMessage = { ok: false, message: "Too many auth attempts" };
 
 // One address trying many accounts: only failures count, so a whole building can sign in at once.
@@ -58,6 +79,17 @@ export const authFailureLimiter = rateLimit({
   legacyHeaders: false,
   standardHeaders: "draft-7",
   store: redisStoreIfEnabled("rl:authfail:"),
+});
+
+export const connectionFailureLimiter = rateLimit({
+  limit: 300,
+  keyGenerator: connectionKey,
+  skipSuccessfulRequests: true,
+  windowMs: 60 * 1000,
+  message: authMessage,
+  legacyHeaders: false,
+  standardHeaders: false,
+  store: redisStoreIfEnabled("rl:netfail:"),
 });
 
 // One address insisting on one account. (The account itself also locks after 5 wrong passwords.)

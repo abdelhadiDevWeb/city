@@ -92,7 +92,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
   "sous-admin responsable": { fr: "Sous-Admin Responsable", ar: "المسؤول المفوّض", en: "Assigned Sub-Admin" },
   "résident": { fr: "Résident", ar: "الساكن", en: "Resident" },
   "résidents & cotisations": { fr: "Résidents & Cotisations", ar: "الساكنون والاشتراكات", en: "Residents & Dues" },
-  "nin": { fr: "NIN", ar: "رقم التعريف الوطني (NIN)", en: "National ID (NIN)" },
   "téléphone": { fr: "Téléphone", ar: "الهاتف", en: "Phone" },
   "bâtiment": { fr: "Bâtiment", ar: "العمارة", en: "Building" },
   "bâtiments": { fr: "Bâtiments", ar: "العمارات", en: "Buildings" },
@@ -1026,9 +1025,9 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     en: "No admin is assigned to this residence yet."
   },
   "le résident peut maintenant ouvrir l'application mobile city sur android / ios, saisir cet email et ce mot de passe, et accéder à son espace.": {
-    fr: "Le résident peut maintenant ouvrir l'application mobile City sur Android / iOS, saisir cet email et ce mot de passe, et accéder à son espace.",
-    ar: "يمكن للساكن الآن فتح تطبيق الهاتف City على Android / iOS، وإدخال البريد الإلكتروني وكلمة المرور هذه للدخول إلى حسابه.",
-    en: "The resident can now open the City mobile app on Android / iOS, enter this email and password, and access their space."
+    fr: "Le résident peut maintenant ouvrir l'application mobile City Connect sur Android / iOS, saisir cet email et ce mot de passe, et accéder à son espace.",
+    ar: "يمكن للساكن الآن فتح تطبيق الهاتف City Connect على Android / iOS، وإدخال البريد الإلكتروني وكلمة المرور هذه للدخول إلى حسابه.",
+    en: "The resident can now open the City Connect mobile app on Android / iOS, enter this email and password, and access their space."
   },
   "ce mot de passe permettra au résident de se connecter sur l'application mobile. il pourra le changer après sa première connexion.": {
     fr: "Ce mot de passe permettra au résident de se connecter sur l'application mobile. Il pourra le changer après sa première connexion.",
@@ -2812,11 +2811,6 @@ export const TRANSLATIONS_MAP: Record<string, TranslationEntry> = {
     fr: "Identité du propriétaire",
     ar: "بيانات المالك",
     en: "Owner Identity"
-  },
-  "nin (numéro d'identification nationale) — optionnel": {
-    fr: "NIN (numéro d'identification nationale) — Optionnel",
-    ar: "رقم التعريف الوطني (NIN) — اختياري",
-    en: "NIN (National ID Number) — Optional"
   },
   "numéro / nom de l'appartement": {
     fr: "Numéro / Nom de l'appartement",

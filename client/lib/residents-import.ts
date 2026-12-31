@@ -8,7 +8,7 @@ export type LigneImport = {
   nom: string;
   batiment: string;
   erreur?: string;
-  resident?: { prenom: string; nom: string; email: string; telephone: string; nin?: string; idBatiment: string; etage: number; appartement: string };
+  resident?: { prenom: string; nom: string; email: string; telephone: string; idBatiment: string; etage: number; appartement: string };
 };
 
 export type ResultatImport = LigneImport & { password?: string };
@@ -16,7 +16,7 @@ export type ResultatImport = LigneImport & { password?: string };
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const batimentKey = (s: string) => plain(s).replace(/^(?:batiment|bat|bloc|block|building|immeuble|tour) (?=\S)/, "");
 
-type Champ = "prenom" | "nom" | "email" | "telephone" | "batiment" | "etage" | "appartement" | "nin";
+type Champ = "prenom" | "nom" | "email" | "telephone" | "batiment" | "etage" | "appartement";
 
 const COLONNES: Record<Champ, string[]> = {
   prenom: ["prenom", "first name"],
@@ -26,13 +26,12 @@ const COLONNES: Record<Champ, string[]> = {
   batiment: ["batiment", "bat", "bloc", "immeuble", "building"],
   etage: ["etage", "floor"],
   appartement: ["appartement", "appt", "apt", "logement", "flat", "n appartement"],
-  nin: ["nin"],
 };
-const NOMS: Record<Champ, string> = { prenom: "Prénom", nom: "Nom", email: "Email", telephone: "Téléphone", batiment: "Bâtiment", etage: "Étage", appartement: "Appartement", nin: "NIN" };
+const NOMS: Record<Champ, string> = { prenom: "Prénom", nom: "Nom", email: "Email", telephone: "Téléphone", batiment: "Bâtiment", etage: "Étage", appartement: "Appartement" };
 
 // Shown as the model to fill in. The sample line has no valid email, so it can never be imported by mistake.
 export const MODELE = [
-  { Prénom: "Exemple", Nom: "à remplacer", Email: "votre email", Téléphone: "0555 12 34 56", Bâtiment: "A", Étage: "1", Appartement: "A12", NIN: "" },
+  { Prénom: "Exemple", Nom: "à remplacer", Email: "votre email", Téléphone: "0555 12 34 56", Bâtiment: "A", Étage: "1", Appartement: "A12" },
 ];
 
 // Excel drops the first 0 of a phone number typed as a number: 555123456 is 0555123456.
@@ -96,7 +95,7 @@ export function preparerImport(rows: string[][], batiments: BatimentDetail[]): L
       nom: `${v("prenom")} ${v("nom")}`.trim(),
       batiment: batiment?.nom ?? batNom,
       erreur,
-      resident: erreur ? undefined : { prenom: v("prenom"), nom: v("nom"), email, telephone, nin: v("nin") || undefined, idBatiment: batiment!.id, etage, appartement },
+      resident: erreur ? undefined : { prenom: v("prenom"), nom: v("nom"), email, telephone, idBatiment: batiment!.id, etage, appartement },
     });
   }
   return lignes;

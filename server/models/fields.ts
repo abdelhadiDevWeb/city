@@ -45,6 +45,12 @@ export const publicJson: ToObjectOptions = {
     delete ret.motDePasseHash;
     delete ret.tentativesEchouees;
     delete ret.verrouilleJusqua;
+    delete ret.pushTokens;
+    delete ret.deuxEtapesSecret;
+    delete ret.deuxEtapesDernierPas;
+    delete ret.deuxEtapesSecours;
+    // No longer collected; some older accounts may still have one stored.
+    delete ret.nin;
     return ret;
   },
 };

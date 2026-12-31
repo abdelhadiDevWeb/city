@@ -5,7 +5,7 @@ import { Shell } from "./Shell";
 import { ToastProvider } from "./ui";
 
 export const metadata: Metadata = {
-  title: "Dashboard · City",
+  title: "Dashboard · City Connect",
 };
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

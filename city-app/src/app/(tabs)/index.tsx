@@ -170,7 +170,7 @@ export default function HomeScreen() {
         <View style={styles.brand}>
           <CityLogo size={38} />
           <View>
-            <Text style={[styles.brandName, { color: theme.text }]}>City</Text>
+            <Text style={[styles.brandName, { color: theme.text }]}>City Connect</Text>
             <Text style={[styles.brandSub, { color: theme.textSecondary }]}>{residenceName}</Text>
           </View>
         </View>

@@ -17,7 +17,7 @@ import { t } from '@/i18n';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
 
-type ProfileErrors = Partial<Record<'prenom' | 'nom' | 'email' | 'telephone', string>>;
+type ProfileErrors = Partial<Record<'email' | 'telephone' | 'motDePasse', string>>;
 type PasswordErrors = Partial<Record<'current' | 'next' | 'confirm', string>>;
 
 export default function EditProfileScreen() {
@@ -27,6 +27,7 @@ export default function EditProfileScreen() {
 
   const [email, setEmail] = useState(resident.email);
   const [telephone, setTelephone] = useState(resident.telephone);
+  const [motDePasse, setMotDePasse] = useState('');
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -41,17 +42,21 @@ export default function EditProfileScreen() {
   // Name and flat are managed by the syndic; residents update how to reach them.
   const dirty = email !== resident.email || telephone !== resident.telephone;
 
+  // The email is what the person signs in with: changing it asks for the password.
+  const emailChanged = email.trim().toLowerCase() !== resident.email;
+
   async function saveProfile() {
     const e: ProfileErrors = {};
     if (!EMAIL_PATTERN.test(email.trim())) e.email = t('Adresse email invalide.');
     if (!PHONE_PATTERN.test(telephone.trim())) e.telephone = t('Format attendu : +213XXXXXXXXX (8 à 15 chiffres).');
+    if (emailChanged && !motDePasse) e.motDePasse = t('Entrez votre mot de passe actuel.');
     setErrors(e);
     if (Object.keys(e).length) return;
 
     setSaving(true);
     setSaveError(null);
     try {
-      await updateProfile({ email: email.trim(), telephone: telephone.trim() });
+      await updateProfile({ email: email.trim(), telephone: telephone.trim(), motDePasse: emailChanged ? motDePasse : undefined });
       router.back();
     } catch (err) {
       setSaveError(t(err instanceof Error ? err.message : 'Enregistrement impossible.'));
@@ -106,6 +111,7 @@ export default function EditProfileScreen() {
               </View>
             </View>
             <TextField label={t('Email')} icon="mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} error={errors.email} />
+            {emailChanged && <TextField label={t('Mot de passe actuel')} icon="lock" secure value={motDePasse} onChangeText={setMotDePasse} autoComplete="current-password" maxLength={128} error={errors.motDePasse} />}
             <TextField label={t('Téléphone')} icon="phone" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" maxLength={16} error={errors.telephone} />
             <Text reading style={[styles.avatarHint, { color: theme.textMuted }]}>{t('Pour corriger votre nom ou votre logement, contactez le syndic.')}</Text>
             {saveError && <Text style={{ color: theme.danger }}>{saveError}</Text>}

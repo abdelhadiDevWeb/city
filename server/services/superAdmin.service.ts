@@ -47,6 +47,8 @@ export async function updateSuperAdmin(
   if (input.password) {
     superAdmin.motDePasseHash = await hashPassword(input.password);
     superAdmin.mustChangePassword = true;
+    // Also the way back in for someone who lost their phone and their backup codes.
+    superAdmin.deuxEtapesActif = false;
   }
   await superAdmin.save();
   if (input.password) await revokeAllSessions(id);
@@ -64,5 +66,6 @@ export async function deleteSuperAdmin(id: string, currentId?: string) {
   const deleted = await SuperAdmin.findByIdAndDelete(id);
   if (!deleted) throw new AppError(404, "Super Admin introuvable");
   oublierSuperAdmin(id);
+  await revokeAllSessions(id);
   return { ok: true };
 }

@@ -13,6 +13,12 @@ export const getFinances = asyncHandler(async (req, res) => {
   res.status(200).json({ ok: true, ...data });
 });
 
+export const listPaiements = asyncHandler(async (req, res) => {
+  const scope = await staffScope(req);
+  const filtre = req.query as unknown as financesService.FiltrePaiements;
+  res.status(200).json({ ok: true, ...(await financesService.listPaiements(scope.idResidence, scope.idBatiment, filtre)) });
+});
+
 export const encaisser = asyncHandler(async (req, res) => {
   const scope = await staffScope(req);
   const charge = await financesService.encaisser(

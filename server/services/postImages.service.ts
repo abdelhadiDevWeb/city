@@ -7,6 +7,7 @@ import { AppError } from "../utils/AppError";
 // Served from an unguessable link (/api/posts/images/<id>/<key>) so that <img> tags and the
 // mobile image component can load them without sending a token.
 
+const MAX_IMAGES_PAR_JOUR = 20;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const MAGIC: Record<string, (b: Buffer) => boolean> = {
@@ -34,6 +35,13 @@ export async function storeImage(owner: { userId: string; idResidence: string },
   if (buffer.length > MAX_IMAGE_BYTES) throw new AppError(413, "Image trop volumineuse (5 Mo max)");
   const type = detectType(buffer);
   if (!type) throw new AppError(415, "Format non accepté : JPEG, PNG ou WEBP uniquement");
+
+  // Photos can be sent without being used in a post: a daily limit keeps one person from filling the storage.
+  const envoyees = await bucket()
+    .find({ "metadata.idUser": owner.userId, uploadDate: { $gte: new Date(Date.now() - 86_400_000) } })
+    .limit(MAX_IMAGES_PAR_JOUR)
+    .toArray();
+  if (envoyees.length >= MAX_IMAGES_PAR_JOUR) throw new AppError(429, `Limite atteinte : ${MAX_IMAGES_PAR_JOUR} photos par jour. Réessayez demain.`);
 
   const key = crypto.randomBytes(24).toString("base64url");
   const upload = bucket().openUploadStream(`post-${Date.now()}`, {

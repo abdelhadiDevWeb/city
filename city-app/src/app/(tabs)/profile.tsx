@@ -181,7 +181,7 @@ export default function ProfileScreen() {
         </View>
 
         <Button label={t('Se déconnecter')} icon="logout" variant="danger" onPress={confirmSignOut} />
-        <Text style={[styles.version, { color: theme.textMuted }]}>City · v{Constants.expoConfig?.version}</Text>
+        <Text style={[styles.version, { color: theme.textMuted }]}>City Connect · v{Constants.expoConfig?.version}</Text>
       </View>
     </ScrollView>
   );

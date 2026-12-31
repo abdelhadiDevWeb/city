@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "city-app",
+    "name": "City Connect",
     "slug": "city-app",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cityapp",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.city.resident",
-      "versionCode": 2,
+      "versionCode": 3,
       "softwareKeyboardLayoutMode": "resize",
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
@@ -57,8 +57,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "City utilise vos photos pour les joindre à une publication ou à un signalement.",
-          "cameraPermission": "City utilise l’appareil photo pour joindre une photo à un signalement.",
+          "photosPermission": "City Connect utilise vos photos pour les joindre à une publication ou à un signalement.",
+          "cameraPermission": "City Connect utilise l’appareil photo pour joindre une photo à un signalement.",
           "microphonePermission": false
         }
       ]

@@ -163,6 +163,8 @@ export function getAppSocket(): Socket {
 
     socketInstance.on('disconnect', (reason) => {
       console.log('[Socket] Disconnected from server:', reason);
+      // Cut by the server after a password change: Socket.IO does not come back by itself.
+      if (reason === 'io server disconnect') setTimeout(() => currentAccessToken && !socketInstance?.connected && socketInstance?.connect(), 3000);
     });
   }
   return socketInstance;

@@ -16,6 +16,7 @@ import { RefreshToken } from "../models/RefreshToken";
 import { Residence } from "../models/Residence";
 import { Tache } from "../models/Tache";
 import { User, type UserDocument } from "../models/User";
+import { revoquerAcces } from "./revocation.service";
 import { AppError } from "../utils/AppError";
 import { round2 } from "../utils/format";
 import { isDuplicateKeyError, runAtomic, trustedFilter } from "../utils/mongo";
@@ -218,6 +219,7 @@ export async function deleteResidence(id: string) {
     await Admin.updateMany(byResidence, { $set: { idResidence: null, idBatiment: null } }, opts);
   });
 
+  await revoquerAcces(userIds.map(String));
   // Attached files live outside the transaction (GridFS); removed once the records are gone.
   await removeDocumentFiles(filesToRemove);
   await deleteImagesOf({ idResidence: String(residence._id) });
@@ -287,6 +289,7 @@ export async function deleteBatiment(residenceId: string, batimentId: string) {
     }
     await Admin.updateMany(byBatiment, { $set: { idBatiment: null } }, opts);
   });
+  await revoquerAcces(userIds.map(String));
   await deleteImagesOf({ userIds: userIds.map(String) });
   return { ok: true };
 }

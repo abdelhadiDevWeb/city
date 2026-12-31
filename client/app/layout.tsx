@@ -25,7 +25,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "City · Portail Syndic Professionnel",
+  title: "City Connect · Portail Syndic Professionnel",
   description: "Portail de gestion de copropriété et syndic",
   icons: {
     icon: [

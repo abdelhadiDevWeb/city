@@ -28,7 +28,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     (err && typeof err === "object" && "statusCode" in err && typeof (err as any).statusCode === "number")
   ) {
     const statusCode = (err as any).statusCode;
-    return res.status(statusCode).json({ ok: false, message: (err as any).message });
+    return res.status(statusCode).json({ ok: false, message: (err as any).message, ...(err instanceof AppError && err.code ? { code: err.code } : {}) });
   }
 
   if (isExposableHttpError(err)) {

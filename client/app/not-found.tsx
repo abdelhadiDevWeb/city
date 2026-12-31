@@ -1,6 +1,6 @@
 import { NotFoundCard } from "./NotFoundCard";
 
-export const metadata = { title: "Page introuvable · City" };
+export const metadata = { title: "Page introuvable · City Connect" };
 
 export default function NotFound() {
   return (

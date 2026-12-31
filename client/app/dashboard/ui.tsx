@@ -222,6 +222,7 @@ export function DataTable<T>({
   pageSize = 25,
   details,
   phoneCard,
+  remote,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -234,10 +235,15 @@ export function DataTable<T>({
   details?: (row: T) => ReactNode;
   // A shorter card for phones, when one line per column makes the list too long.
   phoneCard?: (row: T) => ReactNode;
+  // `rows` is only the page asked for; the server holds the others.
+  remote?: { page: number; total: number; onPage: (page: number) => void };
 }) {
   const { tText } = useI18n();
-  const [page, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const [localPage, setLocalPage] = useState(0);
+  const page = remote?.page ?? localPage;
+  const setPage = remote?.onPage ?? setLocalPage;
+  const total = remote?.total ?? rows.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   // Filters upstream can shrink the list: never sit on a page that no longer exists.
   const current = Math.min(page, pageCount - 1);
   // Paper gets every row, not only the page on screen.
@@ -265,7 +271,7 @@ export function DataTable<T>({
     return () => observer.disconnect();
   }, []);
   const pinned = (header: string) => (isActionColumn(header) ? `print:hidden ${overflows ? "sticky end-0 bg-white shadow-[-10px_0_10px_-8px_rgb(28_25_23/0.18)] rtl:shadow-[10px_0_10px_-8px_rgb(28_25_23/0.18)]" : ""}` : "");
-  const visible = printing ? rows : rows.slice(current * pageSize, current * pageSize + pageSize);
+  const visible = printing || remote ? rows : rows.slice(current * pageSize, current * pageSize + pageSize);
   const emptyContent = typeof empty === "string" ? tText(empty) : empty;
 
   return (
@@ -349,7 +355,7 @@ export function DataTable<T>({
       {pageCount > 1 && (
         <nav aria-label={tText("Pagination")} className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-4 py-3 text-sm text-stone-600">
           <span>
-            {current * pageSize + 1}–{Math.min(rows.length, (current + 1) * pageSize)} {tText("sur")} {rows.length}
+            {current * pageSize + 1}–{Math.min(total, (current + 1) * pageSize)} {tText("sur")} {total}
           </span>
           <span className="flex items-center gap-2">
             <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className={button("secondary", "sm")}>

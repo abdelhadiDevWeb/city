@@ -163,6 +163,8 @@ sequenceDiagram
 | Access token | JWT HS256 with `sub`, `roles`, `idResidence`, plus issuer/audience/jti; short TTL, held in JS memory only (`client/lib/api.ts`) |
 | Refresh token | Opaque random string, stored as SHA-256 in `RefreshToken`, rotated on every refresh, grouped by `family`, TTL index cleans expired ones |
 | CSRF | Signed double-submit cookie (`csrf-csrf`). **Skipped entirely when the request sends `x-mobile-app: true`** |
+| Ending access | `services/revocation.service.ts`: deleting an account, or changing or resetting its password, stops its access tokens and closes its sockets at once |
+| Two-step sign-in | Optional, Super Admin: TOTP code or one-time backup code (`/api/auth/deux-etapes/*`, `services/deuxEtapes.service.ts`) |
 | Hardening | helmet, CORS allow-list (localhost/LAN allowed in dev), hpp, express-mongo-sanitize, 64 KB body limit, 120 req/min global, 10 req/min on auth, no compression on `/api/auth` (BREACH) |
 | Web route guard | `client/proxy.ts` redirects to `/login` if the auth-hint cookie is absent; `SessionGate` then calls `/api/me` before rendering anything |
 | Mobile | Logs in with `x-mobile-app: true`, keeps the access token in a ref, no refresh flow |
@@ -200,7 +202,7 @@ erDiagram
 | `Residence` | nom, localisation, maxBatiments (5), maxResidents (100) | Quotas only editable by Super Admin |
 | `Batiment` | nom, etages, maxAppartements (50) | Name unique per residence (case/accent-insensitive) |
 | `Appartement` | idBatiment, nom, etage, idProprietaire | Created on the fly when a resident is added |
-| `User` (resident) | identity, nin (unique if set), idResidence/idBatiment/idAppartement, pushTokens | |
+| `User` (resident) | identity, idResidence/idBatiment/idAppartement, pushTokens | |
 | `Admin` | identity, wilaya/daira/baladia, role, idResidence, idBatiment | |
 | `Abonnement` (plan) | nom, prix, duree (months), cible admin/sub_admin | |
 | `AbonnementUser` (subscription) | idAdmin, plan, debut, fin, statutPaiement, mode, montant | Drives account activation |
@@ -237,7 +239,7 @@ Resident creation rules (`server/services/resident.service.ts`):
 1. The building must be in the actor's scope (residence for admin, building for sub-admin).
 2. Floor must be between 0 and `batiment.etages`.
 3. The residence's resident count must be under `maxResidents`.
-4. Email must be unused across all account types; NIN unique if given.
+4. Email must be unused across all account types.
 5. The flat is reused if it exists and is free on the same floor, otherwise created if under `maxAppartements`.
 6. Password = the one provided, or the default **`City@2026`**, returned in the response as `temporaryPassword`.
 
@@ -322,7 +324,7 @@ Staff have a status (En service / Repos / Congé). Tasks move **À faire → En 
 | `/admins` | POST, PUT/:id, DELETE/:id | super_admin, admin |
 | `/abonnements` | GET (SA, admin) · POST/PUT/DELETE plans (SA) · GET /admins (SA) · GET /sous-admins, /sous-admins/kpis, POST/PATCH/DELETE /souscriptions (SA, admin) | |
 | `/residents` | GET, POST, POST import (20 lines at most per call), PUT/:id, DELETE/:id | super_admin, admin, sub_admin |
-| `/finances` | GET · POST encaisser/:id, paiements, depenses, factures/:id/payer, generer · PUT/DELETE depenses/:id, charges/:id | super_admin, admin, sub_admin |
+| `/finances` | GET (totals, debts, latest 6 payments) · GET paiements (one page: `page`, `limite`, `recherche`, `mode`, `debut`, `fin`) · POST encaisser/:id, paiements, depenses, factures/:id/payer, generer · PUT/DELETE depenses/:id, charges/:id | super_admin, admin, sub_admin |
 | `/maintenance` | GET · POST incidents · PATCH incidents/:id/statut · PUT/DELETE incidents/:id | admin, sub_admin |
 | `/personnel` | GET, POST, PUT/DELETE/:id · POST taches, PATCH taches/:id/statut, PUT/DELETE taches/:id | super_admin, admin, sub_admin |
 | `/annonces` | GET (+resident) · POST, POST alertes, PUT alertes/:id, PUT/:id, DELETE/:id, POST/:id/renvoyer | admin, sub_admin |

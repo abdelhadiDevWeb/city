@@ -19,7 +19,6 @@ const updateResidentSchema = withId(
     nom: name,
     email: Joi.string().trim().lowercase().email().max(254),
     telephone,
-    nin: Joi.string().trim().allow("", null).max(30),
     idBatiment: objectId,
     etage: Joi.number().integer().min(0).max(200),
     appartement: Joi.string().trim().min(1).max(20),

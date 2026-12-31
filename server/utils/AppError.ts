@@ -5,6 +5,8 @@ export class AppError extends Error {
   constructor(
     public readonly statusCode: number,
     message: string,
+    // For the few cases where the screen must react, not only show the message.
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "AppError";

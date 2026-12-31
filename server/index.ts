@@ -13,8 +13,9 @@ import { connectMongo, disconnectMongo } from "./db/mongoose";
 import { connectRedis, disconnectRedis } from "./db/redis";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { httpLogger } from "./middleware/logger";
-import { globalLimiter } from "./middleware/rateLimiters";
+import { connectionLimiter, globalLimiter } from "./middleware/rateLimiters";
 import { Abonnement } from "./models/Abonnement";
+import { AccesRevoque } from "./models/AccesRevoque";
 import { AbonnementUser } from "./models/AbonnementUser";
 import { Admin } from "./models/Admin";
 import { Annonce } from "./models/Annonce";
@@ -35,6 +36,7 @@ import { SuperAdmin } from "./models/SuperAdmin";
 import { Tache } from "./models/Tache";
 import { User } from "./models/User";
 import { apiRouter } from "./routes";
+import { chargerRevocations } from "./services/revocation.service";
 import { demarrerAutomatisations } from "./services/automatisation.service";
 import { ensureDefaultAccounts } from "./scripts_for_superadmin_and_admin";
 import { initSocket } from "./socket";
@@ -64,6 +66,7 @@ app.use(httpLogger);
 app.use(helmet());
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
+app.use(connectionLimiter);
 app.use(globalLimiter);
 
 // Responses under /api/auth carry secrets (tokens); compressing them exposes them to BREACH.
@@ -110,7 +113,9 @@ async function start(): Promise<void> {
     Message.createIndexes(),
     Post.createIndexes(),
     AuditLog.createIndexes(),
+    AccesRevoque.createIndexes(),
   ]);
+  await chargerRevocations();
   await ensureDefaultAccounts();
   server.listen(env.port, () => {
     // eslint-disable-next-line no-console

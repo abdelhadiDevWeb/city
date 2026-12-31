@@ -4,8 +4,9 @@ import Joi from "joi";
 
 import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
-import { accountKey, loginKey } from "../middleware/rateLimiters";
+import { accountKey, connectionKey, loginKey } from "../middleware/rateLimiters";
 import { validate } from "../middleware/validate";
+import { AccesRevoque } from "../models/AccesRevoque";
 import { SuperAdmin } from "../models/SuperAdmin";
 import { RefreshToken } from "../models/RefreshToken";
 import { money, periode, withBody } from "../routes/schemas";
@@ -16,10 +17,13 @@ import { moisDepense } from "../services/comptes.service";
 import { contractStatut } from "../services/documents.service";
 import { dePeriode, periodeLabel, repartir } from "../services/finances.service";
 import { toCsv } from "../services/rapports.service";
+import { revoquerAcces } from "../services/revocation.service";
 import { assertCanEditRecord, assertResidenceWriter, type StaffScope } from "../services/scope.service";
 import { generateTemporaryPassword, signAccessToken, verifyAccessToken } from "../services/token.service";
 import { roomsFor } from "../socket";
 import { chargeAppliesTo, round2, statutFacture } from "../utils/format";
+import { motDePasseCourant } from "../utils/password";
+import { codeTotp, pasDuCode } from "../utils/totp";
 
 // ---- tiny express doubles ------------------------------------------------------------
 
@@ -410,5 +414,41 @@ describe("renewing a session", () => {
     await rotateSession("first", {});
     store[0]!.revokedAt = new Date(Date.now() - 61_000);
     await expect(rotateSession("first", {})).rejects.toThrow("Invalid session");
+  });
+});
+
+// ---- account protection --------------------------------------------------------------
+
+describe("account protection", () => {
+  test("keys handed out before an account was signed out stop working, newer ones work", async () => {
+    const save = spyOn(AccesRevoque, "bulkWrite").mockResolvedValue({} as never);
+    const id = "507f1f77bcf86cd799439099";
+    const old = signAccessToken(id, ["resident"]);
+    const other = signAccessToken("507f1f77bcf86cd799439098", ["resident"]);
+    await revoquerAcces([id]);
+    expect(() => verifyAccessToken(old)).toThrow("Revoked");
+    expect(verifyAccessToken(other).roles).toEqual(["resident"]);
+    await Bun.sleep(2);
+    expect(verifyAccessToken(signAccessToken(id, ["resident"])).sub).toBe(id);
+    save.mockRestore();
+  });
+
+  test("easy passwords are refused, ordinary ones are not", () => {
+    for (const p of ["password1", "Password123!", "P@ssw0rd1", "azerty2026", "Algerie213", "admin1234", "abc12345", "a1234567", "MotDePasse1"]) expect([p, motDePasseCourant(p)]).toEqual([p, true]);
+    for (const p of ["olive4table", "Maison-verte7", "kR7mPq2xWz", "9chats noirs"]) expect([p, motDePasseCourant(p)]).toEqual([p, false]);
+  });
+
+  test("phone codes follow the standard, once each", () => {
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // RFC 6238 test key
+    expect(codeTotp(secret, Math.floor(59 / 30))).toBe("287082");
+    expect(codeTotp(secret, Math.floor(1111111109 / 30))).toBe("081804");
+    expect(pasDuCode(secret, "287082", 0, 59_000)).toBe(1);
+    expect(pasDuCode(secret, "287082", 1, 59_000)).toBeNull();
+    expect(pasDuCode(secret, "287082", 0, 200_000)).toBeNull();
+  });
+
+  test("an invented address does not change who is counted", () => {
+    const from = (xff: string) => connectionKey(fakeReq({ headers: { "x-forwarded-for": xff }, socket: { remoteAddress: "203.0.113.9" } } as never));
+    expect(from("1.1.1.1")).toBe(from("2.2.2.2"));
   });
 });

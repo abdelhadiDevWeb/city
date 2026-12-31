@@ -156,7 +156,7 @@ export default function ResidentsPage() {
     if (statutFilter === "paye" && isImpaye) return false;
     if (statutFilter === "impaye" && !isImpaye) return false;
     if (!needle) return true;
-    return [fullName(r), r.email, r.nin ?? "", r.telephone, r.batiment?.nom ?? "", r.appartement?.nom ?? ""].some((v) =>
+    return [fullName(r), r.email, r.telephone, r.batiment?.nom ?? "", r.appartement?.nom ?? ""].some((v) =>
       v.toLowerCase().includes(needle),
     );
   });
@@ -253,7 +253,6 @@ export default function ResidentsPage() {
           "—"
         ),
     },
-    { header: "NIN", cell: (r) => (r.nin ? <Mono>{r.nin}</Mono> : <span className="text-stone-500">—</span>) },
     {
       header: "Charges",
       cell: (r) => {
@@ -375,7 +374,7 @@ export default function ResidentsPage() {
 
           <DataTable
             // No column for something nobody has.
-            columns={columns.filter((c) => (c.header === "Charges" ? dettes : c.header === "NIN" ? residents.some((r) => r.nin) : true))}
+            columns={columns.filter((c) => (c.header === "Charges" ? dettes : true))}
             phoneCard={carteTelephone}
             rows={rows}
             rowKey={(r) => r.id}
@@ -496,7 +495,7 @@ function ResidentCredentialsModal({
   const [copied, setCopied] = useState(false);
   const { resident, password, reset } = credentials;
 
-  const copyText = `Bonjour ${resident.prenom},\nVoici vos identifiants pour accéder à l'application mobile City :\n- Email : ${resident.email}\n- Mot de passe : ${password}\n- Résidence : ${residenceNom} (${resident.batiment?.nom ?? ""} · Appt ${resident.appartement?.nom ?? ""})\nConnectez-vous pour suivre les annonces et régler vos charges.`;
+  const copyText = `Bonjour ${resident.prenom},\nVoici vos identifiants pour accéder à l'application mobile City Connect :\n- Email : ${resident.email}\n- Mot de passe : ${password}\n- Résidence : ${residenceNom} (${resident.batiment?.nom ?? ""} · Appt ${resident.appartement?.nom ?? ""})\nConnectez-vous pour suivre les annonces et régler vos charges.`;
 
   async function handleCopy() {
     try {
@@ -536,7 +535,7 @@ function ResidentCredentialsModal({
         </div>
 
         <div className="rounded-xl bg-stone-50 border border-stone-200 p-3.5 text-xs text-stone-600 leading-relaxed">
-          {tText("Le résident peut maintenant ouvrir l'application mobile City sur Android / iOS, saisir cet email et ce mot de passe, et accéder à son espace.")}
+          {tText("Le résident peut maintenant ouvrir l'application mobile City Connect sur Android / iOS, saisir cet email et ce mot de passe, et accéder à son espace.")}
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2">
@@ -578,7 +577,6 @@ function ResidentModal({
   const [etage, setEtage] = useState(0);
   // Empty = the server generates a one-time password, shown once after creation.
   const [password, setPassword] = useState("");
-  const [nin, setNin] = useState("");
   const activeBatId = batimentId || batiments[0]?.id || "";
   const batiment = batiments.find((b) => b.id === activeBatId);
   const freeFlats = batiment?.appartements.filter((a) => !a.proprietaire) ?? [];
@@ -593,7 +591,6 @@ function ResidentModal({
           nom: formText(form, "nom"),
           email: formText(form, "email").toLowerCase(),
           telephone: formText(form, "telephone"),
-          nin: nin.trim() || undefined,
           idBatiment: activeBatId,
           etage,
           appartement: formText(form, "appartement"),
@@ -670,7 +667,6 @@ function ResidentModal({
             <Field label="Email" name="email" type="email" required maxLength={254} autoComplete="off" />
             <Field label="Téléphone" name="telephone" type="tel" required pattern="\+?[0-9]{8,15}" title={tText("8 à 15 chiffres, + facultatif")} placeholder="0555123456" />
           </div>
-          <Field label="NIN (numéro d'identification nationale) — Optionnel" value={nin} onChange={(e) => setNin(e.target.value)} maxLength={30} autoComplete="off" />
         </fieldset>
 
         <fieldset className="space-y-4">
@@ -707,7 +703,6 @@ function EditResidentModal({
   const [nom, setNom] = useState(resident.nom);
   const [email, setEmail] = useState(resident.email);
   const [telephone, setTelephone] = useState(resident.telephone);
-  const [nin, setNin] = useState(resident.nin ?? "");
   const [batimentId, setBatimentId] = useState(resident.batiment?.id ?? batiments[0]?.id ?? "");
   const [etage, setEtage] = useState(resident.appartement?.etage ?? 0);
   const [appartement, setAppartement] = useState(resident.appartement?.nom ?? "");
@@ -723,7 +718,6 @@ function EditResidentModal({
         nom,
         email: email.toLowerCase(),
         telephone,
-        nin,
         idBatiment: batimentId,
         etage,
         appartement,
@@ -745,13 +739,6 @@ function EditResidentModal({
             <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
             <Field label="Téléphone" type="tel" value={telephone} onChange={(e) => setTelephone(e.target.value)} required pattern="\+?[0-9]{8,15}" title={tText("8 à 15 chiffres, + facultatif")} />
           </div>
-          <Field
-            label="NIN (numéro d'identification nationale) — Optionnel"
-            value={nin ?? ""}
-            onChange={(e) => setNin(e.target.value)}
-            placeholder="Optionnel"
-            className="tabular-nums"
-          />
         </fieldset>
 
         <fieldset className="space-y-4">

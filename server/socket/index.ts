@@ -6,6 +6,7 @@ import { getRedis } from "../db/redis";
 import { httpLogger } from "../middleware/logger";
 import { MESSAGE_CHANNELS, type MessageChannel } from "../models/Message";
 import { postMessage } from "../services/chat.service";
+import { quandRevoque } from "../services/revocation.service";
 import { verifyAccessToken, type JwtUser } from "../services/token.service";
 import { AppError } from "../utils/AppError";
 
@@ -115,6 +116,8 @@ export function initSocket(server: HttpServer): Server {
   });
 
   ioInstance = io;
+  // Deleted account or new password: whatever is still open is cut.
+  quandRevoque((id) => io.in(`user:${id}`).disconnectSockets(true));
 
   // Scale Socket.IO across multiple instances via Redis pub/sub.
   const redis = getRedis();

@@ -9,6 +9,7 @@ import { AppError } from "../utils/AppError";
 import { isDuplicateKeyError, trustedFilter } from "../utils/mongo";
 import { isLoginEmailTaken } from "./account.service";
 import { hashPassword, revokeAllSessions } from "./auth.service";
+import { revoquerAcces } from "./revocation.service";
 import { generateTemporaryPassword } from "./token.service";
 
 // `sanitizeFilter` rejects raw `$` operators in filters; these ids come from our own queries.
@@ -21,7 +22,6 @@ export type NewResident = {
   nom: string;
   email: string;
   telephone: string;
-  nin?: string | null;
   idBatiment: string;
   etage: number;
   appartement: string;
@@ -177,13 +177,7 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
     }
   }
 
-  const cleanedNin = input.nin?.trim() ? input.nin.trim() : null;
-  const [emailTaken, ninTaken] = await Promise.all([
-    isLoginEmailTaken(input.email),
-    cleanedNin ? User.exists({ nin: cleanedNin }) : Promise.resolve(null),
-  ]);
-  if (emailTaken) throw new AppError(409, "Cet email est déjà utilisé par un compte (résident ou administrateur)");
-  if (ninTaken) throw new AppError(409, "Ce NIN est déjà enregistré pour un autre résident");
+  if (await isLoginEmailTaken(input.email)) throw new AppError(409, "Cet email est déjà utilisé par un compte (résident ou administrateur)");
 
   const appartement = await findOrCreateFlat(batiment, input.appartement, input.etage);
 
@@ -199,7 +193,6 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
       nom: input.nom,
       email: input.email,
       telephone: input.telephone,
-      ...(cleanedNin ? { nin: cleanedNin } : {}),
       motDePasseHash,
       mustChangePassword: true,
       idResidence: batiment.idResidence,
@@ -207,7 +200,7 @@ export async function createResident(actor: ActorInfo, input: NewResident) {
       idAppartement: appartement._id,
     });
   } catch (err) {
-    if (isDuplicateKeyError(err)) throw new AppError(409, "Cet email ou ce NIN vient d'être enregistré pour un autre résident");
+    if (isDuplicateKeyError(err)) throw new AppError(409, "Cet email vient d'être enregistré pour un autre résident");
     throw err;
   }
 
@@ -256,7 +249,6 @@ export async function updateResident(
     nom: string;
     telephone: string;
     email: string;
-    nin: string | null;
     idBatiment: string;
     etage: number;
     appartement: string;
@@ -274,11 +266,6 @@ export async function updateResident(
   if (input.email && input.email !== user.email) {
     if (await isLoginEmailTaken(input.email)) throw new AppError(409, "Cet email est déjà utilisé");
     user.email = input.email;
-  }
-  if (input.nin !== undefined) {
-    const nin = input.nin?.trim() || null;
-    if (nin && nin !== user.nin && (await User.exists({ nin }))) throw new AppError(409, "Ce NIN est déjà enregistré pour un autre résident");
-    user.nin = nin;
   }
   if (input.prenom !== undefined) user.prenom = input.prenom;
   if (input.nom !== undefined) user.nom = input.nom;
@@ -309,6 +296,7 @@ export async function deleteResident(id: string, actor: ActorInfo) {
     RefreshToken.deleteMany({ accountType: "User", accountId: user._id }),
     Appartement.updateMany({ idProprietaire: user._id }, { $set: { idProprietaire: null } }),
   ]);
+  await revoquerAcces([id]);
 
   return { ok: true };
 }

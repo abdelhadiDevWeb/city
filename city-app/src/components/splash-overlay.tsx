@@ -120,7 +120,7 @@ export function SplashOverlay() {
         </Animated.View>
 
         <View style={styles.texts}>
-          <Animated.Text style={[styles.title, titleStyle]}>City</Animated.Text>
+          <Animated.Text style={[styles.title, titleStyle]}>City Connect</Animated.Text>
           <Animated.Text style={[styles.tagline, taglineStyle]}>{t('Votre résidence, connectée.')}</Animated.Text>
         </View>
       </Animated.View>

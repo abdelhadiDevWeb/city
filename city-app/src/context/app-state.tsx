@@ -22,7 +22,7 @@ import { isArabic, t } from '@/i18n';
 import { formatDZD } from '@/utils/format';
 import { getAppSocket, getSocketUrl, loadSavedServerUrl, setSocketToken } from '@/utils/socket';
 
-type ProfileUpdate = { email: string; telephone: string };
+type ProfileUpdate = { email: string; telephone: string; motDePasse?: string };
 
 export type Dues = { totalDu: number; totalPaye: number };
 
@@ -582,7 +582,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
 
     async updateProfile(update) {
-      const { account } = await api<{ account: ServerAccount }>('/me', { method: 'PUT', body: { email: update.email.trim().toLowerCase(), telephone: update.telephone.trim() } });
+      const { account } = await api<{ account: ServerAccount }>('/me', { method: 'PUT', body: { email: update.email.trim().toLowerCase(), telephone: update.telephone.trim(), ...(update.motDePasse ? { motDePasse: update.motDePasse } : {}) } });
       setResident(toResident(account));
     },
 

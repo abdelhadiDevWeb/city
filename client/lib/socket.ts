@@ -31,14 +31,21 @@ export function getSocket(): Socket {
 
     // Refused (access token expired while the server was away): Socket.IO does not retry by
     // itself in that case, so renew the token first. Without a session, nothing to do.
-    socketInstance.on("connect_error", () => {
+    socketInstance.on("connect_error", renewAndReconnect);
+    // Cut by the server (new password, account closed): not retried by itself either. A session
+    // that is still valid comes back; the others stay out.
+    socketInstance.on("disconnect", (reason) => {
+      if (reason === "io server disconnect") renewAndReconnect();
+    });
+
+    function renewAndReconnect() {
       if (socketInstance?.active || !getAccessToken()) return;
       setTimeout(() => {
         refreshSession()
           .then((account) => account && socketInstance?.connect())
           .catch(() => socketInstance?.connect());
       }, 3000);
-    });
+    }
 
     socketInstance.on("connect", () => {
       const token = getAccessToken();

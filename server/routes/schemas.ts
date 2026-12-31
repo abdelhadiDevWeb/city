@@ -39,7 +39,6 @@ export const newResidentBody = Joi.object({
   nom: personName.required(),
   email: Joi.string().trim().lowercase().email().max(254).required(),
   telephone: telephone.required(),
-  nin: Joi.string().trim().allow("", null).max(30).optional(),
   idBatiment: objectId.required(),
   etage: Joi.number().integer().min(0).max(200).required(),
   appartement: Joi.string().trim().min(1).max(20).required(),

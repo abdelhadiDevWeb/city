@@ -425,7 +425,7 @@ export function CommandPalette({
               <kbd className="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs font-bold">↵</kbd> {tText("Ouvrir")}
             </span>
           </div>
-          <span className="tabular-nums text-xs text-stone-500">City Syndic Spotlight</span>
+          <span className="tabular-nums text-xs text-stone-500">City Connect</span>
         </div>
       </div>
     </div>

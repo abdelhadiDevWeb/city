@@ -34,7 +34,7 @@ export const create = asyncHandler(async (req, res) => {
 });
 
 const CHAMPS: Record<string, string> = {
-  prenom: "prénom", nom: "nom", email: "email", telephone: "téléphone", nin: "NIN", idBatiment: "bâtiment", etage: "étage", appartement: "appartement",
+  prenom: "prénom", nom: "nom", email: "email", telephone: "téléphone", idBatiment: "bâtiment", etage: "étage", appartement: "appartement",
 };
 
 // Each row succeeds or fails on its own; the answer says which, in the same order.

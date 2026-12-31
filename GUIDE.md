@@ -191,7 +191,7 @@ An Admin only sees their own residence, never another one.
 - Sees what they owe and what they have paid, and gets a PDF receipt.
 - Sees where the money of the residence goes, if the Admin allows it.
 - Uses the app in French or Arabic.
-- Updates their phone number, email and password.
+- Updates their phone number, email and password. Changing the email asks for the current password.
 
 ---
 
@@ -212,6 +212,10 @@ An Admin only sees their own residence, never another one.
 - Each person only sees what concerns them.
 - Passwords are stored scrambled, so nobody can read them, not even the Super Admin.
 - After 5 wrong passwords, the account is locked for 15 minutes.
+- Passwords that are easy to guess, like "password1", are refused.
+- When an account is deleted or its password is changed, it is signed out everywhere at once.
+- The Super Admin can turn on two-step sign-in in "Mon profil": the password, then a code from their phone. Eight backup codes are given in case the phone is lost.
+- A resident can send up to 20 photos a day.
 - Deleting a residence or a building requires typing its name, to avoid accidents.
 - After a residence is deleted, its Admin keeps their account. In "Abonnements", the Super Admin gives them another residence or deletes the account.
 - Marking a subscription as unpaid asks for confirmation, because the Admin loses access at once.

@@ -72,15 +72,6 @@ async function main() {
       email = `${namePart}${emailCounter}@${domain}`;
     }
 
-    // Generate unique 18-digit Algerian NIN (e.g. 1990 + random 14 digits)
-    let nin = "";
-    let ninTaken = true;
-    while (ninTaken) {
-      const randomDigits = Math.floor(10000000000000 + Math.random() * 90000000000000).toString();
-      nin = `1990${randomDigits}`;
-      ninTaken = Boolean(await User.exists({ nin }));
-    }
-
     // Generate unique phone number
     const telephone = `0555${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -110,7 +101,6 @@ async function main() {
       nom,
       email,
       telephone,
-      nin,
       motDePasseHash,
       idResidence,
       idBatiment,
@@ -127,7 +117,6 @@ async function main() {
     console.log(`   - Nom        : ${newUser.prenom} ${newUser.nom}`);
     console.log(`   - Email      : ${newUser.email}`);
     console.log(`   - Téléphone  : ${newUser.telephone}`);
-    console.log(`   - NIN        : ${newUser.nin}`);
     console.log(`   - Logement   : Bât. ${batimentDoc?.nom || "A"}, Apt. ${appartementDoc.nom} (Étage ${appartementDoc.etage})`);
     console.log(`   - Mot de passe de connexion : ${rawPassword}`);
 

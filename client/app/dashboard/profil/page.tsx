@@ -1,8 +1,9 @@
 "use client";
 
-import { ShieldPlus } from "lucide-react";
-import { changePassword, passwordProblem, PASSWORD_RULE } from "@/lib/api";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ShieldCheck, ShieldPlus } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { activerDeuxEtapes, changePassword, desactiverDeuxEtapes, passwordProblem, PASSWORD_RULE, preparerDeuxEtapes } from "@/lib/api";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   createSuperAdmin,
   deleteSuperAdmin,
@@ -85,6 +86,8 @@ export default function ProfilePage() {
 
       <ChangePasswordSection />
 
+      {role === "super_admin" && <DeuxEtapesSection />}
+
       {role === "super_admin" && <SuperAdminsSection currentId={account.id} />}
     </div>
   );
@@ -133,6 +136,107 @@ function ChangePasswordSection() {
         </div>
       </form>
     </section>
+  );
+}
+
+function DeuxEtapesSection() {
+  const { tText } = useI18n();
+  const notify = useToast();
+  const { account, setAccount } = useSession();
+  const actif = account.type === "SuperAdmin" && account.deuxEtapesActif === true;
+  const [ouvert, setOuvert] = useState(false);
+  const [cle, setCle] = useState<{ secret: string; adresse: string } | null>(null);
+  const [codesSecours, setCodesSecours] = useState<string[] | null>(null);
+
+  function fermer() {
+    if (codesSecours && account.type === "SuperAdmin") setAccount({ ...account, deuxEtapesActif: true });
+    setOuvert(false);
+    setCle(null);
+    setCodesSecours(null);
+  }
+
+  async function envoyer(form: FormData) {
+    const password = String(form.get("password") ?? "");
+    const code = formText(form, "code");
+    if (actif) {
+      await desactiverDeuxEtapes(password, code);
+      if (account.type === "SuperAdmin") setAccount({ ...account, deuxEtapesActif: false });
+      notify(tText("Connexion en deux étapes désactivée."));
+      setOuvert(false);
+    } else if (cle) setCodesSecours(await activerDeuxEtapes(code));
+    else setCle(await preparerDeuxEtapes(password));
+  }
+
+  return (
+    <section className={`${card} flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8`}>
+      <div className="max-w-xl">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+          <ShieldCheck className="h-4 w-4 text-accent" aria-hidden />
+          {tText("Connexion en deux étapes")}
+          {actif && <Pill tone="success">{tText("Activée")}</Pill>}
+        </h2>
+        <p className="mt-1 text-sm text-stone-600">
+          {tText("En plus du mot de passe, un code de votre téléphone est demandé à chaque connexion. Même si quelqu'un trouve votre mot de passe, il ne peut pas entrer.")}
+        </p>
+      </div>
+      <button type="button" onClick={() => setOuvert(true)} className={button(actif ? "secondary" : "primary")}>
+        {tText(actif ? "Désactiver" : "Activer")}
+      </button>
+
+      {ouvert && codesSecours && (
+        <Modal title="Notez ces codes de secours" description="Si vous perdez votre téléphone, chacun permet de vous connecter une fois. Ils ne seront plus affichés." onClose={fermer}>
+          <ul dir="ltr" className="grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-4 font-mono text-base text-ink">
+            {codesSecours.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={fermer} className={`${button("primary")} mt-5 w-full`}>
+            {tText("Je les ai notés")}
+          </button>
+        </Modal>
+      )}
+
+      {ouvert && !codesSecours && (
+        <Modal title="Connexion en deux étapes" onClose={fermer}>
+          <EtapeForm key={cle ? "code" : "motDePasse"} label={actif ? "Désactiver" : cle ? "Activer" : "Continuer"} envoyer={envoyer} onCancel={fermer}>
+            {cle ? (
+              <>
+                <p className="text-sm text-ink">{tText("1. Installez Google Authenticator ou Microsoft Authenticator sur votre téléphone.")}</p>
+                <p className="text-sm text-ink">{tText("2. Dans cette application, scannez ce code.")}</p>
+                <QRCodeSVG value={cle.adresse} size={176} marginSize={2} title={tText("2. Dans cette application, scannez ce code.")} className="mx-auto" />
+                <p className="text-xs text-stone-600">
+                  {tText("Impossible de scanner ? Tapez cette clé :")}
+                  <span dir="ltr" className="mt-1 block break-all font-mono text-sm text-ink">{cle.secret.match(/.{1,4}/g)!.join(" ")}</span>
+                </p>
+                <p className="text-sm text-ink">{tText("3. Tapez le code à 6 chiffres affiché.")}</p>
+                <InputField key="code" label="Code à 6 chiffres" name="code" required inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={7} autoFocus />
+              </>
+            ) : (
+              <>
+                <InputField key="password" label="Mot de passe actuel" name="password" type="password" required autoComplete="current-password" autoFocus />
+                {actif && <InputField label="Code ou code de secours" name="code" required autoComplete="one-time-code" minLength={6} maxLength={20} />}
+              </>
+            )}
+          </EtapeForm>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function EtapeForm({ label, envoyer, onCancel, children }: { label: string; envoyer: (form: FormData) => Promise<void>; onCancel: () => void; children: ReactNode }) {
+  const { submitting, error, run } = useSubmit();
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void run(() => envoyer(form));
+  }
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      {children}
+      <FormError error={error} />
+      <ModalActions submitting={submitting} label={label} onCancel={onCancel} />
+    </form>
   );
 }
 

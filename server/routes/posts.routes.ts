@@ -5,7 +5,7 @@ import { requireAuth, requireRole } from "../middleware/auth";
 import { csrfProtection } from "../middleware/csrf";
 import { validate } from "../middleware/validate";
 import { audit } from "../services/audit.service";
-import { MAX_IMAGE_BYTES, openImage, storeImage } from "../services/postImages.service";
+import { IMAGE_PATH, MAX_IMAGE_BYTES, openImage, storeImage } from "../services/postImages.service";
 import * as posts from "../services/posts.service";
 import { staffScope } from "../services/scope.service";
 import { AppError, asyncHandler } from "../utils/AppError";
@@ -31,10 +31,9 @@ async function auditModeration(req: Request, viewer: posts.Viewer, kind: "post" 
   });
 }
 
-// A photo uploaded through PUT /posts/images (server path), or an external https link.
-const imageRef = Joi.alternatives()
-  .try(Joi.string().pattern(/^\/api\/posts\/images\/[a-f0-9]{24}\/[A-Za-z0-9_-]{32}$/), Joi.string().trim().uri({ scheme: ["https"] }).max(2048))
-  .allow("");
+// Only a photo uploaded through PUT /posts/images: a picture hosted elsewhere would let its
+// author see who opens the post, and swap the picture afterwards.
+const imageRef = Joi.string().pattern(IMAGE_PATH).allow("");
 
 const createSchema = Joi.object({
   body: Joi.object({

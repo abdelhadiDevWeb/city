@@ -4,6 +4,7 @@ import { httpLogger } from "../middleware/logger";
 import { RefreshToken } from "../models/RefreshToken";
 import type { AdminDocument } from "../models/Admin";
 import { AppError } from "../utils/AppError";
+import { PASSWORD_COMMON_MESSAGE, PASSWORD_POLICY, PASSWORD_POLICY_MESSAGE, motDePasseCourant } from "../utils/password";
 import {
   accountTypeFromRoles,
   findAccountByEmail,
@@ -13,7 +14,9 @@ import {
   updateAccount,
   type Account,
 } from "./account.service";
+import { CODE_INCORRECT, verifierCode } from "./deuxEtapes.service";
 import { INACTIVE_ACCOUNT_MESSAGE, isAccountActive, hasPaidSubscription } from "./accountStatus.service";
+import { revoquerAcces } from "./revocation.service";
 import { generateOpaqueToken, hashToken, signAccessToken } from "./token.service";
 
 const MAX_FAILED_LOGINS = 5;
@@ -40,7 +43,7 @@ function getDummyHash(): Promise<string> {
   return dummyHash;
 }
 
-export async function login(email: string, password: string): Promise<Account> {
+export async function login(email: string, password: string, code?: string): Promise<Account> {
   const account = await findAccountByEmail(email, true);
 
   if (!account) {
@@ -59,14 +62,19 @@ export async function login(email: string, password: string): Promise<Account> {
 
   if (isLocked) throw new AppError(401, INVALID_CREDENTIALS);
 
-  if (!passwordOk) {
+  // Second step, only for a Super Admin who switched it on. A wrong code counts as a wrong password.
+  const deuxEtapes = passwordOk && account.type === "SuperAdmin" && account.doc.deuxEtapesActif;
+  if (deuxEtapes && !code) throw new AppError(401, "Entrez le code de votre application.", "CODE_REQUIRED");
+  const codeOk = !deuxEtapes || (await verifierCode(account.doc.id, code!));
+
+  if (!passwordOk || !codeOk) {
     if ((await incrementFailedLogins(account)) >= MAX_FAILED_LOGINS) {
       await updateAccount(account, {
         $set: { verrouilleJusqua: new Date(Date.now() + LOCK_DURATION_MS), tentativesEchouees: 0 },
       });
       httpLogger.logger.warn({ accountId: account.doc.id, type: account.type }, "account locked after repeated failed logins");
     }
-    throw new AppError(401, INVALID_CREDENTIALS);
+    throw codeOk ? new AppError(401, INVALID_CREDENTIALS) : new AppError(401, CODE_INCORRECT, "CODE_REQUIRED");
   }
 
   if ((tentativesEchouees ?? 0) > 0 || verrouilleJusqua) {
@@ -117,9 +125,6 @@ function accessTokenFor(account: Account): string {
   });
 }
 
-const PASSWORD_POLICY = /^(?=.*[a-zA-Z])(?=.*\d).{8,128}$/;
-export const PASSWORD_POLICY_MESSAGE = "Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.";
-
 // Changes the password of any account, clears the first-login flag and signs out every other
 // session. Returns a fresh session so the caller stays signed in on this device.
 export async function changePassword(
@@ -138,6 +143,7 @@ export async function changePassword(
     throw new AppError(400, "Mot de passe actuel incorrect");
   }
   if (!PASSWORD_POLICY.test(newPassword)) throw new AppError(400, PASSWORD_POLICY_MESSAGE);
+  if (motDePasseCourant(newPassword)) throw new AppError(400, PASSWORD_COMMON_MESSAGE);
   if (await Bun.password.verify(newPassword, hash)) {
     throw new AppError(400, "Le nouveau mot de passe doit être différent de l'actuel");
   }
@@ -211,6 +217,8 @@ export async function revokeSession(rawRefreshToken: string): Promise<void> {
   if (current) await revokeFamily(current.family);
 }
 
+// Signs an account out everywhere, at once: renewals, access keys and live connections.
 export async function revokeAllSessions(accountId: string): Promise<void> {
+  await revoquerAcces([accountId]);
   await RefreshToken.updateMany({ accountId, revokedAt: null }, { $set: { revokedAt: new Date() } });
 }

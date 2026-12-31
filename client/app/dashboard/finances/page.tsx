@@ -8,6 +8,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   createDepense,
   createPaiement,
@@ -18,13 +19,17 @@ import {
   resteParMois,
   moisLabel,
   genererCharges,
-  financeTotals, getFinances,
+  financeTotals,
+  getFinances,
+  getPaiements,
+  getTousPaiements,
   payerFacture,
   updateCharge,
   updateDepense,
   type Depense,
   type DetteResident,
   type Facture,
+  type FiltrePaiements,
   type FinancesData,
   type Impaye,
   type Paiement,
@@ -76,6 +81,8 @@ function monthsTone(months: number): Tone {
   return "neutral";
 }
 
+const PAIEMENTS_PAR_PAGE = 25;
+
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 
 export default function FinancesPage() {
@@ -117,6 +124,39 @@ export default function FinancesPage() {
 
   const [queryPaiements, setQueryPaiements] = useState("");
   const [filterPaiements, setFilterPaiements] = useState<"all" | "edahabia" | "especes">("all");
+  const [pagePaiements, setPagePaiements] = useState(0);
+  const [paiements, setPaiements] = useState<{ rows: Paiement[]; total: number } | null>(null);
+  // Every payment of the filter, only while the list is being printed.
+  const [aImprimer, setAImprimer] = useState<Paiement[] | null>(null);
+  const recherche = queryPaiements.trim();
+  const modePaiements = filterPaiements === "edahabia" ? "carte" : filterPaiements === "especes" ? "autre" : undefined;
+
+  useEffect(() => {
+    if (tab !== "journal") return;
+    let active = true;
+    // While someone types, only the last word is asked for.
+    const timer = setTimeout(
+      () => {
+        getPaiements(pagePaiements, PAIEMENTS_PAR_PAGE, { recherche, mode: modePaiements })
+          .then((res) => {
+            if (!active) return;
+            // The last payment of the last page was deleted: step back.
+            const derniere = Math.max(0, Math.ceil(res.total / PAIEMENTS_PAR_PAGE) - 1);
+            if (pagePaiements > derniere) setPagePaiements(derniere);
+            else setPaiements({ rows: res.paiements, total: res.total });
+            setError(null);
+          })
+          .catch((err) => {
+            if (active) setError(describeError(err).message);
+          });
+      },
+      recherche ? 300 : 0,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [tab, pagePaiements, recherche, modePaiements, version]);
 
   const [filterFactures, setFilterFactures] = useState<"all" | "attente" | "payee">("all");
 
@@ -147,7 +187,6 @@ export default function FinancesPage() {
   }
 
   const impayes = data?.impayes ?? [];
-  const paiements = data?.paiements ?? [];
   const depenses = data?.depenses ?? [];
   const factures = data?.factures ?? [];
 
@@ -159,7 +198,7 @@ export default function FinancesPage() {
     resteAPayer,
     solde: soldeTresorerie,
     tauxRecouvrement,
-  } = financeTotals({ impayes, paiements, depenses, factures });
+  } = financeTotals(data ?? { impayes, derniersPaiements: [], totaux: { encaisse: 0, nombre: 0, parCarte: 0 }, mois: { recu: 0, logements: 0, payes: 0 }, depenses, factures });
 
   // One line per resident and flat, however many months they owe.
   const dettes = dettesParResident(impayes);
@@ -172,16 +211,8 @@ export default function FinancesPage() {
     return [d.logement, d.resident, d.mois[0]!.telephone].some((v) => v.toLowerCase().includes(needleImpayes));
   });
 
-  const parCarte = (p: (typeof paiements)[number]) => p.mode === "Edahabia" || p.mode === "CIB";
-  const edahabiaCount = paiements.filter(parCarte).length;
-  const especesCount = paiements.length - edahabiaCount;
-  const needlePaiements = queryPaiements.trim().toLowerCase();
-  const filteredPaiements = paiements.filter((p) => {
-    if (filterPaiements === "edahabia" && !parCarte(p)) return false;
-    if (filterPaiements === "especes" && parCarte(p)) return false;
-    if (!needlePaiements) return true;
-    return [p.logement, p.resident, p.reference, p.mode].some((v) => v.toLowerCase().includes(needlePaiements));
-  });
+  const nombrePaiements = data?.totaux.nombre ?? 0;
+  const edahabiaCount = data?.totaux.parCarte ?? 0;
 
   const filteredFactures = factures.filter((f) => {
     if (filterFactures === "attente" && f.statut === "Payée") return false;
@@ -191,7 +222,7 @@ export default function FinancesPage() {
 
   const tabs: TabItem<TabId>[] = [
     { id: "impayes", label: "Impayés", count: dettes.length },
-    { id: "journal", label: "Paiements", count: paiements.length },
+    { id: "journal", label: "Paiements", count: nombrePaiements },
     { id: "depenses", label: "Dépenses", count: depenses.length },
     { id: "factures", label: "Factures", count: factures.length },
     { id: "budget", label: "Bilan" },
@@ -252,9 +283,31 @@ export default function FinancesPage() {
   const ecartGlobal = totalBudgetVote - totalDepenseReelleBudget;
   const tauxConsoGlobal = totalBudgetVote > 0 ? Math.round((totalDepenseReelleBudget / totalBudgetVote) * 100) : 0;
 
-  function handleExportCsv() {
+  async function tousPaiements(filtre: FiltrePaiements): Promise<Paiement[] | null> {
+    try {
+      return await getTousPaiements({ recherche, mode: modePaiements, ...filtre });
+    } catch (err) {
+      notify(describeError(err).message);
+      return null;
+    }
+  }
+
+  // Paper gets every payment of the filter, not only the page on screen.
+  async function handlePrint() {
+    if (tab !== "journal") return window.print();
+    const tous = await tousPaiements({});
+    if (!tous) return;
+    window.addEventListener("afterprint", () => setAImprimer(null), { once: true });
+    // The rows must be on the page before the browser takes its picture.
+    flushSync(() => setAImprimer(tous));
+    window.print();
+  }
+
+  async function handleExportCsv() {
     if (tab === "journal") {
-      const rows = filteredPaiements.filter((p) => inPeriod(p.date, startDate, endDate)).map((p) => ({
+      const tous = await tousPaiements({ debut: startDate || undefined, fin: endDate || undefined });
+      if (!tous) return;
+      const rows = tous.map((p) => ({
         Date: p.date,
         Résident: p.resident,
         Logement: p.logement,
@@ -572,8 +625,8 @@ export default function FinancesPage() {
                     setEndDate(end);
                   }
             }
-            onExportCsv={handleExportCsv}
-            onPrint={() => window.print()}
+            onExportCsv={() => void handleExportCsv()}
+            onPrint={() => void handlePrint()}
           />
 
           {tab === "impayes" && (
@@ -606,23 +659,34 @@ export default function FinancesPage() {
             <div className="space-y-4">
               <DataTable
                 columns={paiementColumns}
-                rows={filteredPaiements}
+                rows={aImprimer ?? paiements?.rows ?? []}
                 rowKey={(p) => p.id}
+                pageSize={PAIEMENTS_PAR_PAGE}
+                remote={{ page: pagePaiements, total: paiements?.total ?? 0, onPage: setPagePaiements }}
                 toolbar={
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <FacetFilter
                       value={filterPaiements}
-                      onChange={setFilterPaiements}
+                      onChange={(v) => {
+                        setFilterPaiements(v);
+                        setPagePaiements(0);
+                      }}
                       options={[
-                        { id: "all", label: "Tous", count: paiements.length },
+                        { id: "all", label: "Tous", count: nombrePaiements },
                         { id: "edahabia", label: "Edahabia / CIB", count: edahabiaCount },
-                        { id: "especes", label: "Autres", count: especesCount },
+                        { id: "especes", label: "Autres", count: nombrePaiements - edahabiaCount },
                       ]}
                     />
-                    <SearchInput value={queryPaiements} onChange={setQueryPaiements} placeholder="Rechercher..." />
+                    <SearchInput
+                      value={queryPaiements}
+                      onChange={(v) => {
+                        setQueryPaiements(v);
+                        setPagePaiements(0);
+                      }}
+                      placeholder="Rechercher..." />
                   </div>
                 }
-                empty="Aucun paiement ne correspond aux critères de recherche."
+                empty={paiements === null ? "Chargement..." : "Aucun paiement ne correspond aux critères de recherche."}
               />
             </div>
           )}

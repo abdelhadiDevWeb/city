@@ -45,57 +45,110 @@ function phonesFrom(owners: { _id: unknown; telephone: string }[]): (c: ChargeDo
   return (c) => (c.idUser && byOwner.get(String(c.idUser))) || c.telephone;
 }
 
-export async function getFinances(idResidence: string, idBatiment?: string) {
-  const [charges, allDepenses, residents] = await Promise.all([
-    Charge.find(chargeScope(idResidence, idBatiment)).sort({ createdAt: -1 }),
-    Depense.find({ idResidence: oid(idResidence) }).sort({ createdAt: -1 }),
-    User.find({ idResidence: oid(idResidence) }).select("telephone"),
+const MODES_CARTE = ["Edahabia", "CIB"];
+const DERNIERS_PAIEMENTS = 6;
+
+function paiementJson(c: ChargeDocument, phoneOf: (c: ChargeDocument) => string) {
+  return {
+    id: String(c._id),
+    date: c.datePaiement ? new Date(c.datePaiement).toLocaleDateString("fr-FR") : "Récemment",
+    dateIso: c.datePaiement ? c.datePaiement.toISOString() : c.createdAt?.toISOString(),
+    logement: c.logement,
+    resident: c.resident,
+    telephone: phoneOf(c),
+    periode: c.periode ?? c.acomptePeriode ?? null,
+    acompte: !!c.idChargeSource,
+    mode: c.modePaiement ?? "Non précisé",
+    reference: c.reference ?? `REF-${String(c._id).slice(-6)}`,
+    montant: c.totalDu,
+    encaissePar: c.encaissePar ?? "Syndic",
+  };
+}
+
+// Payments pile up every month, so they are never all sent: the page asks for them one screen
+// at a time. `debut` and `fin` are days in Algeria ("2026-11-01"), both included.
+export type FiltrePaiements = { page: number; limite: number; recherche?: string; mode?: "carte" | "autre"; debut?: string; fin?: string };
+
+const jourAlger = (jour: string, plusJours = 0) => new Date(Date.parse(`${jour}T00:00:00+01:00`) + plusJours * 86_400_000);
+
+export async function listPaiements(idResidence: string, idBatiment: string | undefined, f: FiltrePaiements) {
+  const filter: Record<string, unknown> = { ...chargeScope(idResidence, idBatiment), statut: "paye" };
+  if (f.mode) filter.modePaiement = f.mode === "carte" ? { $in: MODES_CARTE } : { $nin: MODES_CARTE };
+  if (f.debut || f.fin) filter.datePaiement = { ...(f.debut ? { $gte: jourAlger(f.debut) } : {}), ...(f.fin ? { $lt: jourAlger(f.fin, 1) } : {}) };
+  if (f.recherche) {
+    const contient = { $regex: f.recherche.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    filter.$or = ["logement", "resident", "reference", "modePaiement"].map((champ) => ({ [champ]: contient }));
+  }
+  const where = trusted(filter);
+  const [rows, total] = await Promise.all([
+    Charge.find(where).sort({ datePaiement: -1, _id: -1 }).skip(f.page * f.limite).limit(f.limite).lean<ChargeDocument[]>(),
+    Charge.countDocuments(where),
   ]);
+  const phoneOf = await currentPhones(rows);
+  return { paiements: rows.map((c) => paiementJson(c, phoneOf)), total };
+}
+
+// Everything collected so far, and how this month is going, counted by the database.
+async function bilanPaiements(scope: Record<string, unknown>, impayes: ChargeDocument[]) {
+  const periode = new Date(Date.now() + 3_600_000).toISOString().slice(0, 7); // Algeria is UTC+1 all year
+  const debutMois = jourAlger(`${periode}-01`);
+  const montantSi = (condition: unknown) => ({ $sum: { $cond: [condition, "$totalDu", 0] } });
+  const [[totaux], reglesCeMois] = await Promise.all([
+    Charge.aggregate<{ encaisse: number; nombre: number; parCarte: number; recu: number }>([
+      { $match: { ...scope, statut: "paye" } },
+      {
+        $group: {
+          _id: null,
+          encaisse: { $sum: "$totalDu" },
+          nombre: { $sum: 1 },
+          parCarte: { $sum: { $cond: [{ $in: [{ $ifNull: ["$modePaiement", ""] }, MODES_CARTE] }, 1, 0] } },
+          recu: montantSi({ $gte: [{ $ifNull: ["$datePaiement", "$createdAt"] }, debutMois] }),
+        },
+      },
+    ]),
+    Charge.find(trusted({ ...scope, statut: "paye", $or: [{ periode }, { acomptePeriode: periode }] }), { logement: 1, resident: 1 }).lean(),
+  ]);
+  // A part payment leaves the rest unpaid, so that flat still owes for the month.
+  const logement = (c: { logement: string; resident: string }) => `${c.logement}|${c.resident}`;
+  const dus = new Set(impayes.filter((c) => (c.periode ?? c.acomptePeriode) === periode).map(logement));
+  const factures = new Set([...dus, ...reglesCeMois.map(logement)]);
+  return {
+    totaux: { encaisse: round2(totaux?.encaisse ?? 0), nombre: totaux?.nombre ?? 0, parCarte: totaux?.parCarte ?? 0 },
+    mois: { recu: round2(totaux?.recu ?? 0), logements: factures.size, payes: factures.size - dus.size },
+  };
+}
+
+export async function getFinances(idResidence: string, idBatiment?: string) {
+  const scope = chargeScope(idResidence, idBatiment);
+  const [dettes, derniers, allDepenses] = await Promise.all([
+    Charge.find({ ...scope, statut: "impaye" }).sort({ createdAt: -1 }).lean<ChargeDocument[]>(),
+    listPaiements(idResidence, idBatiment, { page: 0, limite: DERNIERS_PAIEMENTS }),
+    Depense.find({ idResidence: oid(idResidence) }).sort({ createdAt: -1 }),
+  ]);
+  const [bilan, phoneOf] = await Promise.all([bilanPaiements(scope, dettes), currentPhones(dettes)]);
 
   // Arrears per flat = number of its unpaid months (computed, not stored on one row).
   const unpaidMonthsByFlat = new Map<string, number>();
-  for (const c of charges) {
-    if (c.statut === "impaye" && c.idAppartement) {
-      const key = String(c.idAppartement);
-      unpaidMonthsByFlat.set(key, (unpaidMonthsByFlat.get(key) ?? 0) + 1);
-    }
+  for (const c of dettes) {
+    if (!c.idAppartement) continue;
+    const key = String(c.idAppartement);
+    unpaidMonthsByFlat.set(key, (unpaidMonthsByFlat.get(key) ?? 0) + 1);
   }
 
-  const phoneOf = phonesFrom(residents);
-
-  const impayes = charges
-    .filter((c) => c.statut === "impaye")
-    .map((c) => ({
-      id: String(c._id),
-      logement: c.logement,
-      resident: c.resident,
-      telephone: phoneOf(c),
-      periode: c.periode ?? c.acomptePeriode ?? null,
-      lignes: c.lignes ?? [],
-      dejaPaye: c.dejaPaye ?? 0,
-      moisImpayes: c.idAppartement ? unpaidMonthsByFlat.get(String(c.idAppartement)) ?? 1 : c.moisImpayes,
-      dernierReglement: c.dernierReglement,
-      totalDu: c.totalDu,
-      idUser: c.idUser ? String(c.idUser) : null,
-      createdAt: c.createdAt?.toISOString(),
-    }));
-
-  const paiements = charges
-    .filter((c) => c.statut === "paye")
-    .map((c) => ({
-      id: String(c._id),
-      date: c.datePaiement ? new Date(c.datePaiement).toLocaleDateString("fr-FR") : "Récemment",
-      dateIso: c.datePaiement ? c.datePaiement.toISOString() : c.createdAt?.toISOString(),
-      logement: c.logement,
-      resident: c.resident,
-      telephone: phoneOf(c),
-      periode: c.periode ?? c.acomptePeriode ?? null,
-      acompte: !!c.idChargeSource,
-      mode: c.modePaiement ?? "Non précisé",
-      reference: c.reference ?? `REF-${String(c._id).slice(-6)}`,
-      montant: c.totalDu,
-      encaissePar: c.encaissePar ?? "Syndic",
-    }));
+  const impayes = dettes.map((c) => ({
+    id: String(c._id),
+    logement: c.logement,
+    resident: c.resident,
+    telephone: phoneOf(c),
+    periode: c.periode ?? c.acomptePeriode ?? null,
+    lignes: c.lignes ?? [],
+    dejaPaye: c.dejaPaye ?? 0,
+    moisImpayes: c.idAppartement ? unpaidMonthsByFlat.get(String(c.idAppartement)) ?? 1 : c.moisImpayes,
+    dernierReglement: c.dernierReglement,
+    totalDu: c.totalDu,
+    idUser: c.idUser ? String(c.idUser) : null,
+    createdAt: c.createdAt?.toISOString(),
+  }));
 
   const depensesList = allDepenses
     .filter((d) => d.typeDepense === "depense")
@@ -121,7 +174,7 @@ export async function getFinances(idResidence: string, idBatiment?: string) {
       montant: d.montant,
     }));
 
-  return { impayes, paiements, depenses: depensesList, factures: facturesList };
+  return { impayes, derniersPaiements: derniers.paiements, ...bilan, depenses: depensesList, factures: facturesList };
 }
 
 export async function encaisser(
