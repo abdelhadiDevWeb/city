@@ -3,6 +3,13 @@
 type Phrase = [fr: string, en: string, ar: string];
 
 const PHRASES: Phrase[] = [
+  ["Plus d'actions", "More actions", "إجراءات أخرى"],
+  ["Envoyer un email", "Send an email", "إرسال بريد إلكتروني"],
+  ["Fermer sans enregistrer ?", "Close without saving?", "الإغلاق دون حفظ؟"],
+  ["Ce que vous avez saisi sera perdu.", "What you typed will be lost.", "سيضيع ما كتبته."],
+  ["Fermer sans enregistrer", "Close without saving", "الإغلاق دون حفظ"],
+  ["Continuer la saisie", "Keep editing", "متابعة الكتابة"],
+  ["Renouvellement du {0}", "Renewal from {0}", "تجديد ابتداء من {0}"],
   ["Évolution sur 12 mois", "Growth over 12 months", "التطور خلال 12 شهرا"],
   ["Abonnements payés par mois (DZD)", "Subscriptions paid per month (DZD)", "الاشتراكات المدفوعة شهريا (دج)"],
   ["Nouveaux abonnements par mois", "New subscriptions per month", "الاشتراكات الجديدة شهريا"],

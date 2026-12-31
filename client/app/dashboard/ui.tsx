@@ -2,7 +2,7 @@
 
 import { flushSync } from "react-dom";
 import { useI18n } from "@/lib/i18n";
-import { Check, ChevronRight, CircleAlert, Copy, FileSpreadsheet, Info, MessageCircle, Pencil, Printer, RefreshCw, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, Copy, Ellipsis, FileSpreadsheet, Info, MessageCircle, Pencil, Printer, RefreshCw, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import {
   Fragment,
   createContext,
@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { ApiError } from "@/lib/api";
@@ -220,6 +221,7 @@ export function DataTable<T>({
   toolbar,
   pageSize = 25,
   details,
+  phoneCard,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -230,6 +232,8 @@ export function DataTable<T>({
   pageSize?: number;
   // Shown under a row when it returns something (a row the person opened).
   details?: (row: T) => ReactNode;
+  // A shorter card for phones, when one line per column makes the list too long.
+  phoneCard?: (row: T) => ReactNode;
 }) {
   const { tText } = useI18n();
   const [page, setPage] = useState(0);
@@ -248,6 +252,19 @@ export function DataTable<T>({
       window.removeEventListener("afterprint", after);
     };
   }, []);
+  // Table wider than the screen: the action buttons stay in sight; the shadow
+  // beside them says that columns continue underneath.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => setOverflows(box.scrollWidth > box.clientWidth + 1));
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  const pinned = (header: string) => (isActionColumn(header) ? `print:hidden ${overflows ? "sticky end-0 bg-white shadow-[-10px_0_10px_-8px_rgb(28_25_23/0.18)] rtl:shadow-[10px_0_10px_-8px_rgb(28_25_23/0.18)]" : ""}` : "");
   const visible = printing ? rows : rows.slice(current * pageSize, current * pageSize + pageSize);
   const emptyContent = typeof empty === "string" ? tText(empty) : empty;
 
@@ -262,7 +279,7 @@ export function DataTable<T>({
         ) : (
           visible.map((row) => (
             <li key={rowKey(row)} className="space-y-1.5 px-4 py-4">
-              {columns.map((col, i) =>
+              {phoneCard ? phoneCard(row) : columns.map((col, i) =>
                 i === 0 ? (
                   <div key={col.header} className="text-sm">{col.cell(row)}</div>
                 ) : isActionColumn(col.header) ? (
@@ -280,7 +297,7 @@ export function DataTable<T>({
         )}
       </ul>
 
-      <div className="hidden overflow-x-auto lg:block print:block print:overflow-visible">
+      <div ref={scroller} className="relative hidden overflow-x-auto lg:block print:block print:overflow-visible">
         <table className="w-full min-w-[640px] print:min-w-0 print:text-xs text-start text-sm">
           <thead className="border-b border-stone-200">
             <tr>
@@ -288,7 +305,7 @@ export function DataTable<T>({
                 <th
                   key={col.header}
                   scope="col"
-                  className={`px-4 sm:px-5 py-2.5 text-xs font-medium text-stone-500 ${col.align === "right" ? "text-end" : "text-start"} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
+                  className={`px-4 sm:px-5 py-2.5 text-xs font-medium text-stone-500 ${col.align === "right" ? "text-end" : "text-start"} ${pinned(col.header)}`}
                 >
                   {tText(col.header)}
                 </th>
@@ -309,7 +326,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.header}
-                      className={`px-4 sm:px-5 py-3 align-middle tabular-nums text-stone-700 ${col === columns[0] ? "min-w-40 print:min-w-0" : ""} ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""} ${isActionColumn(col.header) ? "print:hidden" : ""}`}
+                      className={`px-4 sm:px-5 py-3 align-middle tabular-nums text-stone-700 ${col === columns[0] ? "min-w-40 print:min-w-0" : ""} ${col.align === "right" ? "text-end" : "text-start"} ${col.className ?? ""} ${pinned(col.header)}`}
                     >
                       {col.cell(row)}
                     </td>
@@ -630,6 +647,96 @@ export function Menu({
 export const menuItem =
   "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-medium text-stone-700 transition hover:bg-stone-100 hover:text-ink";
 
+export type RowAction = { label: string; icon: LucideIcon; href?: string; onClick?: () => void; danger?: boolean };
+
+// The "…" button of a row. A popover, so the table's scrolling area cannot cut it; the browser
+// closes it on Escape or a tap outside and gives the focus back.
+export function RowMenu({ label, actions }: { label: string; actions: RowAction[] }) {
+  const { tText } = useI18n();
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => menu.current?.hidePopover();
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  function place() {
+    const box = menu.current;
+    const at = trigger.current?.getBoundingClientRect();
+    if (!box || !at) return;
+    const { offsetWidth: width, offsetHeight: height } = box;
+    const rtl = document.documentElement.dir === "rtl";
+    const left = rtl ? at.left : at.right - width;
+    const below = at.bottom + 4;
+    box.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
+    box.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, at.top - height - 4) : below}px`;
+  }
+
+  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const next = items.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1);
+    items[(next + items.length) % items.length]?.focus();
+  }
+
+  return (
+    <>
+      <button ref={trigger} type="button" popoverTarget={id} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={tText("Plus d'actions")} className={`${iconButton} max-sm:h-11 max-sm:w-11`}>
+        <Ellipsis className="h-5 w-5" aria-hidden />
+      </button>
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        role="menu"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        onToggle={(event) => {
+          const opened = event.newState === "open";
+          setOpen(opened);
+          if (!opened) return;
+          place();
+          menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+        }}
+        className="fixed inset-auto m-0 w-64 rounded-2xl border border-stone-200 bg-white p-1.5 text-start shadow-xl"
+      >
+        {actions.map(({ label: text, icon: Icon, href, onClick, danger }) => {
+          const content = (
+            <>
+              <Icon className={`h-4 w-4 shrink-0 ${danger ? "" : "text-stone-500"}`} aria-hidden />
+              {tText(text)}
+            </>
+          );
+          const className = `${menuItem} min-h-11 sm:min-h-9 sm:py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${danger ? "mt-1 border-t border-stone-100 text-red-700! hover:bg-red-50" : ""}`;
+          const run = () => {
+            menu.current?.hidePopover();
+            onClick?.();
+          };
+          return href ? (
+            <a key={text} href={href} role="menuitem" onClick={run} className={className}>
+              {content}
+            </a>
+          ) : (
+            <button key={text} type="button" role="menuitem" onClick={run} className={className}>
+              {content}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 type Toast = { id: number; message: string };
 
 const ToastContext = createContext<((message: string) => void) | null>(null);
@@ -706,6 +813,15 @@ export function Modal({
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
+  // Escape, a click beside the window or the X: ask first when a form holds unsaved typing.
+  // A form that is no longer on screen was saved and replaced by its result.
+  const editedForm = useRef<HTMLFormElement | null>(null);
+  const [asking, setAsking] = useState(false);
+  const requestClose = useCallback(() => {
+    if (editedForm.current?.isConnected) setAsking(true);
+    else onClose();
+  }, [onClose]);
+
   // Keyboard focus enters the window, and goes back where it was on close.
   const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
   useEffect(() => {
@@ -719,7 +835,11 @@ export function Modal({
       const box = panel.current;
       // Only the window on top reacts (a confirmation can sit above another window).
       if (!box || !dialogs[dialogs.length - 1]?.contains(box)) return;
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        // One press closes one window, not also the one under it.
+        event.preventDefault();
+        requestClose();
+      }
       if (event.key !== "Tab") return;
       const items = [...box.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")].filter((el) => !el.matches(":disabled") && el.offsetParent !== null);
       const first = items[0];
@@ -733,12 +853,21 @@ export function Modal({
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 m-0! flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <button type="button" aria-label={tText("Fermer")} onClick={onClose} className="print:hidden absolute inset-0 h-full w-full cursor-default bg-ink/40" />
-      <div ref={panel} tabIndex={-1} data-print-window className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[10px] sm:rounded-[10px] bg-white p-5 sm:p-6 shadow-2xl">
+      <button type="button" aria-label={tText("Fermer")} onClick={requestClose} className="print:hidden absolute inset-0 h-full w-full cursor-default bg-ink/40" />
+      <div
+        ref={panel}
+        tabIndex={-1}
+        data-print-window
+        onChange={(event) => {
+          const { form } = event.target as unknown as HTMLInputElement;
+          if (form) editedForm.current = form;
+        }}
+        className="relative outline-none max-h-[90vh] sm:max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[10px] sm:rounded-[10px] bg-white p-5 sm:p-6 shadow-2xl"
+      >
         {/* Mobile handle indicator */}
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-300 sm:hidden" />
         <div className="flex items-start justify-between gap-4">
@@ -748,12 +877,24 @@ export function Modal({
             </h2>
             {description && <p className="mt-1 text-sm text-stone-500">{typeof description === "string" ? tText(description) : description}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label={tText("Fermer")} className="print:hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-ink">
+          <button type="button" onClick={requestClose} aria-label={tText("Fermer")} className="print:hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-ink">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="mt-5">{children}</div>
       </div>
+      {asking && (
+        <Modal title="Fermer sans enregistrer ?" description="Ce que vous avez saisi sera perdu." onClose={() => setAsking(false)}>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" onClick={onClose} className={button("danger")}>
+              {tText("Fermer sans enregistrer")}
+            </button>
+            <button type="button" autoFocus onClick={() => setAsking(false)} className={button("primary")}>
+              {tText("Continuer la saisie")}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

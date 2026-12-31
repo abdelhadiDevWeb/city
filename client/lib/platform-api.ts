@@ -128,6 +128,10 @@ export type SuiviAbonnement = LigneSuivi &
 
 const JOUR = 86_400_000;
 
+// Unpaid subscriptions still to come or running: the money the Super Admin is waiting for.
+export const abonnementsAConfirmer = (souscriptions: Souscription[], now = Date.now()) =>
+  souscriptions.filter((s) => !s.statutPaiement && new Date(s.fin).getTime() > now);
+
 // What the Super Admin has to act on: payments to confirm, then closed accesses, then paid
 // subscriptions ending within 30 days with nothing after them. `finPayee`: until when each
 // account is paid without a gap, for those with access today (same rule as the server).
@@ -142,7 +146,7 @@ export function suiviAbonnements(admins: AdminAbonne[], sousAdmins: SousAdminAbo
   for (const c of comptes) {
     const base = { idCompte: c.id, nom: `${c.prenom} ${c.nom}`, lieu: c.lieu };
     const payes = c.souscriptions.filter((s) => s.statutPaiement).sort((a, b) => t(a.debut) - t(b.debut));
-    const aConfirmer = c.souscriptions.filter((s) => !s.statutPaiement && t(s.fin) > now);
+    const aConfirmer = abonnementsAConfirmer(c.souscriptions, now);
     for (const s of aConfirmer) {
       lignes.push({ ...base, id: s.id, kind: "paiement", souscription: s, montant: s.montantPaye ?? s.abonnement?.prix ?? 0 });
     }

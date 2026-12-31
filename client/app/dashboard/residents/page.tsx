@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Check, Copy, FileSpreadsheet, KeyRound, Mail, Phone, UserPlus } from "lucide-react";
+import { Building2, Check, Copy, FileSpreadsheet, KeyRound, Mail, Pencil, Phone, Trash2, UserPlus } from "lucide-react";
 import { encaisserCharge, getFinances, type Impaye } from "@/lib/finances-api";
 import { formatDZD, nbEtages, nomBatiment } from "@/lib/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -23,7 +23,6 @@ import { ModalActions, SelectField, formText, useSubmit } from "../forms";
 import { useSession } from "../session";
 import { useI18n } from "@/lib/i18n";
 import {
-  ActionGroup,
   ConfirmModal,
   DataTable,
   ExportPeriodToolbar,
@@ -37,6 +36,7 @@ import {
   PageHeader,
   PasswordGeneratorInput,
   Pill,
+  RowMenu,
   button,
   card,
   describeError,
@@ -161,6 +161,71 @@ export default function ResidentsPage() {
     );
   });
 
+  // <bdi>: Latin names keep their place inside an Arabic line.
+  const lieu = (r: Resident) =>
+    r.batiment && r.appartement ? (
+      <>
+        <bdi>{nomBatiment(r.batiment.nom, tText)}</bdi>
+        {locale === "ar" ? "، " : ", "}
+        <bdi>{tText(etageLabel(r.appartement.etage))}</bdi>
+      </>
+    ) : null;
+
+  const boutonEncaisser = (r: Resident, dette: Dette) => (
+    <button
+      type="button"
+      disabled={busyId === r.id}
+      onClick={() => handleValiderPaiement(r, dette)}
+      className={button("secondary", "sm")}
+      title={tText("Valider la réception de la cotisation et débloquer l'accès")}
+    >
+      {busyId === r.id ? "..." : tText("Encaisser")}
+    </button>
+  );
+
+  const menuResident = (r: Resident) => (
+    <RowMenu
+      label={`${tText("Plus d'actions")} : ${fullName(r)}`}
+      actions={[
+        { label: "Envoyer un email", icon: Mail, href: `mailto:${r.email}` },
+        { label: "Modifier résident", icon: Pencil, onClick: () => setEditingResident(r) },
+        { label: "Réinitialiser le mot de passe", icon: KeyRound, onClick: () => setResettingResident(r) },
+        { label: "Supprimer résident", icon: Trash2, onClick: () => setDeletingResident(r), danger: true },
+      ]}
+    />
+  );
+
+  // On a phone, two lines per resident; a third only for someone who owes money.
+  const carteTelephone = (r: Resident) => {
+    const dette = dettes?.get(r.id);
+    return (
+      <div className="-my-1.5 text-sm">
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2">
+              <span className="truncate font-semibold text-ink">{fullName(r)}</span>
+              {dettes && !dette && <Pill tone="success">{tText("À jour")}</Pill>}
+            </p>
+            <p className="truncate text-stone-600">
+              <bdi className="font-semibold text-ink">{r.appartement?.nom ?? "—"}</bdi>
+              {r.batiment && r.appartement && <> · {lieu(r)}</>}
+            </p>
+          </div>
+          <a href={`tel:${r.telephone}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={`${iconButton} h-11 w-11`}>
+            <Phone className="h-5 w-5" aria-hidden />
+          </a>
+          {menuResident(r)}
+        </div>
+        {dette && (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <Pill tone="warning">{tText(`${formatCurrency(dette.totalDu)} à payer`)}</Pill>
+            {boutonEncaisser(r, dette)}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const columns: Column<Resident>[] = [
     {
       header: "Résident",
@@ -181,8 +246,7 @@ export default function ResidentsPage() {
           <span>
             <span className="block font-semibold text-ink">{r.appartement.nom}</span>
             <span className="block text-xs text-stone-600">
-              {r.batiment && `${nomBatiment(r.batiment.nom, tText)}, `}
-              {tText(etageLabel(r.appartement.etage))}
+              {lieu(r) ?? tText(etageLabel(r.appartement.etage))}
             </span>
           </span>
         ) : (
@@ -195,22 +259,13 @@ export default function ResidentsPage() {
       cell: (r) => {
         if (!dettes) return <span className="text-stone-500" title={tText("Choisissez une résidence pour voir les cotisations.")}>—</span>;
         const impaye = dettes.get(r.id);
-        const isBusy = busyId === r.id;
         if (!impaye) {
           return <Pill tone="success">{tText("À jour")}</Pill>;
         }
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             <Pill tone="warning">{tText(`${formatCurrency(impaye.totalDu)} à payer`)}</Pill>
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => handleValiderPaiement(r, impaye)}
-              className={button("secondary", "sm")}
-              title={tText("Valider la réception de la cotisation et débloquer l'accès")}
-            >
-              {isBusy ? "..." : tText("Encaisser")}
-            </button>
+            {boutonEncaisser(r, impaye)}
           </div>
         );
       },
@@ -220,28 +275,12 @@ export default function ResidentsPage() {
       header: "Actions",
       align: "right",
       cell: (r) => (
-        <div className="flex items-center justify-end gap-0.5">
-          <a href={`tel:${r.telephone}`} title={`${tText("Appeler")} ${fullName(r)}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={iconButton}>
-            <Phone className="h-4 w-4" aria-hidden />
+        <div className="flex items-center justify-end gap-1">
+          <a href={`tel:${r.telephone}`} aria-label={`${tText("Appeler")} ${fullName(r)}`} className={button("secondary", "sm")}>
+            <Phone className="h-3.5 w-3.5" aria-hidden />
+            {tText("Appeler")}
           </a>
-          <a href={`mailto:${r.email}`} title={`${tText("Email")} ${fullName(r)}`} aria-label={`${tText("Email")} ${fullName(r)}`} className={iconButton}>
-            <Mail className="h-4 w-4" aria-hidden />
-          </a>
-          <button
-            type="button"
-            title={tText("Réinitialiser le mot de passe")}
-            aria-label={`${tText("Réinitialiser le mot de passe")} ${fullName(r)}`}
-            onClick={() => setResettingResident(r)}
-            className={iconButton}
-          >
-            <KeyRound className="h-4 w-4" aria-hidden />
-          </button>
-          <ActionGroup
-            editLabel="Modifier résident"
-            deleteLabel="Supprimer résident"
-            onEdit={() => setEditingResident(r)}
-            onDelete={() => setDeletingResident(r)}
-          />
+          {menuResident(r)}
         </div>
       ),
     },
@@ -335,7 +374,9 @@ export default function ResidentsPage() {
           />
 
           <DataTable
-            columns={dettes ? columns : columns.filter((c) => c.header !== "Charges")}
+            // No column for something nobody has.
+            columns={columns.filter((c) => (c.header === "Charges" ? dettes : c.header === "NIN" ? residents.some((r) => r.nin) : true))}
+            phoneCard={carteTelephone}
             rows={rows}
             rowKey={(r) => r.id}
             toolbar={

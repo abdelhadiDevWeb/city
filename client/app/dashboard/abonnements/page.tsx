@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { formatDZD, nomBatiment } from "@/lib/format";
 import {
+  abonnementsAConfirmer,
   createFormule,
   createSouscription,
   deleteFormule,
@@ -76,6 +77,10 @@ function etat(s: Souscription, now = Date.now()): Etat {
 function current(subs: Souscription[]): Souscription | null {
   return subs.find((s) => etat(s) === "Actif") ?? subs.findLast((s) => etat(s) === "À venir") ?? subs[0] ?? null;
 }
+
+// A renewal already created but not paid, behind the current subscription.
+const renouvellement = (subs: Souscription[]) => abonnementsAConfirmer(subs).find((s) => s.id !== current(subs)?.id);
+const toutPaye = (subs: Souscription[]) => !!current(subs)?.statutPaiement && !renouvellement(subs);
 
 // Mirrors the server: adds calendar months in UTC and clamps to the end of the month.
 function addMonths(isoDate: string, months: number): Date {
@@ -221,9 +226,7 @@ export default function AbonnementsPage() {
     {
       header: "Paiement",
       cell: (a) => {
-        const c = current(a.souscriptions);
-        if (!c) return <span className="text-stone-500">—</span>;
-        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
+        return <Paiement souscriptions={a.souscriptions} busyId={busyId} onToggle={requestToggle} />;
       },
     },
     {
@@ -293,9 +296,7 @@ export default function AbonnementsPage() {
     {
       header: "Paiement",
       cell: (sa) => {
-        const c = current(sa.souscriptions);
-        if (!c) return <span className="text-stone-500">—</span>;
-        return <PaiementToggle s={c} busy={busyId === c.id} onToggle={requestToggle} />;
+        return <Paiement souscriptions={sa.souscriptions} busyId={busyId} onToggle={requestToggle} />;
       },
     },
     {
@@ -380,14 +381,12 @@ export default function AbonnementsPage() {
 
   const totalAdmins = admins?.length ?? 0;
   const paidAdmins = (admins ?? []).filter((a) => {
-    const c = current(a.souscriptions);
-    return !!(c && c.statutPaiement);
+    return toutPaye(a.souscriptions);
   }).length;
   const unpaidAdmins = totalAdmins - paidAdmins;
 
   const filteredAdmins = (admins ?? []).filter((a) => {
-    const c = current(a.souscriptions);
-    const isPaid = !!(c && c.statutPaiement);
+    const isPaid = toutPaye(a.souscriptions);
     if (adminFilter === "paye") return isPaid;
     if (adminFilter === "impaye") return !isPaid;
     return true;
@@ -395,14 +394,12 @@ export default function AbonnementsPage() {
 
   const totalSousAdmins = sousAdmins?.length ?? 0;
   const paidSousAdmins = (sousAdmins ?? []).filter((sa) => {
-    const c = current(sa.souscriptions);
-    return !!(c && c.statutPaiement);
+    return toutPaye(sa.souscriptions);
   }).length;
   const unpaidSousAdmins = totalSousAdmins - paidSousAdmins;
 
   const filteredSousAdmins = (sousAdmins ?? []).filter((sa) => {
-    const c = current(sa.souscriptions);
-    const isPaid = !!(c && c.statutPaiement);
+    const isPaid = toutPaye(sa.souscriptions);
     if (sousAdminFilter === "paye") return isPaid;
     if (sousAdminFilter === "impaye") return !isPaid;
     return true;
@@ -418,6 +415,7 @@ export default function AbonnementsPage() {
     if (tab === "admins") {
       const rows = (filteredAdmins ?? []).map((a) => {
         const c = current(a.souscriptions);
+        const r = renouvellement(a.souscriptions);
         return {
           "Nom & Prénom": fullName(a),
           Email: a.email,
@@ -427,6 +425,7 @@ export default function AbonnementsPage() {
           "Date Début": c?.debut ? formatDate(c.debut) : "-",
           "Date Fin": c?.fin ? formatDate(c.fin) : "-",
           "Statut Paiement": c ? (c.statutPaiement ? "Payé (Validé)" : "En attente") : "-",
+          "Renouvellement à confirmer": r ? `${formatDate(r.debut)} - ${formatDate(r.fin)}` : "-",
           "Mode de Paiement": c?.modePaiement || "—",
         };
       });
@@ -434,6 +433,7 @@ export default function AbonnementsPage() {
     } else if (tab === "sous_admins") {
       const rows = (filteredSousAdmins ?? []).map((sa) => {
         const c = current(sa.souscriptions);
+        const r = renouvellement(sa.souscriptions);
         return {
           "Nom & Prénom": fullName(sa),
           Email: sa.email,
@@ -444,6 +444,7 @@ export default function AbonnementsPage() {
           "Date Début": c?.debut ? formatDate(c.debut) : "-",
           "Date Fin": c?.fin ? formatDate(c.fin) : "-",
           "Statut Paiement": c ? (c.statutPaiement ? "Payé (Validé)" : "En attente") : "-",
+          "Renouvellement à confirmer": r ? `${formatDate(r.debut)} - ${formatDate(r.fin)}` : "-",
         };
       });
       notify(downloadCsv(rows, `abonnements-sous-admins-${new Date().toLocaleDateString("en-CA")}.csv`) ? "Export CSV des abonnements sous-administrateurs généré." : NOTHING_TO_EXPORT);
@@ -694,6 +695,28 @@ function ResidenceModal({ target, onClose, onDone }: { target: { id: string; nom
         </form>
       )}
     </Modal>
+  );
+}
+
+// The current subscription's payment and, under it, a renewal that is still unpaid.
+function Paiement({ souscriptions, busyId, onToggle }: { souscriptions: Souscription[]; busyId: string | null; onToggle: (s: Souscription) => void }) {
+  const { tText } = useI18n();
+  const c = current(souscriptions);
+  const r = renouvellement(souscriptions);
+  if (!c) return <span className="text-stone-500">—</span>;
+  return (
+    <span className="flex flex-col items-start gap-1.5">
+      <PaiementToggle s={c} busy={busyId === c.id} onToggle={onToggle} />
+      {r && (
+        <span className="flex flex-col items-start gap-1.5">
+          <Pill tone="warning">{tText(`${formatDZD(r.montantPaye ?? r.abonnement?.prix ?? 0)} à confirmer`)}</Pill>
+          <span className="text-xs text-stone-600">{tText(`Renouvellement du ${formatDate(r.debut)}`)}</span>
+          <button type="button" disabled={busyId !== null} onClick={() => onToggle(r)} className={button("secondary", "sm")}>
+            {tText("Marquer payé")}
+          </button>
+        </span>
+      )}
+    </span>
   );
 }
 
